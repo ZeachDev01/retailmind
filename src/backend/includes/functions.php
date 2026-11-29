@@ -381,21 +381,7 @@ function mark_notification_read(PDO $pdo, int $notification_id, int $user_id): v
  */
 function get_notification_prefs(PDO $pdo, int $user_id): array
 {
-    $stmt = $pdo->prepare("SELECT * FROM notification_preferences WHERE user_id = ?");
-    $stmt->execute([$user_id]);
-    $prefs = $stmt->fetch();
-
-    // Return defaults if not set
-    if (!$prefs) {
-        return [
-            'notify_low_stock' => true,
-            'notify_adjustment' => false,
-            'notify_email' => false,
-            'notify_inapp' => true,
-            'low_stock_threshold' => 10
-        ];
-    }
-    return $prefs;
+    return App\Services\OperationalNotificationPolicy::settings($pdo);
 }
 
 /**

@@ -101,6 +101,9 @@ if ($storeEmailEnabled && !$emailDeliveryDisabled) {
                     }
                     $address = trim((string)($recipient['email'] ?? ''));
                     $optedIn = !empty($recipient['notify_email']);
+                    if ($role !== 'super_admin' && $event['type'] === 'adjustment') {
+                        $optedIn = $optedIn && App\Services\OperationalNotificationPolicy::enabled($pdo, 'notify_adjustment');
+                    }
                     if (!$optedIn || $address === '' || filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
                         // Nothing deliverable: stop retrying, but a failed attempt below stays queued.
                         $clear->execute([(int)$event['notification_id']]);

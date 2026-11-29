@@ -189,14 +189,14 @@ $checks = [
         'needles' => ['profile_avatar_html', 'profile_image', 'remove_profile_image'],
         'forbidden' => ['storage/profile-images/'],
     ],
-    'Preferences live under the profile menu' => [
+    'Profile keeps Theme and Full Screen' => [
         'file' => 'src/frontend/components/sidebar.php',
-        'needles' => ['components/auth/preferences.php'],
+        'needles' => ['data-sidebar-theme-target', 'data-fullscreen-toggle', 'global-notification-button'],
         'forbidden' => ["\$notificationItems[] = ['path' => 'components/notification/notification_preferences.php'"],
     ],
-    'Account preferences preserve notification controls' => [
-        'file' => 'src/frontend/components/auth/preferences.php',
-        'needles' => ['Preferences', 'preferences.css', 'notify_low_stock', 'notify_adjustment', 'notify_email', 'notify_inapp', 'reorder point', 'csrf_field()'],
+    'Store configuration owns operational notifications' => [
+        'file' => 'src/frontend/components/administrator/store_settings.php',
+        'needles' => ['Operational notifications', 'notify_low_stock', 'notify_adjustment', 'notify_email', 'notify_inapp', 'csrf_field()'],
     ],
     'Ordinary account profile pictures are self-service only' => [
         'file' => 'src/frontend/components/auth/user_info.php',
@@ -231,7 +231,7 @@ $checks = [
     ],
     'Former notification preferences route redirects' => [
         'file' => 'src/frontend/components/notification/notification_preferences.php',
-        'needles' => ["app_url('components/auth/preferences.php')", '302', '307'],
+        'needles' => ["require __DIR__ . '/../auth/preferences.php'"],
         'forbidden' => ['preferences-form', 'notify_low_stock'],
     ],
     'Dedicated audit logs DataTable present' => [

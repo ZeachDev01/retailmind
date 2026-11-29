@@ -125,6 +125,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 log_activity($pdo, (int)$_SESSION['user_id'], 'Receipt logo update', 'Store Settings', null, null, ['action' => $action]);
             });
             $message = $logo === '' ? 'Receipt logo removed. Existing receipts keep their original logo.' : 'Receipt logo saved. New receipts will use this logo.';
+        } elseif ($action === 'save_notifications') {
+            $updates = \App\Services\OperationalNotificationPolicy::validate($_POST);
+            \App\Store\StoreWriteGate::run($pdo, function () use ($pdo, $updates): void {
+                save_key_value_settings($pdo, 'store_settings', $updates, (int)$_SESSION['user_id']);
+                log_activity($pdo, (int)$_SESSION['user_id'], 'Store notifications updated', 'Store Settings', null, null, $updates);
+            });
+            $message = 'Store notifications saved.';
         } elseif ($action === 'save_shift_reminders') {
             $updates = \App\Services\ShiftReminder::validate($_POST);
             \App\Store\StoreWriteGate::run($pdo, function () use ($pdo, $updates): void {
@@ -175,7 +182,7 @@ $tunnelStatus = $tunnelService->getStatus();
 $qrService = new \App\Services\QrCodeService();
 $initialQrSvg = (!empty($tunnelStatus['online']) && !empty($tunnelStatus['url'])) ? $qrService->generateSvg($tunnelStatus['url'], 220) : '';
 $activeSection = (string)($_GET['section'] ?? 'store-receipts');
-if (!in_array($activeSection, ['store-receipts', 'attention-thresholds', 'shift-reminders', 'remote-access'], true)) $activeSection = 'store-receipts';
+if (!in_array($activeSection, ['store-receipts', 'attention-thresholds', 'shift-reminders', 'notifications', 'remote-access'], true)) $activeSection = 'store-receipts';
 $activeStoreConfigurationSection = $activeSection;
 $remoteAccessStatus = (string)($tunnelStatus['status'] ?? 'offline');
 ?>
@@ -324,6 +331,28 @@ $remoteAccessStatus = (string)($tunnelStatus['status'] ?? 'offline');
                     </div>
                 </div>
                 <div class="form-actions u-mt-1"><button class="btn btn-primary" type="submit">Save reminders</button></div>
+            </form>
+        </section>
+        <section class="dashboard-section" data-settings-section="notifications" aria-labelledby="notifications-heading"<?= $activeSection !== 'notifications' ? ' hidden' : '' ?>>
+            <div class="section-header"><div><h2 id="notifications-heading">Operational notifications</h2>
+                <p class="section-description">Optional notifications for Store staff. Required actions and account security keep their own delivery rules.</p></div></div>
+            <form method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="save_notifications">
+                <div class="form-grid">
+                    <?php foreach (['notify_low_stock' => 'Low stock', 'notify_adjustment' => 'Inventory adjustments', 'notify_inapp' => 'In-app', 'notify_email' => 'Email'] as $key => $label): ?>
+                    <div class="form-group">
+                        <label for="<?= $key ?>"><?= $label ?></label>
+                        <select id="<?= $key ?>" name="<?= $key ?>">
+                            <?php $value = $settings[$key] ?? \App\Services\OperationalNotificationPolicy::DEFAULTS[$key]; ?>
+                            <option value="0"<?= $value !== '1' ? ' selected' : '' ?>>Off</option>
+                            <option value="1"<?= $value === '1' ? ' selected' : '' ?>>On</option>
+                        </select>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <p class="field-help u-text-muted">Email also requires verified Store email delivery in Platform Settings.</p>
+                <div class="form-actions u-mt-1"><button class="btn btn-primary" type="submit">Save notifications</button></div>
             </form>
         </section>
         <section class="dashboard-section" data-settings-section="remote-access" id="remote-access-card" aria-labelledby="remote-access-heading"<?= $activeSection !== 'remote-access' ? ' hidden' : '' ?>>
