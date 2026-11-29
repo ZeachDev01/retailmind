@@ -25,9 +25,10 @@ final class ShiftReminder
     {
         if (($settings['shift_reminder_enabled'] ?? '0') !== '1' || $shift === null) return null;
         $settings = self::validate($settings);
-        $opened = new DateTimeImmutable($shift['opened_at'], new DateTimeZone('Asia/Manila'));
+        $zone = new DateTimeZone('Asia/Manila');
+        $opened = (new DateTimeImmutable($shift['opened_at'], $zone))->setTimezone($zone);
         [$hour, $minute] = array_map('intval', explode(':', $settings['shift_reminder_time']));
         $due = $opened->setTime($hour, $minute);
-        return $opened > $due ? $due->modify('+1 day') : $due;
+        return $opened > $due ? $opened : $due;
     }
 }

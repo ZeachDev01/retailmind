@@ -8,6 +8,10 @@ $pdo = new PDO(sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4', $confi
     $config['username'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $pdo->exec("SET time_zone = '+08:00'");
 switch ($argv[1]) {
+    case 'opening':
+        $opened = new DateTimeImmutable($argv[3], new DateTimeZone('Asia/Manila'));
+        $pdo->prepare('UPDATE cashier_shifts SET opened_at = ?, locked_at = NULL WHERE shift_id = 1')->execute([$opened->format('Y-m-d H:i:s')]);
+        break;
     case 'overdue':
         $pdo->exec("UPDATE cashier_shifts SET opened_at = DATE_SUB(NOW(), INTERVAL 2 DAY), locked_at = NULL WHERE shift_id = 1");
         break;

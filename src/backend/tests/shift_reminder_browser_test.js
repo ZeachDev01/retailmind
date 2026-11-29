@@ -13,6 +13,8 @@ const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-shift-reminder-'));
 const output = path.resolve('output/playwright/shift-reminders');
 fs.mkdirSync(output, {recursive: true});
 const env = {...process.env, BACKUP_STORAGE_PATH: path.join(directory, 'recovery')};
+env.RM_SHIFT_TEST_CLOCK = path.join(directory, 'clock');
+const clock = time => fs.writeFileSync(env.RM_SHIFT_TEST_CLOCK, time);
 function fixture(action, helper = 'theme_fixture.php') {
     const result = spawnSync('php', ['src/backend/tests/support/' + helper, action, database], {env, encoding: 'utf8'});
     assert.equal(result.status, 0, result.stderr || result.stdout);
@@ -23,7 +25,12 @@ const state = action => fixture(action, 'shift_reminder_fixture.php');
     let server, browser;
     try {
         const data = JSON.parse(fixture('create'));
-        state('overdue');
+        clock('2026-11-26 20:00:00');
+        const opening = time => {
+            const result = spawnSync('php', ['src/backend/tests/support/shift_reminder_fixture.php', 'opening', database, time], {env, encoding: 'utf8'});
+            assert.equal(result.status, 0, result.stderr || result.stdout);
+        };
+        opening('2026-11-26 20:00:01');
         const listener = net.createServer();
         await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
         const port = listener.address().port;
@@ -77,19 +84,36 @@ const state = action => fixture(action, 'shift_reminder_fixture.php');
                 await page.screenshot({path: path.join(output, 'settings-' + theme + '-' + width + '.png'), fullPage: true});
             }
         }
+        clock('2026-11-26 20:00:01');
         await login('cashier');
         const alert = page.locator('.swal2-popup');
         await expect(alert).toContainText('Close your shift');
         await page.waitForTimeout(400);
         const own = await (await context.request.get(statusURL)).json();
         assert.equal(own.shift_id, 1);
-        assert.ok(own.due_at < own.now);
+        assert.equal(own.due_at, own.now, 'Late opening is due immediately rather than tomorrow');
+        for (const [opened, now, due, previousDay] of [
+            ['2026-11-26 08:00:00', '2026-11-26T19:59:59+08:00', '2026-11-26T20:00:00+08:00', false],
+            ['2026-11-26 20:00:00', '2026-11-26T20:00:00+08:00', '2026-11-26T20:00:00+08:00', false],
+            ['2026-11-26 21:00:00', '2026-11-26T21:00:00+08:00', '2026-11-26T21:00:00+08:00', false],
+            ['2026-11-26 23:45:00', '2026-11-26T23:45:01+08:00', '2026-11-26T23:45:00+08:00', false],
+            ['2026-11-26 23:45:00', '2026-11-26T16:00:00+00:00', '2026-11-26T23:45:00+08:00', true],
+        ]) {
+            opening(opened);
+            clock(now);
+            const status = await (await context.request.get(statusURL)).json();
+            assert.equal(status.due_at, Date.parse(due) / 1000, 'Fixed Philippine deadline for ' + opened);
+            assert.equal(status.previous_day, previousDay, 'Philippine opening-date comparison');
+        }
+        opening('2026-11-26 20:00:01');
+        clock('2026-11-26 20:00:01');
         assert.equal((await context.request.get('/components/administrator/store_settings.php?section=shift-reminders')).status(), 403);
         await page.screenshot({path: path.join(output, 'cashier-reminder.png'), fullPage: true});
         await page.getByRole('button', {name: 'Later', exact: true}).click();
         const key = 'retailmind.shift-reminder.4.1';
         const snooze = await page.evaluate(key => Number(localStorage.getItem(key)), key);
         assert.ok(snooze >= own.now + 600 && snooze < own.now + 620, 'Later snoozes for ten minutes');
+        assert.equal((await (await context.request.get(statusURL)).json()).due_at, own.due_at, 'Snooze leaves the email deadline unchanged');
         await page.reload();
         await expect(alert).toBeHidden();
         // Exercise page replacement, not a full reload, and verify reminder initialization survives it.
@@ -116,7 +140,83 @@ const state = action => fixture(action, 'shift_reminder_fixture.php');
         const stillOpen = await (await context.request.get(statusURL)).json();
         assert.equal(stillOpen.shift_id, 1, 'Reminder does not close shift');
         await page.unroute('**/auth/shift_status.php');
+        clock('2026-11-27 00:00:00');
+        state('lock');
+        await page.goto('/components/cashier/dashboard.php');
+        await expect(alert).toBeHidden();
+        await page.evaluate(() => window.__retailMindActionInProgress = true);
+        const locked = await (await context.request.get(statusURL)).json();
+        assert.equal(locked.previous_day_acknowledged, false, 'Locked deferral never acknowledges');
+        await context.request.post('/components/cashier/pos.php', {form: {
+            csrf_token: locked.csrf_token, action: 'unlock_register', pos_unlock_password: data.password,
+        }});
+        assert.equal((await (await context.request.get(statusURL)).json()).locked, false, 'Normal password unlock remains available');
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await page.waitForTimeout(300);
+        await expect(alert).toBeHidden();
+        await page.evaluate(() => {
+            window.__retailMindActionInProgress = false;
+            const dialog = document.createElement('dialog'); dialog.id = 'test-dialog'; document.body.append(dialog); dialog.showModal();
+            window.dispatchEvent(new Event('focus'));
+        });
+        await page.waitForTimeout(300);
+        await expect(alert).toBeHidden();
+        await page.evaluate(key => { localStorage.setItem(key, String(9999999999)); document.getElementById('test-dialog').remove(); window.dispatchEvent(new Event('focus')); }, key);
+        await expect(alert).toContainText('Previous shift still open');
+        await expect(alert.getByRole('button', {name: 'Later', exact: true})).toBeHidden();
+        const previous = await (await context.request.get(statusURL)).json();
+        assert.equal((await context.request.post(statusURL, {form: {csrf_token: 'invalid', shift_id: '1', day: previous.day}})).status(), 403);
+        assert.equal((await context.request.post(statusURL, {form: {csrf_token: previous.csrf_token, shift_id: '2', day: previous.day}})).status(), 409);
+        for (const theme of ['light', 'dark']) {
+            await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+            for (const width of [390, 1280]) {
+                await page.setViewportSize({width, height: 900});
+                const bounds = await alert.evaluate(element => {
+                    const rect = element.getBoundingClientRect();
+                    return {left: rect.left, right: rect.right, bottom: rect.bottom, viewport: innerWidth, height: innerHeight};
+                });
+                assert.ok(bounds.left >= 0 && bounds.right <= bounds.viewport && bounds.bottom <= bounds.height, 'Previous-day dialog fits viewport');
+                await page.screenshot({path: path.join(output, 'previous-day-' + theme + '-' + width + '.png'), fullPage: true});
+            }
+        }
+        await alert.getByRole('button', {name: 'OK', exact: true}).click();
+        await page.waitForURL('**/cashier/shifts.php?tab=close');
+        assert.equal((await (await context.request.get(statusURL)).json()).previous_day_acknowledged, true, 'OK acknowledges for this session, shift and date');
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await page.waitForTimeout(300);
+        await expect(alert).toBeHidden();
+        await page.goto('/components/cashier/dashboard.php');
+        await page.waitForTimeout(300);
+        await expect(alert).toBeHidden();
+        clock('2026-11-29 09:00:00');
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect(alert).toContainText('Previous shift still open');
+        await alert.getByRole('button', {name: 'OK', exact: true}).click();
+        await page.waitForURL('**/cashier/shifts.php?tab=close');
+        await login('cashier');
+        await expect(alert).toContainText('Previous shift still open');
+        await alert.getByRole('button', {name: 'OK', exact: true}).click();
+        await page.waitForURL('**/cashier/shifts.php?tab=close');
         await login('admin');
+        const saveReminder = async enabled => {
+            await page.goto('/components/administrator/store_settings.php?section=shift-reminders');
+            await page.locator('#shift_reminder_enabled').selectOption(enabled);
+            await page.getByRole('button', {name: 'Save reminders', exact: true}).click();
+            await expect(page.locator('.alert.tag-success')).toContainText('Shift reminders saved');
+        };
+        await saveReminder('0');
+        await login('cashier');
+        assert.equal((await (await context.request.get(statusURL)).json()).due_at, null);
+        await page.waitForTimeout(300);
+        await expect(alert).toBeHidden();
+        opening('2026-11-29 08:00:00');
+        clock('2026-11-29 21:00:00');
+        await page.reload();
+        await page.waitForTimeout(300);
+        await expect(alert).toBeHidden();
+        await login('admin');
+        await saveReminder('1');
+        opening('2026-11-26 20:00:01');
         state('lock');
         await page.goto('/components/administrator/dashboard.php');
         await expect(page.locator('#open-cashier-shifts')).toContainText('Locked');
@@ -139,7 +239,7 @@ const state = action => fixture(action, 'shift_reminder_fixture.php');
         await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
         await expect(page.locator('#open-cashier-shifts')).toContainText('Open shifts unavailable');
         assert.deepEqual(errors, [], 'No browser errors');
-        console.log('Shift reminder browser: settings persistence, validation, role access, due alert, snooze, navigation, lock/dialog deferral, closing link, live overview, failure state and responsive themes passed.');
+        console.log('Shift reminder browser: Philippine clock boundaries, fixed snooze deadline, previous-day priority, session/date acknowledgement, OK navigation, normal unlock, payment/dialog deferral, foreground return, CSRF, master-Off, live overview and desktop/mobile light/dark passed.');
     } finally {
         await browser?.close();
         server?.kill();
