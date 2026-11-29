@@ -476,13 +476,7 @@ $GLOBALS['rm_navigation_shell'] = [
                         <?= sidebar_icon('expand', 'bi-arrows-fullscreen') ?>
                         <span>Full Screen</span>
                     </button>
-                    <?php if ($role !== 'cashier'): ?>
-                        <a href="<?= sidebar_e(app_url('components/auth/preferences.php')) ?>">
-                            <?= sidebar_icon('notification', 'bi-bell') ?>
-                            <span>Notifications</span>
-                            <?= sidebar_icon('next', 'bi-chevron-right') ?>
-                        </a>
-                    <?php endif; ?>
+
                 </div>
             </details>
             <?php if (in_array($role, ['admin', 'inventory_manager'], true)): ?>

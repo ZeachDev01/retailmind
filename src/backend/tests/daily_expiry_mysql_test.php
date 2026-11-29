@@ -62,9 +62,9 @@ try {
     $pdo->exec("INSERT INTO notification_preferences (user_id,notify_inapp,notify_email,notify_low_stock) VALUES
         (1,1,1,0),(5,0,1,0),(6,0,0,0),(7,1,1,0),(8,1,1,0)");
     $daily('2026-10-21T12:00:00+08:00');
-    $assert($active('2026-10-21', 5) === [] && $active('2026-10-21', 6) === []
+    $assert($active('2026-10-21', 5) === [1003] && $active('2026-10-21', 6) === [1003]
         && $active('2026-10-21', 7) === [] && $active('2026-10-21', 8) === [],
-        'Email-only, opted-out, inactive and Cashier accounts must not gain in-app expiry reminders');
+        'Central in-app policy overrides historical personal choices while inactive and Cashier accounts stay excluded');
     $assert($active('2026-10-21', 1) === [], 'Routine expiry stays out of Administrator workspace');
     $emails = $pdo->query("SELECT recipient FROM email_delivery_log WHERE subject='Expiry 5-Day Alert: Five-day Bread' ORDER BY recipient")->fetchAll(PDO::FETCH_COLUMN);
     $assert($emails === [], 'Disabled mailer leaves consolidated stock email delivery untouched');

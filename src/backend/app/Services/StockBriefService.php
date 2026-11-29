@@ -207,7 +207,7 @@ class StockBriefService
             + ($report['metrics']['low_stock'] ?? 0)
             + ($report['metrics']['expiring'] ?? 0);
 
-        if ($specificRecipient === null && $totalItems === 0) {
+        if ($specificRecipient === null && ($totalItems === 0 || !OperationalNotificationPolicy::enabled($this->pdo, 'notify_email'))) {
             return [
                 'report' => $report['metrics'],
                 'deliveries' => [],
@@ -219,12 +219,10 @@ class StockBriefService
         if ($specificRecipient !== null && filter_var($specificRecipient, FILTER_VALIDATE_EMAIL)) {
             $recipients[] = trim($specificRecipient);
         } else {
-            // Find opted-in inventory managers and admins
+            // Preserve the account audience; Store policy replaces personal opt-ins.
             $sql = "SELECT DISTINCT u.email FROM users u
-                    LEFT JOIN notification_preferences np ON np.user_id = u.user_id
                     WHERE u.status = 'active'
                       AND u.email IS NOT NULL AND u.email != ''
-                      AND COALESCE(np.notify_email, 1) = 1
                       AND EXISTS (
                           SELECT 1 FROM roles r WHERE r.role_name IN ('inventory_manager', 'admin', 'super_admin') AND (
                               EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.user_id AND ur.role_id = r.role_id)

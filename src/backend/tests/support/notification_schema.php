@@ -2,6 +2,7 @@
 // Bring small SQLite service fixtures up to the notification persistence contract.
 function notification_test_schema(PDO $pdo): void
 {
+    $pdo->exec('CREATE TABLE IF NOT EXISTS store_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT)');
     $productColumns = $pdo->query('PRAGMA table_info(products)')->fetchAll(PDO::FETCH_COLUMN, 1);
     if ($productColumns && !in_array('supplier_pullout_eligible', $productColumns, true)) {
         $pdo->exec('ALTER TABLE products ADD COLUMN supplier_pullout_eligible INTEGER NOT NULL DEFAULT 0');
