@@ -273,6 +273,7 @@ function get_store_settings(PDO $pdo): array
         'currency_symbol' => '₱',
         'timezone' => 'Asia/Manila',
         'shift_reminder_enabled' => '0',
+        'shift_reminder_email_enabled' => '0',
         'shift_reminder_time' => '',
     ]);
 }
@@ -402,11 +403,18 @@ function brevo_sender_name(array $config): string
 
 function send_brevo_email(string $email, string $subject, string $message, ?string $htmlContent = null): bool
 {
+    $result = send_brevo_email_detailed($email, $subject, $message, $htmlContent);
+    if ($result['outcome'] !== 'accepted') throw new RuntimeException($result['error']);
+    return true;
+}
+
+function send_brevo_email_detailed(string $email, string $subject, string $message, ?string $htmlContent = null, ?callable $transport = null): array
+{
     $config = get_store_brevo_settings(App\Core\Database::connection());
     $apiKey = trim((string)$config['brevo_api_key']);
     $from = trim((string)($config['brevo_sender_email'] ?? ''));
     if ($apiKey === '' || !filter_var($from, FILTER_VALIDATE_EMAIL)) {
-        throw new RuntimeException('Configure a Brevo API key and verified sender address in Store Settings.');
+        return ['outcome' => 'failed', 'message_id' => null, 'error' => 'Configure a Brevo API key and verified sender address in Store Settings.'];
     }
 
     $payloadData = [
@@ -424,93 +432,70 @@ function send_brevo_email(string $email, string $subject, string $message, ?stri
 
     $payload = json_encode($payloadData, JSON_UNESCAPED_SLASHES);
     if ($payload === false) {
-        return false;
+        return ['outcome' => 'failed', 'message_id' => null, 'error' => 'Email content could not be encoded.'];
     }
 
+    if ($transport !== null) {
+        $response = $transport($payloadData);
+        return brevo_delivery_outcome((int)($response['status'] ?? 0), (string)($response['body'] ?? ''), (string)($response['error'] ?? ''), !empty($response['not_sent']));
+    }
     $caBundle = ini_get('curl.cainfo') ?: ini_get('openssl.cafile');
-    if (!$caBundle) {
-        $candidatePaths = [
-            'C:\\xampp\\apache\\bin\\curl-ca-bundle.crt',
-            'C:\\xampp\\phpMyAdmin\\vendor\\composer\\ca-bundle\\res\\cacert.pem',
-        ];
-        foreach ($candidatePaths as $candidate) {
-            if (is_file($candidate)) {
-                $caBundle = $candidate;
-                break;
-            }
-        }
+    foreach (['C:/xampp/apache/bin/curl-ca-bundle.crt', 'C:/xampp/phpMyAdmin/vendor/composer/ca-bundle/res/cacert.pem'] as $candidate) {
+        if (!$caBundle && is_file($candidate)) $caBundle = $candidate;
     }
-
     if (function_exists('curl_init')) {
         $curl = curl_init('https://api.brevo.com/v3/smtp/email');
-        $curlOptions = [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $payload,
-            CURLOPT_HTTPHEADER => [
-                'Accept: application/json',
-                'Content-Type: application/json',
-                'api-key: ' . $apiKey,
-            ],
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => max(5, (int)env('MAIL_TIMEOUT', 30)),
-        ];
-        if ($caBundle && is_file($caBundle)) {
-            $curlOptions[CURLOPT_CAINFO] = $caBundle;
-        }
-        curl_setopt_array($curl, $curlOptions);
+        $options = [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $payload,
+            CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/json', 'api-key: ' . $apiKey],
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => max(5, (int)env('MAIL_TIMEOUT', 30))];
+        if ($caBundle && is_file($caBundle)) $options[CURLOPT_CAINFO] = $caBundle;
+        curl_setopt_array($curl, $options);
         $response = curl_exec($curl);
-        $httpCode = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($curl);
-        if (function_exists('curl_close')) {
-            @curl_close($curl);
-        }
-
-        if ($response === false || $curlError !== '' || $httpCode < 200 || $httpCode >= 300) {
-            $detail = '';
-            if (is_string($response) && $response !== '') {
-                $json = json_decode($response, true);
-                $detail = trim((string)($json['message'] ?? ''));
-            }
-            throw new RuntimeException($detail !== ''
-                ? $detail
-                : ($curlError !== '' ? $curlError : "Brevo API returned HTTP {$httpCode}."));
-        }
-
-        return true;
+        $status = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $error = curl_error($curl);
+        $notSent = in_array(curl_errno($curl), [5, 6, 7, 35, 60], true);
+        @curl_close($curl);
+        return brevo_delivery_outcome($status, (string)$response, $error, $notSent);
     }
+    $options = ['http' => ['method' => 'POST',
+        'header' => "Accept: application/json\r\nContent-Type: application/json\r\napi-key: " . $apiKey . "\r\n",
+        'content' => $payload, 'ignore_errors' => true, 'timeout' => max(5, (int)env('MAIL_TIMEOUT', 30))]];
+    if ($caBundle && is_file($caBundle)) $options['ssl'] = ['cafile' => $caBundle];
+    $response = @file_get_contents('https://api.brevo.com/v3/smtp/email', false, stream_context_create($options));
+    $headers = function_exists('http_get_last_response_headers') ? (http_get_last_response_headers() ?? []) : ($http_response_header ?? []);
+    $status = 0;
+    if (isset($headers[0]) && preg_match('#HTTP/\S+\s+(\d{3})#', $headers[0], $matches)) $status = (int)$matches[1];
+    return brevo_delivery_outcome($status, (string)$response, $response === false ? 'Brevo transport response unavailable.' : '');
+}
 
-    // Native HTTPS stream fallback when cURL extension is unavailable
-    $contextOptions = [
-        'http' => [
-            'method' => 'POST',
-            'header' => "Accept: application/json\r\nContent-Type: application/json\r\napi-key: " . $apiKey . "\r\n",
-            'content' => $payload,
-            'ignore_errors' => true,
-            'timeout' => max(5, (int)env('MAIL_TIMEOUT', 30)),
-        ],
-    ];
-    if ($caBundle && is_file($caBundle)) {
-        $contextOptions['ssl'] = ['cafile' => $caBundle];
-    }
-    $context = stream_context_create($contextOptions);
-    $response = @file_get_contents('https://api.brevo.com/v3/smtp/email', false, $context);
-    $httpCode = 0;
-    $responseHeaders = function_exists('http_get_last_response_headers')
-        ? (http_get_last_response_headers() ?? [])
-        : ($http_response_header ?? []);
-    if (isset($responseHeaders[0]) && preg_match('#HTTP/\S+\s+(\d{3})#', $responseHeaders[0], $matches)) {
-        $httpCode = (int)$matches[1];
-    }
-    if ($response === false || $httpCode < 200 || $httpCode >= 300) {
-        $detail = '';
-        if ($response !== false) {
-            $json = json_decode($response, true);
-            $detail = (string)($json['message'] ?? '');
-        }
-        throw new RuntimeException($detail !== '' ? $detail : "Brevo API returned HTTP {$httpCode}.");
-    }
+function brevo_delivery_outcome(int $status, string $body, string $error, bool $notSent = false): array
+{
+    $json = json_decode($body, true);
+    $id = is_array($json) ? trim((string)($json['messageId'] ?? '')) : '';
+    if ($status === 201 && $id !== '' && $error === '') return ['outcome' => 'accepted', 'message_id' => $id, 'error' => null];
+    // A lost/malformed response may follow acceptance; never automatically resend it.
+    $outcome = $notSent || ($status >= 400 && $status < 500 && !in_array($status, [408, 499], true)) ? 'failed' : 'unknown';
+    $json = is_array($json) ? $json : [];
+    $detail = trim((string)($json['message'] ?? ''));
+    return ['outcome' => $outcome, 'message_id' => null,
+        'error' => $detail !== '' ? $detail : ($error !== '' ? $error : "Brevo API returned HTTP {$status}.")];
+}
 
-    return true;
+/** Detailed acceptance evidence for bounded dispatch; legacy boolean callers stay unchanged. */
+function send_email_notification_detailed(string $email, string $subject, string $message, ?string $htmlContent = null, ?callable $transport = null): array
+{
+    $result = ['outcome' => 'failed', 'message_id' => null, 'error' => null];
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $result['error'] = 'Invalid account email address.';
+    elseif (strtolower((string)env('MAIL_MAILER', '')) === 'disabled') $result['error'] = 'Email delivery disabled by the current environment.';
+    else {
+        try { $result = send_brevo_email_detailed($email, $subject, $message, $htmlContent, $transport); }
+        catch (Throwable $exception) { $result = ['outcome' => 'unknown', 'message_id' => null, 'error' => $exception->getMessage()]; }
+    }
+    $pdo = App\Core\Database::connection();
+    $stmt = $pdo->prepare('INSERT INTO email_delivery_log (recipient, subject, status, provider, error_message, outcome, provider_message_id) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    $stmt->execute([$email, $subject, $result['outcome'] === 'accepted' ? 'sent' : ($result['outcome'] === 'unknown' ? 'queued' : 'failed'),
+        'brevo-api', $result['error'], $result['outcome'], $result['message_id']]);
+    return $result;
 }
 
 function store_email_key(): string
