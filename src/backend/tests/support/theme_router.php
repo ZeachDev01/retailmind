@@ -9,6 +9,14 @@ $root = realpath(__DIR__ . '/../../../frontend');
 if (!$file || !str_starts_with($file, $root . DIRECTORY_SEPARATOR)) { http_response_code(404); exit; }
 if (!str_ends_with($file, '.php')) return false;
 require_once __DIR__ . '/../../bootstrap/app.php';
+if ($clockFile = getenv('RM_SHIFT_TEST_CLOCK')) {
+    $shiftReminderClock = new class($clockFile) implements \App\Attention\Clock {
+        public function __construct(private string $file) {}
+        public function now(): DateTimeImmutable {
+            return new DateTimeImmutable(trim(file_get_contents($this->file)), new DateTimeZone('Asia/Manila'));
+        }
+    };
+}
 $_ENV['DB_NAME'] = $_SERVER['DB_NAME'] = $database;
 $_ENV['APP_ENV'] = 'development'; // Includes the existing development-only forecast view.
 if (getenv('RM_TEST_PRODUCT_CATALOG') === '1') {

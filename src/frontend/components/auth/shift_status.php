@@ -8,9 +8,9 @@ if (!is_logged_in()) {
     exit;
 }
 validate_current_session($pdo);
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'], true)) {
     http_response_code(405);
-    header('Allow: GET');
+    header('Allow: GET, POST');
     exit;
 }
 if (!in_array(current_role(), ['admin', 'cashier'], true)) {
@@ -19,6 +19,13 @@ if (!in_array(current_role(), ['admin', 'cashier'], true)) {
     exit;
 }
 try {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        csrf_verify();
+        if (current_role() !== 'cashier') {
+            http_response_code(403);
+            exit;
+        }
+    }
     $shifts = new \App\Services\CashierShiftService($pdo);
     if (current_role() === 'admin') {
         $openShifts = $shifts->openShifts();
@@ -29,11 +36,28 @@ try {
     } else {
         $shift = $shifts->getOpenShift((int)$_SESSION['user_id']);
         $due = \App\Services\ShiftReminder::dueAt(get_store_settings($pdo), $shift);
+        $now = ($shiftReminderClock ?? new \App\Attention\SystemClock())->now()->setTimezone(new DateTimeZone('Asia/Manila'));
+        $day = $now->format('Y-m-d');
+        $previousDay = $due !== null && (new DateTimeImmutable($shift['opened_at'], new DateTimeZone('Asia/Manila')))
+            ->setTimezone(new DateTimeZone('Asia/Manila'))->format('Y-m-d') < $day;
+        $acknowledgement = ($shift['shift_id'] ?? 0) . ':' . $day;
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!$previousDay || (string)($_POST['shift_id'] ?? '') !== (string)$shift['shift_id'] || ($_POST['day'] ?? '') !== $day) {
+                http_response_code(409);
+                echo json_encode(['error' => 'Shift reminder changed. Check again.']);
+                exit;
+            }
+            $_SESSION['_previous_day_shift_ack'] = $acknowledgement;
+        }
         echo json_encode([
             'shift_id' => (int)($shift['shift_id'] ?? 0),
             'locked' => !empty($shift['locked_at']),
             'due_at' => $due?->getTimestamp(),
-            'now' => time(),
+            'now' => $now->getTimestamp(),
+            'day' => $day,
+            'previous_day' => $previousDay,
+            'previous_day_acknowledged' => ($_SESSION['_previous_day_shift_ack'] ?? '') === $acknowledgement,
+            'csrf_token' => csrf_token(),
         ]);
     }
 } catch (Throwable $error) {
