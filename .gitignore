@@ -59,6 +59,7 @@ node_modules/
 
 # Machine-generated forecasting runner config
 /src/backend/config/forecasting_runner.json
+/src/backend/config/shift_reminder_runner.json
 
 # Generated model artifacts
 /src/backend/storage/ml_models/*.joblib
