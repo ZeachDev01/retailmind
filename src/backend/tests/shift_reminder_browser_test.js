@@ -64,18 +64,29 @@ const state = action => fixture(action, 'shift_reminder_fixture.php');
         await page.goto('/components/administrator/store_settings.php?section=shift-reminders');
         const form = page.locator('form').filter({has: page.locator('[name="action"][value="save_shift_reminders"]')});
         await expect(form.locator('#shift_reminder_enabled')).toHaveValue('0');
+        await expect(form.locator('#shift_reminder_email_enabled')).toHaveValue('0');
+        await expect(form.locator('#shift_reminder_email_enabled')).toBeDisabled();
         const links = await page.locator('.settings-sidebar a').allTextContents();
         assert.match(links[links.findIndex(text => text.includes('Attention thresholds')) + 1], /Shift reminders/);
         await form.locator('#shift_reminder_enabled').selectOption('1');
         await form.locator('#shift_reminder_time').fill('20:00');
+        await expect(form.locator('#shift_reminder_email_enabled')).toBeEnabled();
+        await form.locator('#shift_reminder_email_enabled').selectOption('1');
         await form.getByRole('button', {name: 'Save reminders'}).click();
         await expect(page.locator('.alert.tag-success')).toContainText('Shift reminders saved');
         await page.reload();
         await expect(page.locator('#shift_reminder_time')).toHaveValue('20:00');
+        await expect(page.locator('#shift_reminder_email_enabled')).toHaveValue('1');
+        await page.locator('#shift_reminder_enabled').selectOption('0');
+        await expect(page.locator('#shift_reminder_email_enabled')).toBeDisabled();
+        await page.locator('#shift_reminder_enabled').selectOption('1');
         const csrf = await page.locator('[name="csrf_token"]').first().inputValue();
         const invalid = await context.request.post('/components/administrator/store_settings.php?section=shift-reminders',
             {form: {csrf_token: csrf, action: 'save_shift_reminders', shift_reminder_enabled: '1', shift_reminder_time: '24:61'}});
         assert.match(await invalid.text(), /Choose a valid reminder time/);
+        const invalidEmail = await context.request.post('/components/administrator/store_settings.php?section=shift-reminders',
+            {form:{csrf_token:csrf, action:'save_shift_reminders', shift_reminder_enabled:'1',shift_reminder_time:'20:00',shift_reminder_email_enabled:'invalid'}});
+        assert.match(await invalidEmail.text(), /Choose On or Off for shift email reminders/);
         for (const theme of ['light', 'dark']) {
             await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
             for (const width of [390, 1280]) {
