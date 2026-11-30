@@ -51,6 +51,13 @@ jobs:
         env:
           RUN_DB_TESTS: '1'
         run: php src/backend/tests/known_receiving_cost_mysql_test.php
+      - name: Run GCash and concurrent login workflows
+        env:
+          RUN_DB_TESTS: '1'
+        run: |
+          node src/backend/tests/gcash_admin_tabs_browser_test.js
+          node src/backend/tests/superadmin_concurrent_login_browser_test.js
+          node src/backend/tests/cashier_concurrent_login_browser_test.js
       - name: Run application browser workflows
         run: npm run test:e2e
       - uses: actions/upload-artifact@v4

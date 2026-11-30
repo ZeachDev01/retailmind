@@ -154,7 +154,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $message = $emailSent
                     ? 'Administrator account created. Welcome email submitted for delivery.'
                     : 'Administrator account created, but the welcome email could not be sent. Check Brevo settings and share the temporary sign-in details securely. Do not create the account again.';
-                $messageClass = 'tag-success';
+                $messageClass = $emailSent ? 'tag-success' : 'tag-warning';
             }
             $createFormValues = ['first_name' => '', 'last_name' => '', 'username' => '', 'email' => '', 'role_ids' => []];
         } elseif ($action === 'update') {
