@@ -125,6 +125,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 log_activity($pdo, (int)$_SESSION['user_id'], 'Receipt logo update', 'Store Settings', null, null, ['action' => $action]);
             });
             $message = $logo === '' ? 'Receipt logo removed. Existing receipts keep their original logo.' : 'Receipt logo saved. New receipts will use this logo.';
+        } elseif ($action === 'save_notifications') {
+            $updates = \App\Services\OperationalNotificationPolicy::validate($_POST);
+            \App\Store\StoreWriteGate::run($pdo, function () use ($pdo, $updates): void {
+                save_key_value_settings($pdo, 'store_settings', $updates, (int)$_SESSION['user_id']);
+                log_activity($pdo, (int)$_SESSION['user_id'], 'Store notifications updated', 'Store Settings', null, null, $updates);
+            });
+            $message = 'Store notifications saved.';
         } elseif ($action === 'save_shift_reminders') {
             $updates = \App\Services\ShiftReminder::validate($_POST);
             \App\Store\StoreWriteGate::run($pdo, function () use ($pdo, $updates): void {
@@ -165,7 +172,7 @@ if ($failedAction === 'save_receipts') {
     }
 }
 if ($failedAction === 'save_shift_reminders') {
-    foreach (['shift_reminder_enabled', 'shift_reminder_time'] as $key) {
+    foreach (['shift_reminder_enabled', 'shift_reminder_time', 'shift_reminder_email_enabled'] as $key) {
         $formSettings[$key] = is_string($_POST[$key] ?? null) ? $_POST[$key] : '';
     }
 }
@@ -175,7 +182,7 @@ $tunnelStatus = $tunnelService->getStatus();
 $qrService = new \App\Services\QrCodeService();
 $initialQrSvg = (!empty($tunnelStatus['online']) && !empty($tunnelStatus['url'])) ? $qrService->generateSvg($tunnelStatus['url'], 220) : '';
 $activeSection = (string)($_GET['section'] ?? 'store-receipts');
-if (!in_array($activeSection, ['store-receipts', 'attention-thresholds', 'shift-reminders', 'remote-access'], true)) $activeSection = 'store-receipts';
+if (!in_array($activeSection, ['store-receipts', 'attention-thresholds', 'shift-reminders', 'notifications', 'remote-access'], true)) $activeSection = 'store-receipts';
 $activeStoreConfigurationSection = $activeSection;
 $remoteAccessStatus = (string)($tunnelStatus['status'] ?? 'offline');
 ?>
@@ -323,7 +330,37 @@ $remoteAccessStatus = (string)($tunnelStatus['status'] ?? 'offline');
                         <small class="field-help u-text-muted" id="shift-reminder-help">Reminds signed-in Cashiers to close their shift. Later repeats after 10 minutes.</small>
                     </div>
                 </div>
+                <div class="form-group u-mt-1">
+                    <label for="shift_reminder_email_enabled">Shift email reminders</label>
+                    <select id="shift_reminder_email_enabled" name="shift_reminder_email_enabled" aria-describedby="shift-email-help"<?= ($formSettings['shift_reminder_enabled'] ?? '0') !== '1' ? ' disabled' : '' ?>>
+                        <option value="0"<?= ($formSettings['shift_reminder_email_enabled'] ?? '0') !== '1' ? ' selected' : '' ?>>Off</option>
+                        <option value="1"<?= ($formSettings['shift_reminder_email_enabled'] ?? '0') === '1' ? ' selected' : '' ?>>On</option>
+                    </select>
+                    <small class="field-help u-text-muted" id="shift-email-help">Requires Enable reminder, operational Email and verified email delivery. Sends 30 minutes after the reminder deadline while the shift is still open.</small>
+                </div>
                 <div class="form-actions u-mt-1"><button class="btn btn-primary" type="submit">Save reminders</button></div>
+            </form>
+        </section>
+        <section class="dashboard-section" data-settings-section="notifications" aria-labelledby="notifications-heading"<?= $activeSection !== 'notifications' ? ' hidden' : '' ?>>
+            <div class="section-header"><div><h2 id="notifications-heading">Operational notifications</h2>
+                <p class="section-description">Optional notifications for Store staff. Required actions and account security keep their own delivery rules.</p></div></div>
+            <form method="post">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="save_notifications">
+                <div class="form-grid">
+                    <?php foreach (['notify_low_stock' => 'Low stock', 'notify_adjustment' => 'Inventory adjustments', 'notify_inapp' => 'In-app', 'notify_email' => 'Email'] as $key => $label): ?>
+                    <div class="form-group">
+                        <label for="<?= $key ?>"><?= $label ?></label>
+                        <select id="<?= $key ?>" name="<?= $key ?>">
+                            <?php $value = $settings[$key] ?? \App\Services\OperationalNotificationPolicy::DEFAULTS[$key]; ?>
+                            <option value="0"<?= $value !== '1' ? ' selected' : '' ?>>Off</option>
+                            <option value="1"<?= $value === '1' ? ' selected' : '' ?>>On</option>
+                        </select>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+                <p class="field-help u-text-muted">Email also requires verified Store email delivery in Platform Settings.</p>
+                <div class="form-actions u-mt-1"><button class="btn btn-primary" type="submit">Save notifications</button></div>
             </form>
         </section>
         <section class="dashboard-section" data-settings-section="remote-access" id="remote-access-card" aria-labelledby="remote-access-heading"<?= $activeSection !== 'remote-access' ? ' hidden' : '' ?>>
@@ -454,6 +491,9 @@ $remoteAccessStatus = (string)($tunnelStatus['status'] ?? 'offline');
     if (window.innerWidth > 900 && !document.body.classList.contains('sidebar-collapsed')) {
         document.getElementById('sidebarBrandToggle')?.click();
     }
+    const reminder = document.getElementById('shift_reminder_enabled');
+    const emailReminder = document.getElementById('shift_reminder_email_enabled');
+    reminder?.addEventListener('change', () => { emailReminder.disabled = reminder.value !== '1'; });
     document.querySelectorAll('.settings-sidebar a[aria-current="page"]').forEach(function(link) {
         link.addEventListener('click', function(event) { event.preventDefault(); });
     });

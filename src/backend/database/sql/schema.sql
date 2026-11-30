@@ -462,6 +462,8 @@ CREATE TABLE `email_delivery_log` (
   `status` enum('sent','failed','queued') NOT NULL,
   `provider` varchar(50) DEFAULT NULL,
   `error_message` text DEFAULT NULL,
+  `outcome` varchar(16) DEFAULT NULL,
+  `provider_message_id` varchar(255) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`email_log_id`),
   KEY `idx_email_delivery_log_created_at` (`created_at`),
@@ -2203,4 +2205,18 @@ CREATE TABLE `refund_return_condition_corrections` (
   `request_token` VARCHAR(64) NOT NULL UNIQUE,
   `version` INT NOT NULL,
   UNIQUE (`refund_item_id`, `version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `shift_email_deliveries` (
+  `shift_id` int NOT NULL,
+  `user_id` int NOT NULL,
+  `address` varchar(190) DEFAULT NULL,
+  `outcome` varchar(16) NOT NULL,
+  `original_deadline` datetime DEFAULT NULL,
+  `attempted_at` datetime DEFAULT NULL,
+  `next_attempt_at` datetime DEFAULT NULL,
+  `provider_message_id` varchar(255) DEFAULT NULL,
+  `detail` text DEFAULT NULL,
+  PRIMARY KEY (`shift_id`,`user_id`),
+  UNIQUE KEY `shift_email_address` (`shift_id`,`address`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

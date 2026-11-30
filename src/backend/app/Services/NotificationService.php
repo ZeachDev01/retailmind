@@ -25,7 +25,12 @@ class NotificationService
                     OR (r.role_id = u.role_id AND NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.user_id))
                 ))");
         $stmt->execute([$role]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $recipients = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($role !== 'super_admin') {
+            $policy = \App\Services\OperationalNotificationPolicy::settings($this->pdo);
+            $recipients = array_map(static fn(array $user): array => array_replace($user, $policy), $recipients);
+        }
+        return $recipients;
     }
 
     public function checkAndNotifyLowStock(): void
@@ -352,13 +357,8 @@ class NotificationService
         if (!in_array($preferenceKey, ['notify_inapp', 'notify_low_stock', 'notify_adjustment'], true)) {
             throw new InvalidArgumentException('Unknown notification preference.');
         }
-        $stmt = $this->pdo->prepare('SELECT * FROM notification_preferences WHERE user_id = ?');
-        $stmt->execute([$userId]);
-        $prefs = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($prefs === false) {
-            return true;
-        }
-        return (bool)($prefs['notify_inapp'] ?? 1) && (bool)($prefs[$preferenceKey] ?? 1);
+        $policy = \App\Services\OperationalNotificationPolicy::settings($this->pdo);
+        return $policy['notify_inapp'] === '1' && $policy[$preferenceKey] === '1';
     }
 
     public function createNotification(int $userId, string $type, string $title, string $message, ?int $referenceId = null, ?string $referenceType = null, string $workspace = 'inventory_manager', bool $inApp = true): void

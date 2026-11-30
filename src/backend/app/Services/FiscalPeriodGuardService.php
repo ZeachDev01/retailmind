@@ -795,11 +795,7 @@ class FiscalPeriodGuardService
         $destination = 'components/system_administrator/fiscal_periods.php';
         $closedId = (int)$period['period_id'];
 
-        $hasPrefs = $this->tableExists('notification_preferences');
-        $sql = 'SELECT u.user_id'
-            . ($hasPrefs ? ', COALESCE(np.notify_inapp, 1) AS notify_inapp' : ', 1 AS notify_inapp')
-            . ' FROM users u'
-            . ($hasPrefs ? ' LEFT JOIN notification_preferences np ON np.user_id = u.user_id' : '')
+        $sql = 'SELECT u.user_id FROM users u'
             . " WHERE u.status = 'active' AND EXISTS (
                 SELECT 1 FROM roles r WHERE r.role_name = 'admin' AND (
                     EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.user_id AND ur.role_id = r.role_id)
@@ -831,7 +827,7 @@ class FiscalPeriodGuardService
                     $severity,
                     $destination,
                     date('Y-m-d H:i:s'),
-                    (int)!empty($recipient['notify_inapp']),
+                    (int)($severity === 'critical' || \App\Services\OperationalNotificationPolicy::enabled($this->pdo, 'notify_inapp')),
                 ]);
             }
         } catch (Throwable $e) {

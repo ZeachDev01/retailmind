@@ -242,7 +242,7 @@ cd C:\xampp\htdocs\retailmind
 ```
 
 The wrapper calls
-`src/backend/scripts/install_scheduled_tasks.ps1`. By default it registers three
+`src/backend/scripts/install_scheduled_tasks.ps1`. By default it registers four
 Windows tasks that run as `NT AUTHORITY\SYSTEM`:
 
 | Task | Schedule | Work |
@@ -250,10 +250,12 @@ Windows tasks that run as `NT AUTHORITY\SYSTEM`:
 | `RetailMind ML Scheduler` | Every 5 minutes and at startup | Runs the forecasting scheduler and queued ML jobs |
 | `RetailMind Daily Notifications` | Daily at 03:00, with catch-up | Runs `run_notifications.php` for the Daily Stock Brief and expiry reminders |
 | `RetailMind Weekly Backup` | Hourly check and at startup | Runs `run_scheduled_backup.php`; the due weekday and time come from Platform Settings |
+| `RetailMind Shift Reminders` | Every minute and at startup | Runs `run_shift_reminders.php` independently of daily maintenance |
 
-The installer also enables Store email alerts in the database. Python is
-optional: without it, notifications, backups, and ordinary PHP scheduling still
-run, while model training and ML jobs remain unavailable.
+Installation preserves the Administrator's central Email choice, shift reminder
+choices and the verified Brevo transport gate. The combined installer requires
+the configured forecasting Python environment. To install only shift reminders,
+use the [dedicated installer](SHIFT_EMAIL_SCHEDULER.md).
 
 Logs are written under `src/backend/storage/logs/`:
 
@@ -261,6 +263,7 @@ Logs are written under `src/backend/storage/logs/`:
 forecasting-scheduler.log
 daily-notifications.log
 weekly-backup.log
+shift-reminders.log
 ```
 
 Verify the installed tasks:
@@ -272,15 +275,15 @@ Get-ScheduledTask -TaskName 'RetailMind Daily Notifications'
 Get-ScheduledTaskInfo -TaskName 'RetailMind Daily Notifications'
 Get-ScheduledTask -TaskName 'RetailMind Weekly Backup'
 Get-ScheduledTaskInfo -TaskName 'RetailMind Weekly Backup'
+Get-ScheduledTaskInfo -TaskName 'RetailMind Shift Reminders'
 ```
 
 A task state of `Ready` only proves registration. Inspect the log after a manual
 run and again after the next scheduled time.
 
 `src/backend/scripts/install_forecasting_scheduler.ps1` remains available as a
-manual alternative for the ML task only. It runs under the current Windows
-account, so it runs only while that user is signed in. Prefer the combined
-installer for a Store PC. See
+manual alternative for the ML task only. Both installers default to the
+noninteractive `NT AUTHORITY\SYSTEM` service identity. See
 [Forecasting scheduler](FORECASTING_SCHEDULER.md) and
 [Daily notifications](DAILY_NOTIFICATIONS.md).
 

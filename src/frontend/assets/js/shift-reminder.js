@@ -25,6 +25,27 @@
             if (!response.ok) return;
             const status = await response.json();
             if (!status.shift_id || status.due_at === null || status.now < status.due_at || unsafe(status) || !window.Swal) return;
+            if (status.previous_day) {
+                if (status.previous_day_acknowledged) return;
+                showing = true;
+                const choice = await Swal.fire({
+                    icon: 'info', title: 'Previous shift still open',
+                    text: 'Your Cashier Shift from an earlier Philippine date is still open. Count your drawer and close it through Close shift.',
+                    confirmButtonText: 'OK', showCancelButton: false, showDenyButton: false, showCloseButton: false,
+                    allowOutsideClick: false, allowEscapeKey: false, buttonsStyling: false,
+                    customClass: {confirmButton: 'btn btn-primary rm-swal-confirm'},
+                    hideClass: {popup: '', backdrop: ''},
+                });
+                if (!choice.isConfirmed) return;
+                const acknowledged = await fetch(endpoint, {
+                    method: 'POST', credentials: 'same-origin', cache: 'no-store',
+                    body: new URLSearchParams({csrf_token: status.csrf_token, shift_id: status.shift_id, day: status.day}),
+                });
+                if (acknowledged.ok && (!window.cartWorkspace || await window.cartWorkspace.resolveWork())) {
+                    window.RetailMindUI.navigate(closeUrl);
+                }
+                return;
+            }
             let saved = 0;
             try { saved = Number(localStorage.getItem(keyFor(status))) || 0; } catch (_) {}
             if (Math.max(saved, snoozedUntil) > status.now) return;
@@ -50,6 +71,7 @@
     }
     const poll = () => check();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+    window.addEventListener('focus', poll);
     window.setInterval(poll, 30000);
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', poll, {once: true});
     else poll();

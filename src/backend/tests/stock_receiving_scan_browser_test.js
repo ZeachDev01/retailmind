@@ -352,6 +352,7 @@ async function main() {
         const cashierHistoryResponse = await cashierPage.goto(historyPath);
         check(cashierHistoryResponse.status() === 403 || !cashierPage.url().includes(historyPath),
             'a Cashier cannot open Receiving History');
+        await cashierPage.goto('/components/auth/logout.php');
         await cashierContext.close();
 
         check(await page.locator('#emergency_reason').count() === 0,
@@ -545,6 +546,7 @@ async function main() {
                 check((await privilegedResponse.text()).includes('2 accepted units'),
                     'Administrator identity can receive only after entering Inventory Manager workspace');
             }
+            await deniedPage.goto('/components/auth/logout.php');
             await deniedContext.close();
         }
 
@@ -735,7 +737,8 @@ async function main() {
         check(detailText.includes('Shopping trip store')
             && detailText.includes('SHOP-' + token)
             && detailText.includes('Scan WF Manager')
-            && detailText.includes('2 package(s) × 24 = 48 units')
+            && detailText.includes('48 units')
+            && detailText.includes('2 packages × 24')
             && detailText.includes('SHOP-UNITS-' + token)
             && detailText.includes('2028-12-31')
             && detailText.includes('₱5.00'),
@@ -1068,9 +1071,9 @@ async function main() {
         check(JSON.stringify(reported.products) === JSON.stringify(afterSale.products)
             && JSON.stringify(reported.product_batches) === JSON.stringify(afterSale.product_batches),
             'Stock Issue reporting alone changes neither stock nor batches');
-        await page.goto('/components/inventory_management/stock_issues.php');
-        const review = {csrf_token: await page.locator('input[name="csrf_token"]').first().inputValue(),
-            adjustment_id: String(pendingIssue?.adjustment_id), action: 'approve', review_notes: 'Confirmed shelf damage'};
+        await page.goto('/components/inventory_management/stock_issues.php?detail=' + pendingIssue.adjustment_id);
+        const review = await page.locator('.review-form').evaluate(form => Object.fromEntries(new FormData(form)));
+        Object.assign(review, {action: 'approve', review_notes: 'Confirmed shelf damage'});
         check((await (await context.request.post('/components/inventory_management/stock_issues.php', {form: review})).text()).includes('approved. Inventory deducted'),
             'Inventory Manager approves the reported Stock Issue');
         const approved = runFixture('--state', '--token', token);

@@ -6,7 +6,7 @@
     1. RetailMind ML Scheduler (runs every 5 minutes for background forecasting & model jobs)
     2. RetailMind Daily Notifications (runs daily at 3:00 AM for the Daily Stock Brief & expiry alerts)
     3. RetailMind Weekly Backup (checks hourly and creates the week's verified Scheduled Backup)
-    4. Enables store email alerts in the database
+    4. RetailMind Shift Reminders (every minute and startup; existing email choices remain authoritative)
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -99,16 +99,8 @@ if ($pythonBinary) {
     Write-Host "[3/5] Python Binary: (Not detected; core notifications remain functional)" -ForegroundColor Yellow
 }
 
-# 4. Enable store email alerts in database
-Write-Host "[4/5] Verifying database and activating Store Email Alerts..." -ForegroundColor Gray
-$enableAlertsPhp = "require 'src/backend/includes/auth.php'; save_key_value_settings(`$pdo, 'store_settings', ['store_email_alerts_enabled' => '1'], 1); `$st = get_store_settings(`$pdo); echo 'STORE_EMAIL:' . (`$st['store_email'] ?? '') . '|ALERTS:' . (`$st['store_email_alerts_enabled'] ?? '');"
-Push-Location -LiteralPath $projectRoot
-try { $dbStatus = & $phpBinary -d display_errors=0 -r $enableAlertsPhp 2>$null } finally { Pop-Location }
-if ($LASTEXITCODE -eq 0 -and $dbStatus -match 'ALERTS:1') {
-    Write-Host "      ✓ Database connected and store_email_alerts_enabled set to 1." -ForegroundColor Green
-} else {
-    Write-Host "      ⚠ Could not update store settings via PHP. Ensure MySQL is running in XAMPP." -ForegroundColor Yellow
-}
+# Installation never changes the Administrator's email choices or verified transport gate.
+Write-Host "[4/5] Preserving existing Store email settings." -ForegroundColor Gray
 
 # 5. Register Windows Scheduled Tasks
 Write-Host "[5/5] Registering Windows Scheduled Tasks..." -ForegroundColor Gray
@@ -175,6 +167,11 @@ Register-ScheduledTask -TaskName $backupTaskName -Action $backupAction -Trigger 
 
 Write-Host "      ✓ Registered task: $backupTaskName (Hourly check, startup catch-up)" -ForegroundColor Green
 
+# Task D: independent minute evaluator; never run daily maintenance at this frequency.
+$shiftTaskName = 'RetailMind Shift Reminders'
+$shiftInstaller = Join-Path $projectRoot 'src/backend/scripts/install_shift_reminder_scheduler.ps1'
+& $shiftInstaller -ProjectRoot $projectRoot -PhpPath $phpBinary -ServiceAccount $ServiceAccount
+
 # Optional Test Run
 if ($TestRun) {
     Write-Host ""
@@ -195,6 +192,7 @@ Write-Host "Tasks configured:"
 Write-Host "  1. '$mlTaskName'           -> Runs every 5 minutes"
 Write-Host "  2. '$dailyTaskName'  -> Runs daily at 3:00 AM (runs upon wake if missed)"
 Write-Host "  3. '$backupTaskName'  -> Checks hourly; runs the configured weekly backup (runs upon wake if missed)"
+Write-Host "  4. '$shiftTaskName'  -> Evaluates every minute and at startup"
 Write-Host "Logs are stored in: $logDir"
 Write-Host "Weekly backup log: $backupLog"
 Write-Host ""
