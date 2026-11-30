@@ -61,6 +61,14 @@ database/server were removed afterward.
 
 ## Limits and existing failures
 
+The first GitHub browser-workflow job failed in the existing Receiving suite.
+Running `stock_receiving_scan_browser_test.js` on both the PR and its unchanged
+`1c38630f` base reproduced the same stale history assertion and Cashier checkout
+timeout. The test now logs out temporary role sessions before closing their
+browser contexts, checks the current package-conversion display, and opens the
+Stock Issue detail form with its actual batch allocations for approval. The full
+Receiving workflow then passed locally; application behavior was unchanged.
+
 Additional checks outside the changed behavior encountered existing fixtures:
 
 - `held_sale_shift_contract.php`, `abandoned_shift_held_sales_contract.php` and
