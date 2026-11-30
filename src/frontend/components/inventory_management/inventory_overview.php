@@ -154,45 +154,43 @@ try {
     <main class="main-content overview-main">
         <header class="page-heading overview-page-heading">
             <h1>Stock overview</h1>
-            <div>
             <div class="overview-tabs overview-product-tabs" id="overview-product-tabs" role="tablist" aria-label="Inventory sections">
                 <button type="button" class="overview-tab is-active" id="overview-summary-tab" role="tab" aria-selected="true" aria-controls="overview-metrics" data-overview-page-tab="summary">Stock Overview</button>
                 <button type="button" class="overview-tab" id="overview-products-tab" role="tab" aria-selected="false" aria-controls="overview-product-view" data-overview-page-tab="products" tabindex="-1">Products</button>
-                <button type="button" class="overview-tab" id="overview-risk-tab" role="tab" aria-selected="false" aria-controls="overview-risk" data-overview-page-tab="risk" tabindex="-1"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>Stock Movement</button>
-            </div>
+                <button type="button" class="overview-tab" id="overview-risk-tab" role="tab" aria-selected="false" aria-controls="overview-risk" data-overview-page-tab="risk" tabindex="-1">Stock Movement</button>
             </div>
         </header>
         <section id="overview-risk" role="tabpanel" aria-labelledby="overview-risk-tab" hidden>
             <?php include __DIR__ . '/stock_risk.php'; ?>
         </section>
         <section class="overview-metrics" id="overview-metrics" aria-label="Inventory summary">
-            <button type="button" class="overview-metric overview-metric--danger" data-overview-view="out" aria-controls="overview-product-view">
-                <span class="overview-metric-icon" aria-hidden="true"><i class="bi bi-x-octagon"></i></span>
+            <button type="button" class="overview-metric" data-overview-view="out" aria-controls="overview-product-view">
+                <i class="bi bi-slash-circle overview-card-icon" aria-hidden="true"></i>
                 <span class="overview-metric-copy"><strong><?= number_format((int)$out_of_stock) ?></strong><span>Out of stock</span></span>
             </button>
-            <button type="button" class="overview-metric overview-metric--warning" data-overview-view="low" aria-controls="overview-product-view">
-                <span class="overview-metric-icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></span>
+            <button type="button" class="overview-metric" data-overview-view="low" aria-controls="overview-product-view">
+                <i class="bi bi-exclamation-triangle overview-card-icon" aria-hidden="true"></i>
                 <span class="overview-metric-copy"><strong><?= number_format(count($low_stock)) ?></strong><span>Low stock</span></span>
             </button>
             <button type="button" class="overview-metric" data-overview-view="all" aria-controls="overview-product-view">
-                <span class="overview-metric-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></span>
+                <i class="bi bi-box-seam overview-card-icon" aria-hidden="true"></i>
                 <span class="overview-metric-copy"><strong><?= number_format((int)$total_products) ?></strong><span>Total products</span></span>
             </button>
             <button type="button" class="overview-metric" data-overview-view="in-stock" aria-controls="overview-product-view">
-                <span class="overview-metric-icon overview-metric-icon--green" aria-hidden="true"><i class="bi bi-boxes"></i></span>
+                <i class="bi bi-boxes overview-card-icon" aria-hidden="true"></i>
                 <span class="overview-metric-copy"><strong><?= number_format((int)$total_units) ?></strong><span>Units on hand</span></span>
             </button>
-            <button type="button" class="overview-metric overview-metric--warning" data-overview-view="expiring" aria-controls="overview-product-view">
-                <span class="overview-metric-icon" aria-hidden="true"><i class="bi bi-hourglass-split"></i></span>
+            <button type="button" class="overview-metric" data-overview-view="expiring" aria-controls="overview-product-view">
+                <i class="bi bi-hourglass-split overview-card-icon" aria-hidden="true"></i>
                 <span class="overview-metric-copy"><strong><?= number_format(count($expiring_batches)) ?></strong><span>Expiring soon</span></span>
             </button>
-            <button type="button" class="overview-metric overview-metric--danger" data-overview-view="expired" aria-controls="overview-product-view">
-                <span class="overview-metric-icon" aria-hidden="true"><i class="bi bi-calendar-x"></i></span>
+            <button type="button" class="overview-metric" data-overview-view="expired" aria-controls="overview-product-view">
+                <i class="bi bi-calendar-x overview-card-icon" aria-hidden="true"></i>
                 <span class="overview-metric-copy"><strong><?= number_format(count($expired_batches)) ?></strong><span>Expired batches</span></span>
             </button>
-            <button type="button" class="overview-metric overview-metric--warning" data-overview-view="missing-exp" aria-controls="overview-product-view">
-                <span class="overview-metric-icon" aria-hidden="true"><i class="bi bi-calendar-minus"></i></span>
-                <span class="overview-metric-copy"><strong><?= number_format((int)$missing_expiration_count) ?></strong><span>Missing Expiration</span></span>
+            <button type="button" class="overview-metric" data-overview-view="missing-exp" aria-controls="overview-product-view">
+                <i class="bi bi-calendar-minus overview-card-icon" aria-hidden="true"></i>
+                <span class="overview-metric-copy"><strong><?= number_format((int)$missing_expiration_count) ?></strong><span>Missing expiration</span></span>
             </button>
         </section>
 
@@ -200,29 +198,19 @@ try {
         <section class="overview-charts-grid" id="overview-charts" aria-label="Inventory visual analytics">
             <div class="overview-chart-card">
                 <div class="overview-chart-header">
-                    <div>
-                        <span class="overview-chart-icon" aria-hidden="true"><i class="bi bi-pie-chart-fill"></i></span>
-                        <div>
-                            <h2>Stock Health Distribution</h2>
-                        </div>
-                    </div>
+                    <h2><i class="bi bi-pie-chart overview-card-icon" aria-hidden="true"></i>Products by stock status</h2>
                 </div>
                 <div class="overview-chart-body">
-                    <canvas id="overviewStatusChart" aria-label="Stock health distribution chart" role="img"></canvas>
+                    <canvas id="overviewStatusChart" aria-label="Products by stock status" role="img"></canvas>
                 </div>
             </div>
 
             <div class="overview-chart-card">
                 <div class="overview-chart-header">
-                    <div>
-                        <span class="overview-chart-icon overview-chart-icon--blue" aria-hidden="true"><i class="bi bi-bar-chart-fill"></i></span>
-                        <div>
-                            <h2>Stock Volume by Category</h2>
-                        </div>
-                    </div>
+                    <h2><i class="bi bi-bar-chart overview-card-icon" aria-hidden="true"></i>Units on hand by category</h2>
                 </div>
                 <div class="overview-chart-body">
-                    <canvas id="overviewCategoryChart" aria-label="Stock volume by category chart" role="img"></canvas>
+                    <canvas id="overviewCategoryChart" aria-label="Units on hand by category" role="img"></canvas>
                 </div>
             </div>
         </section>
@@ -236,7 +224,7 @@ try {
                     </div>
                     <div class="overview-filter-field">
                         <select id="overview-category-filter" class="form-select" aria-label="Filter by category">
-                            <option value="">All Categories</option>
+                            <option value="">All categories</option>
                             <?php foreach ($productCategories as $category): ?>
                             <option value="<?= htmlspecialchars($category) ?>"><?= htmlspecialchars($category) ?></option>
                             <?php endforeach; ?>
@@ -244,13 +232,13 @@ try {
                     </div>
                     <div class="overview-filter-field">
                         <select id="overview-filter-select" class="form-select form-select-sm" aria-label="Filter by stock status">
-                            <option value="all">All Products</option>
-                            <option value="in-stock">🟢 In Stock</option>
-                            <option value="out">🔴 Out of Stock</option>
-                            <option value="low">🟡 Low Stock</option>
-                            <option value="expiring">Expiring Soon</option>
+                            <option value="all">All products</option>
+                            <option value="in-stock">In stock</option>
+                            <option value="out">Out of stock</option>
+                            <option value="low">Low stock</option>
+                            <option value="expiring">Expiring soon</option>
                             <option value="expired">Expired</option>
-                            <option value="missing-exp">Missing Expiration</option>
+                            <option value="missing-exp">Missing expiration</option>
                         </select>
                     </div>
                 </div>
@@ -360,7 +348,7 @@ try {
         <div class="overview-tab-panels">
         <section class="overview-section overview-tab-panel is-active" id="overview-panel-movements" role="tabpanel" aria-labelledby="overview-tab-movements" data-overview-tab-panel="movements">
             <header class="overview-section-header">
-                <div><span class="overview-section-icon" aria-hidden="true"><i class="bi bi-arrow-left-right"></i></span><div><h2 id="movement-heading">Recent Stock Movements</h2></div></div>
+                <h2 id="movement-heading">Recent stock movements</h2>
             </header>
             <div class="overview-table-shell">
                 <table class="overview-table">
@@ -371,9 +359,10 @@ try {
                     </tr></thead>
                     <tbody>
                     <?php foreach ($recent_movements as $movement): ?>
+                    <?php $change = (int)$movement['change_qty']; ?>
                     <tr>
                         <td data-sort-value="<?= htmlspecialchars($movement['product_name']) ?>"><strong><?= htmlspecialchars($movement['product_name']) ?></strong><small><?= htmlspecialchars($movement['sku']) ?></small></td>
-                        <td><span class="movement-change <?= (int)$movement['change_qty'] >= 0 ? 'movement-change--in' : 'movement-change--out' ?>"><?= (int)$movement['change_qty'] > 0 ? '+' : '' ?><?= (int)$movement['change_qty'] ?></span></td>
+                        <td data-sort-value="<?= $change ?>"><span class="movement-change <?= $change >= 0 ? 'movement-change--in' : 'movement-change--out' ?>"><?= $change > 0 ? '+' : '' ?><?= number_format($change) ?></span></td>
                         <td><?= htmlspecialchars($movement['reason']) ?></td>
                         <td><?= htmlspecialchars($movement['moved_by_name'] ?? 'System') ?></td>
                         <td data-sort-value="<?= htmlspecialchars($movement['moved_at']) ?>"><?= htmlspecialchars(format_display_datetime($movement['moved_at'])) ?></td>
@@ -398,7 +387,7 @@ try {
 
         <section class="overview-section overview-tab-panel" id="overview-panel-fefo" role="tabpanel" aria-labelledby="overview-tab-fefo" data-overview-tab-panel="fefo" hidden>
             <header class="overview-section-header">
-                <div><span class="overview-section-icon overview-section-icon--amber" aria-hidden="true"><i class="bi bi-calendar2-week"></i></span><div><h2 id="fefo-heading">FEFO Pick Recommendations</h2></div></div>
+                <h2 id="fefo-heading">FEFO pick recommendations</h2>
                 <a href="<?= htmlspecialchars(app_url('components/report/stock_receiving.php')) ?>">Open stock receiving <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
             </header>
             <div class="overview-table-shell">
@@ -506,7 +495,7 @@ function initInventoryCharts() {
         const fallbacks = document.querySelectorAll('.overview-chart-body');
         fallbacks.forEach(function (body) {
             if (!body.querySelector('.overview-chart-fallback')) {
-                body.innerHTML = '<div class="overview-chart-fallback"><i class="bi bi-bar-chart"></i> Visual chart available when online.</div>';
+                body.innerHTML = '<div class="overview-chart-fallback">Chart unavailable</div>';
             }
         });
         return;
@@ -547,6 +536,7 @@ function initInventoryCharts() {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: false,
                 cutout: '68%',
                 plugins: {
                     legend: {
@@ -603,6 +593,7 @@ function initInventoryCharts() {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: false,
                 plugins: {
                     legend: { display: false },
                     tooltip: {

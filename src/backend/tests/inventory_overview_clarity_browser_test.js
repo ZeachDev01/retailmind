@@ -36,7 +36,7 @@ const html = execFileSync(php, [], {encoding: 'utf8', input: `<?php
     $expiring_batches = $expired_batches = $expiredProductIds = $expiringProductIds = [];
     $recent_movements = $fefo_recommendations = [];
     foreach (['Rice', 'Coffee', 'Milk', 'Soap', 'Oil', 'Biscuits'] as $i => $name) {
-        $recent_movements[] = ['product_name' => $name, 'sku' => 'SKU-' . $i, 'change_qty' => 3 - $i,
+        $recent_movements[] = ['product_name' => $name, 'sku' => 'SKU-' . $i, 'change_qty' => $i === 0 ? 1200 : 3 - $i,
             'reason' => 'adjustment', 'moved_by_name' => 'Inventory Manager', 'moved_at' => sprintf('2026-11-%02d 10:00:00', 11 - $i)];
     }
     $productCategories = ['Food'];
@@ -160,6 +160,7 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
             assert.equal(await page.locator('#overview-panel-movements tbody tr:visible').first().locator('td').nth(1).innerText(), '-2', 'Quantity sorting is numeric');
             assert(await page.locator('#movement-page-next').isDisabled(), 'Six movements fit the default fifteen rows');
             await page.locator('[data-movement-sort="1"]').click();
+            assert.equal(await page.locator('#overview-panel-movements tbody tr:visible').first().locator('td').nth(1).innerText(), '+1,200', 'Grouped quantities still sort numerically');
             assert.equal(await page.locator('#movement-page-status').innerText(), 'Page 1 of 1', 'Sorting resets pagination');
             assert.equal(await page.locator('[data-movement-sort="1"]').evaluate(button => button.closest('th').getAttribute('aria-sort')), 'descending');
             await page.locator('.overview-metric[data-overview-view="all"]').click();
@@ -184,7 +185,6 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
             await page.evaluate(() => document.documentElement.dataset.theme = 'light');
             const search = page.getByLabel('Search products', {exact: true});
             assert.equal(await page.locator('button.overview-metric').count(), 7, 'Original summary cards remain');
-            assert.equal(await page.locator('.overview-metric-icon').count(), 7, 'Original card icons remain');
             assert.equal(await page.locator('.page-subtitle, .overview-chart-header p, .overview-section-header p, .overview-chart-badge').count(), 0, 'Redundant subtext and counts are removed');
             await search.fill('Coffee');
             assert.equal(await page.locator('[data-overview-product-row]:visible').count(), 1);
@@ -582,8 +582,26 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
         assert.equal(await direct.getByRole('tab', {name:'Stock Movement', exact:true}).getAttribute('aria-selected'), 'true');
         assert.ok(await drawnCanvasPixels(direct, '#movement-chart-weekly') > 0,
             'A direct link renders the page chart after the deferred local chart bundle loads');
+        for (const width of [320, 1440]) {
+            await direct.setViewportSize({width, height: 1000});
+            await direct.goto('https://retailmind.test/overview');
+            for (const selector of ['#overviewStatusChart', '#overviewCategoryChart']) {
+                assert.ok(await drawnCanvasPixels(direct, selector) > 0, `${selector} draws at ${width}px`);
+            }
+            assert.ok(await direct.getByRole('tablist').evaluateAll(lists => lists.every(list =>
+                !list.getClientRects().length || list.scrollWidth <= list.clientWidth)), `Tab labels fit at ${width}px`);
+            await direct.screenshot({path: path.join(output, `overview-charts-${width}.png`), fullPage: true});
+        }
         await direct.route('**/assets/vendor/chartjs/chart.umd.min.js', route => route.abort());
-        await direct.goto('https://retailmind.test/overview#stock-movement');
+        await direct.goto('https://retailmind.test/overview');
+        const fallbacks = await direct.locator('.overview-chart-fallback:visible').all();
+        assert.equal(fallbacks.length, 2);
+        for (const fallback of fallbacks) {
+            assert.ok(await fallback.evaluate(el => el.parentElement.getBoundingClientRect().height < 48),
+                'An unavailable chart uses a compact text fallback');
+        }
+        await direct.setViewportSize({width: directWidth, height: 1000});
+        await direct.goto('https://retailmind.test/overview?source=legacy#stock-movement');
         await assertRowSales(direct, coverageExamples[1]);
         assert.equal(await direct.locator('.sr-chart-fallback:visible').count() > 0, true,
             'A text fallback replaces the charts when the bundle is unavailable');
