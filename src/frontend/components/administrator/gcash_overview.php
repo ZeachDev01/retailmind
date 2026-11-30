@@ -191,13 +191,11 @@ $isFilteredActivity = $report->isFilteredActivity;
         <div id="tab-transactions" role="tabpanel" aria-labelledby="gcash-tab-transactions" tabindex="0" <?= $activeTab !== 'transactions' ? 'hidden' : '' ?>>
         <!-- SECTION 6: Store-wide Transaction History -->
         <section class="pos-panel gcash-overview-section" aria-labelledby="gcash-admin-history-title">
-            <div class="pos-panel-header">
+            <div class="pos-panel-header gcash-history-header">
                 <div class="pos-panel-title">
-                    <div>
-                        <h2 id="gcash-admin-history-title">Transaction history</h2>
-                    </div>
+                    <h2 id="gcash-admin-history-title">Transaction history</h2>
+                    <?php require __DIR__ . '/../../../backend/app/Views/gcash/transactions_summary.php'; ?>
                 </div>
-                <?php require __DIR__ . '/../../../backend/app/Views/gcash/transactions_summary.php'; ?>
                 <button type="button" id="gcash-tab-unresolved" class="btn btn-secondary" data-review-tab="unresolved" aria-haspopup="dialog" aria-controls="tab-unresolved">Unresolved exchanges <span class="gcash-badge" data-fragment="unresolved-badge"><?= $overview === null ? 'Unavailable' : (int)$overview['unresolved_count'] ?></span></button>
             </div>
             <div class="gcash-transaction-filters" id="gcash-transaction-filters">

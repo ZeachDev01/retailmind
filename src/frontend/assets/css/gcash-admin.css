@@ -340,17 +340,25 @@
 #gcash-admin-workspace #gcash-transaction-filters .gcash-field,
 #gcash-admin-workspace .gcash-filter-bar .gcash-field,
 #gcash-admin-workspace .gcash-money-filters .gcash-field { display: flex; flex-direction: column; min-width: 0; }
-#gcash-admin-workspace #gcash-transaction-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; }
+#gcash-admin-workspace #gcash-transaction-filters { grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); align-items: end; gap: .75rem; }
 #gcash-admin-workspace #gcash-transaction-filters .gcash-transaction-local-filters,
 #gcash-admin-workspace #gcash-transaction-filters #gcash-reporting-scope,
 #gcash-admin-workspace #gcash-transaction-filters .gcash-filter-bar { display: contents; }
 #gcash-admin-workspace #gcash-transaction-filters #gcash-reporting-scope > .pos-panel-header { display: none; }
-#gcash-admin-workspace #gcash-transaction-filters .gcash-filter-search { grid-column: 1 / 3; grid-row: 1; }
-#gcash-admin-workspace #gcash-transaction-filters .gcash-field:has(#gcash-reporting-period) { grid-column: 3 / 5; grid-row: 1; }
-#gcash-admin-workspace #gcash-transaction-filters .gcash-filter-cashier { grid-column: 5 / -1; grid-row: 1; }
-#gcash-admin-workspace #gcash-transaction-filters .gcash-type-pills { grid-column: 1 / 4; grid-row: 3; }
-#gcash-admin-workspace #gcash-transaction-filters .gcash-filter-actions { grid-column: 4 / -1; grid-row: 3; justify-content: flex-end; }
+#gcash-admin-workspace #gcash-transaction-filters .gcash-filter-search { grid-column: 1; grid-row: 1; }
+#gcash-admin-workspace #gcash-transaction-filters .gcash-field:has(#gcash-reporting-period) { grid-column: 2; grid-row: 1; }
+#gcash-admin-workspace #gcash-transaction-filters .gcash-filter-cashier { grid-column: 3; grid-row: 1; }
+#gcash-admin-workspace #gcash-transaction-filters .gcash-type-pills { grid-column: 1 / 3; grid-row: 2; }
+#gcash-admin-workspace #gcash-transaction-filters .gcash-filter-actions { grid-column: 3 / -1; grid-row: 2; justify-content: flex-end; }
 #gcash-admin-workspace #gcash-transaction-filters #gcash-filter-status { grid-column: 1 / -1; }
+#gcash-admin-workspace #gcash-transaction-filters #gcash-filter-status:empty { display: none; }
+#gcash-admin-workspace .gcash-history-header .pos-panel-title { flex-wrap: wrap; gap: .25rem 1rem; }
+#gcash-admin-workspace .gcash-history-header [data-fragment="transactions-summary"] { padding: 0; border: 0; background: transparent; color: var(--muted); font-size: .95rem; font-weight: 400; line-height: 1.5; }
+#gcash-admin-workspace .gcash-history-header [data-fragment="transactions-summary"] strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+#gcash-admin-workspace #gcash-transaction-filters :is(.form-control, .btn) { font-size: .95rem; line-height: 1.5; }
+#gcash-admin-workspace #gcash-admin-history-table thead th { color: var(--text); text-align: left; line-height: 1.5; }
+#gcash-admin-workspace #gcash-admin-history-table thead th:nth-child(4),
+#gcash-admin-workspace #gcash-admin-history-table thead th:nth-child(5) { text-align: right; }
 #gcash-admin-workspace .gcash-money-filters { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(220px, 1.5fr) auto auto; align-items: end; gap: .75rem; }
 #gcash-admin-history-table th:nth-child(4), #gcash-admin-history-table th:nth-child(5),
 #gcash-admin-history-table td:nth-child(4), #gcash-admin-history-table td:nth-child(5) { text-align: right; white-space: nowrap; }
@@ -378,10 +386,24 @@
 #gcash-admin-workspace .gcash-session-filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 #gcash-admin-workspace .gcash-compact-filter-bar > .gcash-filter-actions,
 #gcash-admin-workspace .gcash-session-filter-bar > .gcash-filter-actions { grid-column: 1 / -1; justify-content: flex-end; }
-#gcash-admin-workspace #gcash-transaction-filters .gcash-report-start { grid-column: 1 / 4; grid-row: 2; }
-#gcash-admin-workspace #gcash-transaction-filters .gcash-report-end { grid-column: 4 / -1; grid-row: 2; }
+#gcash-admin-workspace #gcash-transaction-filters .gcash-report-start { grid-column: 4; grid-row: 1; }
+#gcash-admin-workspace #gcash-transaction-filters .gcash-report-end { grid-column: 5; grid-row: 1; }
 #gcash-admin-workspace .gcash-review-header-actions { display: flex; align-items: center; gap: .25rem; }
 #gcash-admin-workspace #gcash-review-help .info-tooltip-trigger { width: 44px; justify-content: center; }
+@media (min-width: 768px) and (max-width: 1279px) {
+    #gcash-admin-workspace #gcash-transaction-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    #gcash-admin-workspace #gcash-transaction-filters .gcash-filter-search { grid-column: 1 / 3; }
+    #gcash-admin-workspace #gcash-transaction-filters .gcash-field:has(#gcash-reporting-period) { grid-column: 3 / 5; }
+    #gcash-admin-workspace #gcash-transaction-filters .gcash-filter-cashier { grid-column: 5 / -1; }
+    #gcash-admin-workspace #gcash-transaction-filters .gcash-report-start { grid-column: 1 / 4; grid-row: 2; }
+    #gcash-admin-workspace #gcash-transaction-filters .gcash-report-end { grid-column: 4 / -1; grid-row: 2; }
+    #gcash-admin-workspace #gcash-transaction-filters .gcash-type-pills { grid-column: 1 / -1; grid-row: 3; }
+    #gcash-admin-workspace #gcash-transaction-filters .gcash-filter-actions { grid-column: 1 / -1; grid-row: 4; }
+}
+@media (min-width: 1000px) and (max-width: 1279px) {
+    #gcash-admin-workspace #gcash-transaction-filters .gcash-type-pills { grid-column: 1 / 4; }
+    #gcash-admin-workspace #gcash-transaction-filters .gcash-filter-actions { grid-column: 4 / -1; grid-row: 3; }
+}
 @media (max-width: 900px) {
     #gcash-admin-workspace .gcash-compact-filter-bar,
     #gcash-admin-workspace .gcash-session-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }

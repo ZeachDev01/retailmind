@@ -16,7 +16,9 @@
         const reportScope = document.getElementById('gcash-reporting-scope');
         if (target === 'tab-transactions') {
             document.getElementById('gcash-transaction-filters').append(reportScope);
+            reportScope.querySelector('.gcash-filter-actions').before(workspace.querySelector('.gcash-type-pills'));
         } else if (target === 'tab-overview') {
+            workspace.querySelector('.gcash-transaction-local-filters').append(workspace.querySelector('.gcash-type-pills'));
             workspace.querySelector('.gcash-activity-row').prepend(reportScope);
         }
         tab.parentElement.scrollLeft += tab.getBoundingClientRect().left - tab.parentElement.getBoundingClientRect().left;
