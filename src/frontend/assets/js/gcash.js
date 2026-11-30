@@ -747,6 +747,14 @@
     window.addEventListener('pageshow', alignSelectedTab);
 
     function switchTab(targetId, focusTarget = false, resetSessionPage = false) {
+        const url = new URL(location.href);
+        if (targetId === 'new-transaction') {
+            url.searchParams.delete('tab');
+        } else {
+            url.searchParams.set('tab', targetId);
+        }
+        if (url.href !== location.href) history.replaceState(history.state, '', url);
+
         tabs.forEach(t => {
             if (!t.btn || !t.panel) return;
             const isTarget = t.id === targetId;
@@ -769,7 +777,7 @@
         const url = new URL(location.href);
         if (resetPage && url.searchParams.has('session_page')) {
             url.searchParams.delete('session_page');
-            history.replaceState(null, '', url);
+            history.replaceState(history.state, '', url);
         }
         url.searchParams.set('tab', 'sessions');
         url.searchParams.set('session_fragment', '1');
@@ -1635,7 +1643,7 @@
     window.addEventListener('pagehide', () => { leaving = true; clearTimeout(debounce); lookup?.abort(); closeCamera(); });
     const params = new URLSearchParams(window.location.search);
     if (params.get('type') === 'cash-out') el('type').value = 'Cash-Out';
-    if (params.get('tab') === 'history') switchTab('history');
+    if (params.get('tab') === 'funds') loadFundMovements();
     updateSave(); updatePreview(); loadHistory(); loadSessionStatus();
 })();
 

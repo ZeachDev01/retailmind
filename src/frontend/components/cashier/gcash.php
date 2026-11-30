@@ -3,7 +3,11 @@ require_once __DIR__ . '/../../../backend/includes/auth.php';
 require_once __DIR__ . '/../../../backend/includes/functions.php';
 require_role(['cashier']);
 require_capability(\App\Authorization\RoleCapabilityPolicy::OPERATE_POINT_OF_SALE);
-$showSessionHistory = ($_GET['tab'] ?? '') === 'sessions';
+$activeTab = $_GET['tab'] ?? '';
+if (!in_array($activeTab, ['history', 'funds', 'sessions'], true)) {
+    $activeTab = 'new-transaction';
+}
+$showSessionHistory = $activeTab === 'sessions';
 $sessionHistoryCashierId = (int)$_SESSION['user_id'];
 $sessionHistoryPath = app_url('components/cashier/gcash.php');
 $sessionHistoryView = __DIR__ . '/../../../backend/app/Views/gcash/session_history.php';
@@ -60,13 +64,13 @@ $gcashRules = require __DIR__ . '/../../../backend/config/gcash.php';
 
         <div class="gcash-tabs-nav-wrap">
             <nav class="gcash-tablist" role="tablist" aria-label="GCash sections">
-                <button type="button" role="tab" id="tab-new-transaction" class="gcash-tab<?= $showSessionHistory ? '' : ' active' ?>" aria-selected="<?= $showSessionHistory ? 'false' : 'true' ?>" aria-controls="panel-new-transaction" tabindex="<?= $showSessionHistory ? '-1' : '0' ?>">
+                <button type="button" role="tab" id="tab-new-transaction" class="gcash-tab<?= $activeTab === 'new-transaction' ? ' active' : '' ?>" aria-selected="<?= $activeTab === 'new-transaction' ? 'true' : 'false' ?>" aria-controls="panel-new-transaction" tabindex="<?= $activeTab === 'new-transaction' ? '0' : '-1' ?>">
                     <i class="bi bi-plus-circle" aria-hidden="true"></i>New Transaction
                 </button>
-                <button type="button" role="tab" id="tab-history" class="gcash-tab" aria-selected="false" aria-controls="panel-history" tabindex="-1">
+                <button type="button" role="tab" id="tab-history" class="gcash-tab<?= $activeTab === 'history' ? ' active' : '' ?>" aria-selected="<?= $activeTab === 'history' ? 'true' : 'false' ?>" aria-controls="panel-history" tabindex="<?= $activeTab === 'history' ? '0' : '-1' ?>">
                     <i class="bi bi-clock-history" aria-hidden="true"></i>History
                 </button>
-                <button type="button" role="tab" id="tab-funds" class="gcash-tab" aria-selected="false" aria-controls="panel-funds" tabindex="-1">
+                <button type="button" role="tab" id="tab-funds" class="gcash-tab<?= $activeTab === 'funds' ? ' active' : '' ?>" aria-selected="<?= $activeTab === 'funds' ? 'true' : 'false' ?>" aria-controls="panel-funds" tabindex="<?= $activeTab === 'funds' ? '0' : '-1' ?>">
                     <i class="bi bi-arrow-left-right" aria-hidden="true"></i>Service Fund Movements
                 </button>
                 <button type="button" role="tab" id="tab-sessions" class="gcash-tab<?= $showSessionHistory ? ' active' : '' ?>" aria-selected="<?= $showSessionHistory ? 'true' : 'false' ?>" aria-controls="panel-sessions" tabindex="<?= $showSessionHistory ? '0' : '-1' ?>">
@@ -75,7 +79,7 @@ $gcashRules = require __DIR__ . '/../../../backend/config/gcash.php';
             </nav>
         </div>
 
-        <div role="tabpanel" id="panel-new-transaction" aria-labelledby="tab-new-transaction" tabindex="0" class="gcash-tabpanel" <?= $showSessionHistory ? 'hidden' : '' ?>>
+        <div role="tabpanel" id="panel-new-transaction" aria-labelledby="tab-new-transaction" tabindex="0" class="gcash-tabpanel" <?= $activeTab === 'new-transaction' ? '' : 'hidden' ?>>
             <section id="gcash-balances" class="gcash-workspace-balances" aria-label="Expected GCash balances">
                 <div class="gcash-overview-grid gcash-balances-grid" aria-live="polite">
                     <div class="gcash-card gcash-card-balance gcash-balance-card gcash-balance-card-cash">
@@ -260,7 +264,7 @@ $gcashRules = require __DIR__ . '/../../../backend/config/gcash.php';
             </form>
         </div>
 
-        <div role="tabpanel" id="panel-history" aria-labelledby="tab-history" tabindex="0" class="gcash-tabpanel" hidden>
+        <div role="tabpanel" id="panel-history" aria-labelledby="tab-history" tabindex="0" class="gcash-tabpanel" <?= $activeTab === 'history' ? '' : 'hidden' ?>>
             <section class="pos-panel gcash-history" aria-labelledby="gcash-history-title">
                 <div class="pos-panel-header gcash-panel-header">
                     <div class="pos-panel-title">
@@ -304,7 +308,7 @@ $gcashRules = require __DIR__ . '/../../../backend/config/gcash.php';
             </section>
         </div>
 
-        <div role="tabpanel" id="panel-funds" aria-labelledby="tab-funds" tabindex="0" class="gcash-tabpanel" hidden>
+        <div role="tabpanel" id="panel-funds" aria-labelledby="tab-funds" tabindex="0" class="gcash-tabpanel" <?= $activeTab === 'funds' ? '' : 'hidden' ?>>
             <section class="pos-panel gcash-history" aria-labelledby="gcash-funds-title">
                 <div class="pos-panel-header gcash-panel-header"><div class="pos-panel-title"><h2 id="gcash-funds-title">Service Fund Movements</h2></div></div>
                 <p id="gcash-funds-status" class="gcash-history-status" role="status" aria-live="polite">Your recorded service fund movements appear here.</p>

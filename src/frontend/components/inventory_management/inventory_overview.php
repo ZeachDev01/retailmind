@@ -203,7 +203,7 @@ try {
                     <div>
                         <span class="overview-chart-icon" aria-hidden="true"><i class="bi bi-pie-chart-fill"></i></span>
                         <div>
-                            <h3>Stock Health Distribution</h3>
+                            <h2>Stock Health Distribution</h2>
                         </div>
                     </div>
                 </div>
@@ -217,7 +217,7 @@ try {
                     <div>
                         <span class="overview-chart-icon overview-chart-icon--blue" aria-hidden="true"><i class="bi bi-bar-chart-fill"></i></span>
                         <div>
-                            <h3>Stock Volume by Category</h3>
+                            <h2>Stock Volume by Category</h2>
                         </div>
                     </div>
                 </div>

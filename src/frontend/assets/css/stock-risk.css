@@ -31,7 +31,7 @@
 .stock-risk .sr-chart-fallback { color:var(--muted); font-size:.78rem; margin:8px 0 0; }
 .stock-risk .sr-chart-fallback[hidden] { display:none; }
 .stock-risk .sr-mobile-sort { display:none; }
-.stock-risk .sr-table-scroll { overflow:auto; scrollbar-color:var(--border) transparent; scrollbar-width:thin; }
+.stock-risk .sr-table-scroll { position:relative; overflow:auto; scrollbar-color:var(--border) transparent; scrollbar-width:thin; }
 .stock-risk .sr-table { width:100%; border-collapse:collapse; margin:0; font-size:.86rem; }
 .stock-risk .sr-table th { background:var(--sr-soft); font-size:.74rem; font-weight:600; letter-spacing:0; text-transform:none; color:var(--muted); white-space:nowrap; padding:11px 14px; border-block:1px solid var(--border); }
 .stock-risk .sr-table th button:not(.info-tooltip-trigger) { display:inline-flex; align-items:center; min-width:44px; min-height:44px; gap:7px; border:0; background:transparent; color:inherit; font:inherit; font-weight:600; padding:3px 0; }
@@ -102,7 +102,6 @@
     .stock-risk .sr-pagination { padding:12px; }
     .stock-risk .sr-units { display:none; }
     .stock-risk .sr-drawer { padding:20px 16px; }
-    .stock-risk .sr-table-scroll { position:relative; }
     .stock-risk .sr-table { min-width:0; }
     .stock-risk .sr-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
     .stock-risk .sr-table thead button { display:none; }

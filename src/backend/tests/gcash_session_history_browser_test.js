@@ -73,6 +73,19 @@ const fixture = action => execFileSync(php, ['src/backend/tests/support/theme_fi
         };
 
         const cashier = await login('cashier');
+        await cashier.goto(origin + '/components/cashier/gcash.php?type=cash-out');
+        for (const tab of ['history', 'funds', 'sessions']) {
+            await cashier.locator('#tab-' + tab).click();
+            await cashier.waitForURL(url => url.searchParams.get('tab') === tab);
+            await cashier.reload();
+            assert.equal(await cashier.locator('#tab-' + tab).getAttribute('aria-selected'), 'true');
+            assert.equal(await cashier.locator('#panel-' + tab).isVisible(), true);
+            assert.equal(new URL(cashier.url()).searchParams.get('type'), 'cash-out');
+        }
+        await cashier.locator('#tab-sessions').press('Home');
+        assert.equal(new URL(cashier.url()).searchParams.has('tab'), false);
+        assert.equal(await cashier.locator('#panel-new-transaction').isVisible(), true);
+
         const submitSession = async action => {
             const [response] = await Promise.all([
                 cashier.waitForResponse(response => response.url().includes('/gcash_api.php') && response.request().method() === 'POST'),

@@ -3255,7 +3255,7 @@ body.pos-fullscreen .pos-panel { border-radius: 12px; }
     --pos-line: #d4d4d8;
     --pos-text: #171717;
     --pos-secondary: #52525b;
-    --pos-muted: #71717a;
+    --pos-muted: #65656e;
     --pos-accent: #2563eb;
     --pos-accent-soft: #eff6ff;
     --bg: var(--pos-canvas);
@@ -3290,7 +3290,7 @@ html[data-theme="dark"] body.cashier-pos-page {
     --pos-line: rgba(237, 237, 237, .09);
     --pos-text: #ededed;
     --pos-secondary: #a1a1a6;
-    --pos-muted: #85858b;
+    --pos-muted: #96969e;
     --pos-accent: #60a5fa;
     --pos-accent-soft: #202b3b;
     --primary-dark: #93c5fd;

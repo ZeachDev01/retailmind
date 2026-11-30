@@ -136,6 +136,12 @@
             const name = incoming.dataset.fragment;
             const live = workspace.querySelector(`[data-fragment="${name}"]`);
             if (live) {
+                if (name === 'session-status') {
+                    const status = incoming.textContent.trim();
+                    if (live.textContent.trim() !== status) live.textContent = status;
+                    live.className = incoming.className;
+                    continue;
+                }
                 const replacement = incoming.cloneNode(true);
                 const reviewHelp = live.querySelector('#gcash-review-help');
                 if (reviewHelp) replacement.querySelector('#gcash-review-help')?.replaceWith(reviewHelp);
@@ -250,8 +256,9 @@
                 workspace.querySelector('[data-fragment="transactions-pagination"]').replaceChildren();
                 workspace.querySelector('[data-fragment="transactions-badge"]').textContent = 'Unavailable';
                 document.getElementById('gcash-matching-record-count').textContent = 'Unavailable';
-                document.getElementById('gcash-session-status').textContent = 'Unavailable';
-                document.getElementById('gcash-session-status').classList.remove('gcash-status-completed');
+                const sessionStatus = document.getElementById('gcash-session-status');
+                if (sessionStatus.textContent.trim() !== 'Unavailable') sessionStatus.textContent = 'Unavailable';
+                sessionStatus.classList.remove('gcash-status-completed');
                 for (const button of workspace.querySelectorAll('[data-type]')) button.textContent = `${button.dataset.type === 'all' ? 'All' : button.dataset.type} (Unavailable)`;
                 workspace.querySelectorAll('#admin-expected-cash, #admin-expected-wallet').forEach(value => { value.textContent = 'Unavailable. Refresh to try again.'; });
                 workspace.querySelectorAll('.gcash-funds-panel .gcash-empty-state').forEach(state => { state.hidden = true; });

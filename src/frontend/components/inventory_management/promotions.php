@@ -180,8 +180,8 @@ $promotionValue = static fn(string $key, string $default = ''): string => htmlsp
             </section>
 
             <section class="dashboard-section">
-                <h2>Promotion schedule</h2>
-                <div class="table-wrap">
+                <h2 id="promotion-schedule-heading">Promotion schedule</h2>
+                <div class="table-wrap" role="region" aria-labelledby="promotion-schedule-heading" tabindex="0">
                     <table>
                         <thead>
                             <tr>

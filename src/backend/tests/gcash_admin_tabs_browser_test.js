@@ -93,6 +93,9 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('#gcash-review-tooltip').isVisible(), false, 'Escape dismisses the tooltip');
         const serviceCash = await page.locator('#admin-expected-cash').textContent();
+        const sessionStatus = page.locator('#gcash-session-status');
+        const originalSessionStatus = await sessionStatus.elementHandle();
+        assert.equal(await sessionStatus.getAttribute('role'), 'status');
         assert.equal(await page.locator('#gcash-tab-overview').evaluate(tab => {
             const style = getComputedStyle(tab);
             return tab.classList.contains('active') && style.borderBottomWidth === '2px' && style.borderRadius === '0px';
@@ -115,6 +118,7 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         await page.waitForURL(url => url.searchParams.get('period') === 'month_to_date');
         assert.equal(await page.locator('#gcash-completed-activity').isVisible(), true, 'Filtered totals remain visible beside the report controls');
         assert.equal(await page.locator('#admin-expected-cash').textContent(), serviceCash, 'Report dates do not change service funds');
+        assert.equal(await originalSessionStatus.evaluate(node => node === document.getElementById('gcash-session-status')), true, 'Report refresh preserves the session live region');
         assert.equal(await page.locator('#admin-cash-checked').isVisible(), true, 'Balance provenance remains visible after filtering');
         await reviewHelp.focus();
         assert.equal(await page.locator('#gcash-review-tooltip').isVisible(), true, 'Tooltip still works after report fragments refresh');
@@ -141,9 +145,11 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
                 await page.screenshot({path: 'output/playwright/gcash-admin-empty/' + theme + '-' + width + '.png', fullPage: true});
             }
         }
+        const sessionStatusBeforeFailure = await sessionStatus.elementHandle();
         await page.route('**/gcash_overview_fragments.php*', route => route.abort());
         await page.locator('#btn-apply-filters').click();
         await page.waitForFunction(() => document.querySelector('#gcash-filter-status').textContent.includes('unavailable'));
+        assert.equal(await sessionStatusBeforeFailure.evaluate(node => node === document.getElementById('gcash-session-status') && node.textContent.trim() === 'Unavailable'), true, 'Failed refresh updates the existing live region');
         assert.equal(await page.locator('.gcash-activity-empty').isVisible(), false, 'Failed loading is not an empty report');
         assert.equal(await page.locator('.gcash-metrics-grid').isVisible(), true, 'Failed report exposes unavailable totals');
         await page.unroute('**/gcash_overview_fragments.php*');
