@@ -118,10 +118,9 @@ const fixture = action => execFileSync(php, ['src/backend/tests/support/theme_fi
         assert.equal(await sessions.locator('tr[data-session-id]').count(), 1);
         await sessions.getByLabel('Status').selectOption('closed');
         await sessions.getByLabel('Cashier', {exact: true}).selectOption('2');
-        await sessions.locator('[data-open-dialog="gcash-session-filter-dialog"]').click();
         await sessions.getByLabel('Start date').fill('2026-10-22');
         await sessions.getByLabel('End date').fill('2026-10-22');
-        await sessions.locator('#gcash-session-filter-dialog [type="submit"]').click();
+        await sessions.locator('.gcash-filter-actions [type="submit"]').click();
         await admin.waitForURL(url => url.searchParams.get('session_from') === '2026-10-22');
         assert.equal(await sessions.locator('tr[data-session-id]').count(), 1);
         assert.match(await sessions.locator('[data-session-id="1"]').innerText(), /₱100.00/);

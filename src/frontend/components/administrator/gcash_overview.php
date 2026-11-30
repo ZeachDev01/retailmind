@@ -8,6 +8,7 @@ use App\GCash\AdminOverviewReport;
 use App\GCash\GCashActivityScopeReport;
 use App\GCash\GCashExchangeReview;
 use App\GCash\GCashLiveCustodySession;
+use App\GCash\GCashSessionHistory;
 use App\Services\GCashTransactionService;
 use App\Services\PhilippineTime;
 
@@ -42,12 +43,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $moneyHistory = null;
 $moneyHistoryError = '';
+$movementSessions = [];
+$movementCashiers = [];
+$movementCashier = (string)($_GET['movement_cashier'] ?? '');
 $allMoneyHistory = ($_GET['movement_scope'] ?? '') === 'all';
 $eligibleCashiers = [];
 try {
     if (($_GET['tab'] ?? '') === 'money') {
         try {
-            $moneyHistory = $service->getMoneyHistory(['session_id' => $_GET['session_id'] ?? null, 'funding_only' => !$allMoneyHistory]);
+            $sessionHistory = new GCashSessionHistory($pdo);
+            $movementCashiers = $sessionHistory->cashiers();
+            $movementSessions = $sessionHistory->sessionOptions();
+            $moneyHistory = $service->getMoneyHistory(['session_id' => $_GET['session_id'] ?? null, 'session_cashier' => $movementCashier, 'funding_only' => !$allMoneyHistory]);
         } catch (Throwable $e) {
             $moneyHistoryError = \App\Support\OperatorAlert::message($e, 'Service fund movements are unavailable. Reload or ask your Administrator to check the records.');
         }
@@ -163,8 +170,9 @@ $isFilteredActivity = $report->isFilteredActivity;
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <div class="gcash-field gcash-report-start"><label for="filter-start-date" class="gcash-filter-label">Start date</label><input type="date" id="filter-start-date" required name="start_date" form="gcash-admin-filter-form" class="form-control" autocomplete="off" value="<?= gcash_admin_e($startDate) ?>"></div>
+                <div class="gcash-field gcash-report-end"><label for="filter-end-date" class="gcash-filter-label">End date</label><input type="date" id="filter-end-date" required name="end_date" form="gcash-admin-filter-form" class="form-control" autocomplete="off" value="<?= gcash_admin_e($endDate) ?>"></div>
                 <div class="gcash-actions gcash-filter-actions">
-                    <button type="button" class="btn btn-secondary" data-open-dialog="gcash-filter-dialog" aria-haspopup="dialog">Filters</button>
                     <button type="submit" form="gcash-admin-filter-form" class="btn btn-primary" id="btn-apply-filters">
                         <i class="bi bi-funnel-fill" aria-hidden="true"></i>Apply filters
                     </button>
@@ -210,10 +218,9 @@ $isFilteredActivity = $report->isFilteredActivity;
                             <th scope="col">Reference</th>
                             <th scope="col">Type</th>
                             <th scope="col">Principal</th>
-                            <th scope="col">Fee / location</th>
+                            <th scope="col">Fee</th>
                             <th scope="col">Status</th>
-                            <th scope="col">Cashier / shift</th>
-                            <th scope="col">Cash / wallet movement</th>
+                            <th scope="col">Cashier</th>
                             <th scope="col">Action</th>
                         </tr>
                     </thead>
@@ -249,15 +256,9 @@ $isFilteredActivity = $report->isFilteredActivity;
 
         </dialog>
 
-        <dialog id="gcash-filter-dialog" class="gcash-filter-drawer" aria-labelledby="gcash-filter-title">
-            <div class="pos-panel-header"><h2 id="gcash-filter-title">Report filters</h2><button type="button" class="btn btn-secondary" data-close-dialog>Close</button></div>
-            <form method="get" action="<?= gcash_admin_e(app_url('components/administrator/gcash_overview.php')) ?>" id="gcash-admin-filter-form">
-                <input type="hidden" name="tab" value="<?= gcash_admin_e($activeTab) ?>">
-                <div class="gcash-field"><label for="filter-start-date">Start date</label><input type="date" id="filter-start-date" required name="start_date" class="form-control" autocomplete="off" value="<?= gcash_admin_e($startDate) ?>"></div>
-                <div class="gcash-field"><label for="filter-end-date">End date</label><input type="date" id="filter-end-date" required name="end_date" class="form-control" autocomplete="off" value="<?= gcash_admin_e($endDate) ?>"></div>
-                <div class="gcash-actions"><button type="submit" class="btn btn-primary">Apply filters</button></div>
-            </form>
-        </dialog>
+        <form method="get" action="<?= gcash_admin_e(app_url('components/administrator/gcash_overview.php')) ?>" id="gcash-admin-filter-form">
+            <input type="hidden" name="tab" value="<?= gcash_admin_e($activeTab) ?>">
+        </form>
         <dialog id="gcash-record-details" class="gcash-filter-drawer" aria-labelledby="gcash-record-details-title">
             <div class="pos-panel-header"><h2 id="gcash-record-details-title">Record details</h2><button type="button" class="btn btn-secondary" data-close-dialog>Close</button></div>
             <div id="gcash-record-details-body"></div>
@@ -300,7 +301,8 @@ $isFilteredActivity = $report->isFilteredActivity;
             <form method="get" class="gcash-money-filters">
                 <input type="hidden" name="tab" value="money">
                 <div class="gcash-field"><label for="gcash-money-scope">Records</label><select class="form-control" id="gcash-money-scope" name="movement_scope"><option value="funds" <?= !$allMoneyHistory ? 'selected' : '' ?>>Service fund movements</option><option value="all" <?= $allMoneyHistory ? 'selected' : '' ?>>All money history</option></select></div>
-                <div class="gcash-field"><label for="gcash-money-session"><i class="bi bi-hash" aria-hidden="true"></i> Session ID</label><input class="form-control" id="gcash-money-session" type="number" name="session_id" min="1" autocomplete="off" placeholder="All sessions" value="<?= gcash_admin_e($_GET['session_id'] ?? '') ?>"></div>
+                <div class="gcash-field"><label for="gcash-money-cashier">Cashier</label><select class="form-control" id="gcash-money-cashier" name="movement_cashier"><option value="">All Cashiers</option><?php foreach ($movementCashiers as $person): ?><option value="<?= (int)$person['user_id'] ?>" <?= $movementCashier === (string)$person['user_id'] ? 'selected' : '' ?>><?= gcash_admin_e($person['cashier_name']) ?></option><?php endforeach; ?></select></div>
+                <div class="gcash-field"><label for="gcash-money-session">GCash session</label><select class="form-control" id="gcash-money-session" name="session_id"><option value="">All sessions</option><?php foreach ($movementSessions as $session): ?><option value="<?= (int)$session['session_id'] ?>" data-cashier="<?= (int)$session['cashier_id'] ?>" <?= (string)($_GET['session_id'] ?? '') === (string)$session['session_id'] ? 'selected' : '' ?>><?= gcash_admin_e('#' . $session['session_id'] . ' · ' . $session['cashier_name'] . ' · ' . $session['opened_at'] . ' · ' . ucfirst($session['status'])) ?></option><?php endforeach; ?></select></div>
                 <button class="btn btn-primary" type="submit">Load movements</button>
                 <a class="btn btn-secondary" href="?tab=money<?= $allMoneyHistory ? '&amp;movement_scope=all' : '' ?>">All sessions</a>
             </form>

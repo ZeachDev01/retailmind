@@ -259,7 +259,7 @@ const csvRows = bytes => {
         await page.getByRole('button', {name: /^Cash-In \(/}).click();
         await page.waitForFunction(() => [...document.querySelectorAll('#gcash-admin-history-body tr[data-transaction]')].every(row => JSON.parse(row.dataset.transaction).transaction_type === 'Cash-In'));
         assert.ok(await page.locator('#gcash-admin-history-body tr[data-transaction]').count() > 0);
-        await page.getByRole('button', {name: 'Details', exact: true}).first().click();
+        await page.getByRole('button', {name: 'View details', exact: true}).first().click();
         const detail = page.getByRole('dialog', {name: 'Transaction Breakdown'});
         await detail.waitFor();
         assert.ok((await detail.textContent()).includes('GCash Service Cash'));
@@ -272,7 +272,7 @@ const csvRows = bytes => {
         await page.getByRole('button', {name: /^All \(/}).click();
         await search.fill('0000000000301');
         await page.getByRole('status').filter({hasText: '1 matching transactions'}).waitFor();
-        await page.getByRole('button', {name: 'Details', exact: true}).click();
+        await page.getByRole('button', {name: 'View details', exact: true}).click();
         assert.ok((await detail.textContent()).includes('Customer refunded 10 pesos fee overcharge'), 'Details preserve linked adjustment reason');
         assert.ok((await detail.textContent()).includes('−₱10.00'), 'Details preserve signed linked adjustment');
         await page.keyboard.press('Escape');
@@ -531,7 +531,7 @@ const csvRows = bytes => {
             for (const [tabName, suffix] of [['Transactions', 'transactions'], ['Closing checks', 'reconciliation'], ['Unresolved exchanges', 'unresolved']]) {
                 await openPanel(suffix);
                 const panel = page.locator('#tab-' + suffix);
-                assert.equal(await panel.locator('thead th').count(), suffix === 'reconciliation' ? 8 : 9, name + ' ' + suffix + ' groups related record fields');
+                assert.equal(await panel.locator('thead th').count(), suffix === 'unresolved' ? 9 : 8, name + ' ' + suffix + ' groups related record fields');
                 if (suffix !== 'transactions') {
                     assert.equal(await panel.evaluate(element => element instanceof HTMLDialogElement && element.open), true, name + ' review drawer remains open');
                     const details = panel.locator('.gcash-row-details').first();
@@ -552,7 +552,7 @@ const csvRows = bytes => {
             }
             await openPanel('money');
             await page.locator('#tab-money').waitFor({state: 'visible'});
-            assert.equal(await page.getByLabel('Session ID', {exact: true}).isVisible(), true);
+            assert.equal(await page.getByLabel('GCash session', {exact: true}).isVisible(), true);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name + ' money history has no page overflow');
             await capture(name + '-money');
             await openPanel('overview');

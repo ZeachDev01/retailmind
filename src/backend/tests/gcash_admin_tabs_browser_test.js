@@ -85,6 +85,13 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         assert.equal(await page.locator('.gcash-activity-row h2').count(), 1, 'Filters and totals have one Activity report heading');
         assert.equal(await page.getByRole('heading', {name: 'Activity report', exact: true}).isVisible(), true);
         assert.equal(await page.locator('#admin-cash-checked').isVisible(), true, 'Cashier and last actual check need no extra click');
+        assert.equal(await page.locator('#gcash-filter-dialog, #gcash-session-filter-dialog').count(), 0, 'Date filters do not require a drawer');
+        const reviewHelp = page.getByRole('button', {name: 'About Needs review', exact: true});
+        await reviewHelp.focus();
+        assert.equal(await page.locator('#gcash-review-tooltip').isVisible(), true, 'Review explanation opens on keyboard focus');
+        assert.match(await page.locator('#gcash-review-tooltip').innerText(), /Unresolved exchanges.*closing cash\/wallet differences/);
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('#gcash-review-tooltip').isVisible(), false, 'Escape dismisses the tooltip');
         const serviceCash = await page.locator('#admin-expected-cash').textContent();
         assert.equal(await page.locator('#gcash-tab-overview').evaluate(tab => {
             const style = getComputedStyle(tab);
@@ -109,13 +116,15 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         assert.equal(await page.locator('#gcash-completed-activity').isVisible(), true, 'Filtered totals remain visible beside the report controls');
         assert.equal(await page.locator('#admin-expected-cash').textContent(), serviceCash, 'Report dates do not change service funds');
         assert.equal(await page.locator('#admin-cash-checked').isVisible(), true, 'Balance provenance remains visible after filtering');
+        await reviewHelp.focus();
+        assert.equal(await page.locator('#gcash-review-tooltip').isVisible(), true, 'Tooltip still works after report fragments refresh');
+        await page.keyboard.press('Escape');
         await clickPageLink(page.getByRole('link', {name: 'Reset filters', exact: true}));
         await page.waitForURL(url => url.searchParams.get('tab') === 'overview' && !url.searchParams.has('period'));
         assert.equal(await page.getByLabel('Reporting period', {exact: true}).inputValue(), 'today', 'Reset restores Today without leaving Overview');
-        await page.locator('[data-open-dialog="gcash-filter-dialog"]').click();
         await page.getByLabel('Start date', {exact: true}).fill('2099-01-01');
         await page.getByLabel('End date', {exact: true}).fill('2099-01-01');
-        await page.locator('#gcash-filter-dialog [type="submit"]').click();
+        await page.locator('#btn-apply-filters').click();
         await page.waitForURL(url => url.searchParams.get('start_date') === '2099-01-01');
         assert.equal(await page.locator('.gcash-activity-empty').isVisible(), true, 'No completed exchanges shows the report empty state');
         assert.equal(await page.locator('.gcash-metrics-grid').isVisible(), false, 'Empty report omits zero metrics');
@@ -186,7 +195,7 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
                     assert.equal(await page.locator('.gcash-balance-comparison').count(), 2);
                 }
                 if (panel === 'transactions') {
-                    assert.equal(await page.locator('#gcash-admin-history-table th').count(), 9);
+                    assert.equal(await page.locator('#gcash-admin-history-table th').count(), 8);
                     await page.locator('.gcash-tx-details').first().click();
                     assert.equal(await page.locator('#txDetailModal').isVisible(), true);
                     await page.keyboard.press('Escape');
@@ -194,7 +203,7 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
                 if (panel === 'money') {
                     await page.reload();
                     await page.locator('#tab-money').waitFor({state: 'visible'});
-                    assert.equal(await page.getByLabel('Session ID', {exact: true}).isVisible(), true);
+                    assert.equal(await page.getByLabel('GCash session', {exact: true}).isVisible(), true);
                     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
                     assert.equal(await page.locator('#gcash-tab-money').evaluate(tab => {
                         const bounds = tab.getBoundingClientRect();

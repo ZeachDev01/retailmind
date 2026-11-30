@@ -902,6 +902,22 @@ if ($requestedPeriod === 'today') {
 }
 if ($selectedReport === 'gcash_transactions' && ($requestedPeriod === 'custom' || $activePeriod === 'week')) $activePeriod = 'custom';
 
+$fiscalPeriods = [];
+$selectedFiscalPeriod = null;
+$fiscalPeriodRequest = $selectedReport === 'stock_movements' ? request_value('fiscal_period_id') : '';
+if ($selectedReport === 'stock_movements') {
+    $fiscalPeriods = $pdo->query('SELECT period_id, period_name, start_date, end_date, status FROM fiscal_periods ORDER BY start_date DESC, period_id DESC')->fetchAll();
+    foreach ($fiscalPeriods as $fiscalPeriod) {
+        if ((string)$fiscalPeriod['period_id'] === $fiscalPeriodRequest) {
+            $selectedFiscalPeriod = $fiscalPeriod;
+            $fromVal = $fiscalPeriod['start_date'];
+            $toVal = $fiscalPeriod['end_date'];
+            $activePeriod = 'custom';
+            break;
+        }
+    }
+}
+
 $validationError = null;
 $fromDateObj = DateTimeImmutable::createFromFormat('!Y-m-d', $fromVal, $tz);
 $toDateObj = DateTimeImmutable::createFromFormat('!Y-m-d', $toVal, $tz);
@@ -911,6 +927,9 @@ if ($fromDateObj === false || $fromDateObj->format('Y-m-d') !== $fromVal
     $validationError = 'Choose a valid Philippine calendar date.';
 } elseif (strcmp($fromVal, $toVal) > 0) {
     $validationError = 'Start date must not be after end date.';
+}
+if ($fiscalPeriodRequest !== '' && $selectedFiscalPeriod === null) {
+    $validationError = 'Fiscal period not found. Choose an available fiscal period or Custom dates.';
 }
 
 $filters = [
@@ -1058,6 +1077,9 @@ $printRangeLabel = $printFromStamp === false || $printToStamp === false
         : date('M j, Y', $printFromStamp) . ' – ' . date('M j, Y', $printToStamp));
 $printGeneratedAt = isset($nowPh) && $nowPh instanceof DateTimeInterface ? $nowPh : new DateTimeImmutable('now');
 $printGeneratedLabel = $printGeneratedAt->format('M j, Y · g:i A');
+if ($selectedFiscalPeriod !== null) {
+    $printRangeLabel = $selectedFiscalPeriod['period_name'] . ' · ' . $printRangeLabel;
+}
 ?>
 <div class="app-shell">
     <?php include __DIR__ . '/../sidebar.php'; ?>
@@ -1089,6 +1111,9 @@ $printGeneratedLabel = $printGeneratedAt->format('M j, Y · g:i A');
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="export_csv">
                             <input type="hidden" name="report" value="<?= htmlspecialchars($selectedReport) ?>">
+                            <?php if ($selectedFiscalPeriod !== null): ?>
+                                <input type="hidden" name="fiscal_period_id" value="<?= (int)$selectedFiscalPeriod['period_id'] ?>">
+                            <?php endif; ?>
                             <input type="hidden" name="period" value="<?= htmlspecialchars($activePeriod) ?>">
                             <input type="hidden" name="granularity" value="<?= htmlspecialchars($filters['granularity']) ?>">
                             <input type="hidden" name="from" value="<?= htmlspecialchars($filters['from']) ?>">
@@ -1121,6 +1146,17 @@ $printGeneratedLabel = $printGeneratedAt->format('M j, Y · g:i A');
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <?php if ($selectedReport === 'stock_movements'): ?>
+                    <div class="form-group">
+                        <label for="fiscal_period_id">Fiscal period</label>
+                        <select id="fiscal_period_id" name="fiscal_period_id">
+                            <option value="">Custom dates</option>
+                            <?php foreach ($fiscalPeriods as $fiscalPeriod): ?>
+                                <option value="<?= (int)$fiscalPeriod['period_id'] ?>" <?= $fiscalPeriodRequest === (string)$fiscalPeriod['period_id'] ? 'selected' : '' ?>><?= htmlspecialchars($fiscalPeriod['period_name'] . ' · ' . ucfirst($fiscalPeriod['status'])) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endif; ?>
                 <?php if ($selectedReport === 'gcash_transactions'): ?>
                     <div class="form-group">
                         <label for="gcash-period">Reporting period</label>
@@ -1152,11 +1188,11 @@ $printGeneratedLabel = $printGeneratedAt->format('M j, Y · g:i A');
                 <?php $hideDates = in_array($selectedReport, ['low_stock', 'inventory_valuation', 'expiration'], true); ?>
                 <div class="form-group" id="from_group" <?= $hideDates ? 'style="display:none;"' : '' ?>>
                     <label for="from">Start date</label>
-                    <input type="date" id="from" name="from" autocomplete="off" value="<?= htmlspecialchars($filters['from']) ?>">
+                    <input type="date" id="from" name="from" autocomplete="off" value="<?= htmlspecialchars($filters['from']) ?>" <?= $selectedFiscalPeriod !== null ? 'readonly' : '' ?>>
                 </div>
                 <div class="form-group" id="to_group" <?= $hideDates ? 'style="display:none;"' : '' ?>>
                     <label for="to">End date</label>
-                    <input type="date" id="to" name="to" autocomplete="off" value="<?= htmlspecialchars($filters['to']) ?>">
+                    <input type="date" id="to" name="to" autocomplete="off" value="<?= htmlspecialchars($filters['to']) ?>" <?= $selectedFiscalPeriod !== null ? 'readonly' : '' ?>>
                 </div>
                 <?php if ($selectedReport === 'gcash_transactions'): ?>
                     <div class="form-group">
@@ -1588,6 +1624,12 @@ const fromInput = document.getElementById('from');
 const toInput = document.getElementById('to');
 const periodInput = document.getElementById('period_input');
 const gcashPeriod = document.getElementById('gcash-period');
+const fiscalPeriodSelect = document.getElementById('fiscal_period_id');
+if (fiscalPeriodSelect) {
+    fiscalPeriodSelect.addEventListener('change', () => {
+        document.getElementById('report-filter-form').requestSubmit();
+    });
+}
 if (gcashPeriod) {
     [fromInput, toInput].forEach(input => input.addEventListener('change', () => { gcashPeriod.value = 'custom'; }));
 }

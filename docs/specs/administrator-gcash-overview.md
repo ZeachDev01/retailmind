@@ -1,5 +1,11 @@
 # Administrator GCash Overview: funds, outstanding issues, and daily activity
 
+## Confirmed refinement - 2026-11-30
+
+Retain Overview, Transactions, Sessions and Fund movements. Fund movements filters by session Cashier and GCash session using dropdowns; available sessions follow the selected Cashier. Blank selections include all. Cashier filtering follows session ownership, including movements recorded by another person within that session, and applies to both Service fund movements and All money history.
+
+Consolidate transaction search, reporting period, Cashier, dates, type and Apply/Reset into one compact filter area. Report and Session dates are inline; remove their filter drawers and redundant Filters buttons. Add a short Needs review tooltip explaining unresolved exchanges and unreviewed closing cash/wallet differences, available on hover, focus and tap, including after report refresh. Keep the shared reporting scope and list-only search/type semantics. The table shows Date, Reference, Type, Principal, Fee, Status, Cashier and View details. Shift, fee location and signed cash/wallet movements remain in details. Preserve receipt actions, legacy identification, both Needs review categories and existing review permissions/actions. See [confirmed discussion](../discussions/administrator-gcash-filter-and-table-refinement.md).
+
 ## Confirmed amendment — 2026-11-16
 
 Remove Record Exchange and Export Report from the overview header. Exchange recording stays in the separately entered Cashier workspace; remove the overview shortcut and its switch dialog without changing role assignments or open Shift/session requirements.

@@ -90,8 +90,6 @@
     workspace.addEventListener('click', event => {
         const review = event.target.closest('[data-review-tab]');
         if (review) openReview(review.dataset.reviewTab);
-        const opener = event.target.closest('[data-open-dialog]');
-        if (opener) document.getElementById(opener.dataset.openDialog).showModal();
         const summary = event.target.closest('.gcash-row-details > summary');
         if (summary) {
             event.preventDefault();
@@ -102,11 +100,29 @@
         }
     });
 
+    const movementCashier = document.getElementById('gcash-money-cashier');
+    const movementSession = document.getElementById('gcash-money-session');
+    function filterMovementSessions() {
+        for (const option of movementSession.options) {
+            const excluded = !!option.value && !!movementCashier.value && option.dataset.cashier !== movementCashier.value;
+            option.hidden = excluded;
+            option.disabled = excluded;
+            if (excluded && option.selected) movementSession.value = '';
+        }
+    }
+    movementCashier.addEventListener('change', filterMovementSessions);
+    filterMovementSessions();
+
     function swapFragments(html) {
         for (const incoming of html.querySelectorAll('[data-fragment]')) {
             const name = incoming.dataset.fragment;
             const live = workspace.querySelector(`[data-fragment="${name}"]`);
-            if (live) live.replaceWith(incoming.cloneNode(true));
+            if (live) {
+                const replacement = incoming.cloneNode(true);
+                const reviewHelp = live.querySelector('#gcash-review-help');
+                if (reviewHelp) replacement.querySelector('#gcash-review-help').replaceWith(reviewHelp);
+                live.replaceWith(replacement);
+            }
         }
     }
 
@@ -150,10 +166,6 @@
     }
 
     const filterForm = document.getElementById('gcash-admin-filter-form');
-    filterForm.addEventListener('invalid', () => {
-        const dialog = document.getElementById('gcash-filter-dialog');
-        if (!dialog.open) dialog.showModal();
-    }, true);
     const search = document.getElementById('gcash-search');
     const typeInput = document.getElementById('gcash-type-filter');
     const periodInput = document.getElementById('gcash-reporting-period');
@@ -165,7 +177,7 @@
             startInput.value = periodInput.value === 'month_to_date' ? today.slice(0, 7) + '-01' : today;
             endInput.value = today;
         } else {
-            document.getElementById('gcash-filter-dialog').showModal();
+            startInput.focus();
         }
     });
     [startInput, endInput].forEach(input => input.addEventListener('change', () => { periodInput.value = 'custom'; }));
@@ -201,14 +213,13 @@
             pageUrl.searchParams.set('tab', review ? review.id.replace('tab-', '') : workspace.querySelector('.gcash-section-nav [role="tab"][aria-selected="true"]').getAttribute('aria-controls').replace('tab-', ''));
             history.replaceState(null, '', pageUrl);
             status.textContent = `${count} matching transactions`;
-            document.getElementById('gcash-filter-dialog').close();
             return true;
         } catch (error) {
             if (error.name !== 'AbortError' && filterRequest === controller) {
                 markReviewsUnavailable();
                 const row = document.createElement('tr');
                 const cell = document.createElement('td');
-                cell.colSpan = 9;
+                cell.colSpan = 8;
                 cell.textContent = 'Transaction history unavailable for this selection. Try again.';
                 cell.setAttribute('role', 'alert');
                 row.append(cell);

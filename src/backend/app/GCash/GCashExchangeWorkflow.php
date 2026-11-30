@@ -655,6 +655,11 @@ final class GCashExchangeWorkflow
     public function getMoneyHistory(array $filters = []): array
     {
         $sessionId = filter_var($filters['session_id'] ?? null, FILTER_VALIDATE_INT) ?: null;
+        $cashierId = null;
+        if (isset($filters['session_cashier']) && $filters['session_cashier'] !== '') {
+            $cashierId = filter_var($filters['session_cashier'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($cashierId === false) throw new DomainException('Choose a valid session Cashier.');
+        }
         $items = [];
 
         // 1. Funding movements
@@ -667,6 +672,10 @@ final class GCashExchangeWorkflow
         if ($sessionId) {
             $conditions[] = 'fm.session_id = ?';
             $params[] = $sessionId;
+        }
+        if ($cashierId) {
+            $conditions[] = 'fm.session_id IN (SELECT session_id FROM gcash_service_sessions WHERE cashier_id = ?)';
+            $params[] = $cashierId;
         }
         if (isset($filters['recorded_by'])) {
             $recorder = filter_var($filters['recorded_by'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -705,10 +714,16 @@ final class GCashExchangeWorkflow
         $adjSql = "SELECT a.*, au.display_name AS authorizer_name, " . ($hasRecorder ? 'rec.display_name' : 'NULL') . " AS recorder_name FROM gcash_adjustments a LEFT JOIN users au ON a.authorized_by = au.user_id";
         if ($hasRecorder) $adjSql .= ' LEFT JOIN users rec ON rec.user_id=a.recorded_by';
         $adjParams = [];
+        $adjConditions = [];
         if ($sessionId) {
-            $adjSql .= " WHERE a.session_id = ?";
+            $adjConditions[] = 'a.session_id = ?';
             $adjParams[] = $sessionId;
         }
+        if ($cashierId) {
+            $adjConditions[] = 'a.session_id IN (SELECT session_id FROM gcash_service_sessions WHERE cashier_id = ?)';
+            $adjParams[] = $cashierId;
+        }
+        if ($adjConditions) $adjSql .= ' WHERE ' . implode(' AND ', $adjConditions);
         $adjSql .= " ORDER BY a.adjustment_id DESC";
         $adjStmt = $this->pdo->prepare($adjSql);
         $adjStmt->execute($adjParams);
@@ -733,9 +748,19 @@ final class GCashExchangeWorkflow
         }
 
         $sql = "SELECT t.*, u.display_name AS recorder_name, v.display_name AS authorizer_name FROM gcash_transactions t LEFT JOIN users u ON u.user_id=t.cashier_id LEFT JOIN users v ON v.user_id=t.verified_by";
-        if ($sessionId) $sql .= ' WHERE t.session_id = ?';
+        $conditions = [];
+        $params = [];
+        if ($sessionId) {
+            $conditions[] = 't.session_id = ?';
+            $params[] = $sessionId;
+        }
+        if ($cashierId) {
+            $conditions[] = 't.session_id IN (SELECT session_id FROM gcash_service_sessions WHERE cashier_id = ?)';
+            $params[] = $cashierId;
+        }
+        if ($conditions) $sql .= ' WHERE ' . implode(' AND ', $conditions);
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($sessionId ? [$sessionId] : []);
+        $stmt->execute($params);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $tx) {
             $items[] = [
                 'id' => (int)$tx['transaction_id'], 'kind' => 'exchange',

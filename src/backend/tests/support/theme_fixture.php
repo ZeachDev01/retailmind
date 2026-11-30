@@ -8,6 +8,19 @@ $config = require __DIR__ . '/../../config/database.php';
 $pdo = new PDO(sprintf('mysql:host=%s;port=%s;charset=utf8mb4', $config['host'], $config['port']),
     $config['username'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if ($argv[1] === 'cleanup') { $pdo->exec("DROP DATABASE IF EXISTS `{$database}`"); exit; }
+if ($argv[1] === 'fiscal_report_setup') {
+    $pdo->exec("USE `{$database}`");
+    $pdo->exec("INSERT INTO fiscal_periods (period_id,period_name,start_date,end_date,status,created_by) VALUES
+        (101,'Report January','2020-01-01','2020-01-31','closed',1),
+        (102,'Report February','2020-02-01','2020-02-29','locked',1),
+        (103,'Report March','2020-03-01','2020-03-31','scheduled',1)");
+    $pdo->exec("INSERT INTO stock_movements (product_id,change_qty,reason,moved_by,moved_at) VALUES
+        (1,5,'purchase',1,'2020-01-01 00:00:00'),
+        (1,-2,'sale',1,'2020-01-31 23:59:59'),
+        (1,7,'purchase',1,'2020-02-01 00:00:00'),
+        (1,-3,'sale',1,'2020-02-29 23:59:59')");
+    exit;
+}
 if (in_array($argv[1], ['inventory_count_setup', 'inventory_count_state', 'inventory_count_changed', 'inventory_count_history'], true)) {
     $pdo->exec("USE `{$database}`");
     if ($argv[1] === 'inventory_count_setup') {

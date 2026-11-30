@@ -445,6 +445,8 @@ $scheduledHint = static function (array $period) use ($statusCounts, $today, $op
                                     </dl>
                                 </details>
 
+                                <a class="btn btn-quiet" href="<?= htmlspecialchars(app_url('components/report/report_generation.php') . '?' . http_build_query(['report' => 'stock_movements', 'fiscal_period_id' => (int)$period['period_id']])) ?>" aria-label="View records for <?= htmlspecialchars($period['period_name']) ?>">View records</a>
+
                                 <?php if ($periodStatus === 'open'): ?>
                                     <div class="fiscal-period-actions">
                                         <form method="POST" data-confirm="Closing prevents new entries but keeps records viewable." data-confirm-title="Close fiscal period" data-confirm-button="Close period">

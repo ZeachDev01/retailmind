@@ -296,4 +296,18 @@ $assert(!in_array(75.0, array_column($ownFunding, 'amount'), true), 'Cashier his
 $pdo->exec("UPDATE gcash_service_sessions SET status='closed'");
 $assert($service->getMoneyHistory(['funding_only' => true, 'recorded_by' => 2]) === $ownFunding, 'Own funding history remains available after session closure');
 
+// Filter by the session Cashier, including funds recorded by another person.
+$pdo->exec("INSERT INTO gcash_service_sessions (session_id, cashier_id, status) VALUES (3, 3, 'closed')");
+$pdo->exec("INSERT INTO gcash_funding_movements (session_id,movement_type,fund_type,amount,direction,recorded_by) VALUES (3,'replenishment','cash',40,'in',2)");
+$pdo->exec("INSERT INTO gcash_transactions (session_id,cashier_id,transaction_type,amount) VALUES (3,3,'Cash-In',10)");
+$pdo->exec("INSERT INTO gcash_adjustments (session_id,reason) VALUES (3,'Other Cashier correction')");
+$cashierHistory = $service->getMoneyHistory(['session_cashier' => 2]);
+$assert(count(array_filter($cashierHistory, fn($row) => $row['session_id'] === 3)) === 0, 'Cashier filter excludes all movement kinds from another Cashier session');
+$assert(in_array(75.0, array_column($cashierHistory, 'amount'), true), 'Session filter retains funding by another recorder in the selected Cashier session');
+$otherHistory = $service->getMoneyHistory(['session_cashier' => 3]);
+$assert(count($otherHistory) === 3, 'Cashier filter includes funding, corrections and exchanges');
+$assert($service->getMoneyHistory(['session_cashier' => 2, 'session_id' => 3]) === [], 'Cashier and session filters intersect');
+$assert(count($service->getMoneyHistory(['session_cashier' => 3, 'session_id' => 3, 'funding_only' => true])) === 1, 'Funding scope combines Cashier and session filters');
+$refuse(fn() => $service->getMoneyHistory(['session_cashier' => 'invalid']), '/valid session Cashier/');
+
 echo "GCash Money history and linked shortage recovery contract: passed\n";

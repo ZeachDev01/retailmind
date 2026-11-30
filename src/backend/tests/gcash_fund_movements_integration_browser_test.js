@@ -54,11 +54,44 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         await page.goto(origin + '/components/administrator/gcash_overview.php?tab=money');
         assert.equal(await page.getByRole('tab', {name: 'Fund movements', exact: true}).getAttribute('aria-selected'), 'true');
         assert.equal(await page.locator('#gcash-money-table tbody tr:not(.table-ghost-row)').count(), 2, 'Administrator sees fund movements by every recorder');
+        await page.locator('#gcash-money-cashier').selectOption('4');
+        const sessionOptions = page.locator('#gcash-money-session option:not([value=""])');
+        assert.ok(await sessionOptions.count() >= 2, 'Session dropdown includes earlier and current sessions');
+        const earlierSession = await sessionOptions.last().getAttribute('value');
+        await page.locator('#gcash-money-session').selectOption(earlierSession);
+        await Promise.all([page.waitForURL(url => url.searchParams.get('session_id') === earlierSession), page.getByRole('button', {name: 'Load movements', exact: true}).click()]);
+        assert.equal(await page.locator('#gcash-money-table').count(), 0, 'Earlier session has no funding movements');
+        assert.equal(await page.locator('#tab-money').getByText('No fund movements found', {exact: true}).count(), 1);
+        await page.locator('#gcash-money-session').selectOption('');
+        await Promise.all([page.waitForURL(url => url.searchParams.get('session_id') === ''), page.getByRole('button', {name: 'Load movements', exact: true}).click()]);
+        assert.equal(await page.locator('#gcash-money-table tbody tr:not(.table-ghost-row)').count(), 2, 'Cashier filter includes another recorder in their session');
         await page.getByLabel('Records', {exact: true}).selectOption('all');
         await Promise.all([page.waitForURL(url => url.searchParams.get('movement_scope') === 'all'), page.getByRole('button', {name: 'Load movements', exact: true}).click()]);
         assert.ok(await page.locator('#gcash-money-table tbody tr:not(.table-ghost-row)').count() > 2, 'Complete money history remains accessible');
         await page.getByLabel('Records', {exact: true}).selectOption('funds');
         await Promise.all([page.waitForURL(url => url.searchParams.get('movement_scope') === 'funds'), page.getByRole('button', {name: 'Load movements', exact: true}).click()]);
+        await page.getByRole('tab', {name: 'Overview', exact: true}).click();
+        await page.getByRole('tab', {name: /^Transactions/}).click();
+        assert.equal(await page.locator('#gcash-admin-history-table thead th').count(), 8, 'Transaction table keeps eight concise columns');
+        const filterBounds = await page.evaluate(() => ['gcash-search', 'gcash-reporting-period', 'filter-cashier-id'].map(id => {
+            const rect = document.getElementById(id).getBoundingClientRect();
+            return {top: rect.top, width: rect.width};
+        }));
+        assert.ok(filterBounds.every(rect => Math.abs(rect.top - filterBounds[0].top) <= 1 && rect.width > 100), 'Search, period and Cashier share one desktop filter row');
+        await page.getByRole('button', {name: 'View details', exact: true}).first().click();
+        assert.ok((await page.locator('#tx-detail-fields').innerText()).includes('GCash Service Cash'), 'View details retains cash movements');
+        assert.ok((await page.locator('#tx-detail-fields').innerText()).includes('GCash App Balance'), 'View details retains wallet movements');
+        await page.locator('#txDetailModal [data-close-dialog]').click();
+        for (const width of [1440, 768, 390]) {
+            await page.setViewportSize({width, height: 900});
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Transaction filters fit ' + width);
+            if (width === 390) assert.equal(await page.locator('#gcash-search').evaluate(element => Math.abs(element.getBoundingClientRect().width - element.parentElement.getBoundingClientRect().width) < 1), true, 'Mobile search fills its filter column');
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            assert.equal(await page.locator('#gcash-reporting-period').inputValue(), 'today');
+            assert.equal(await page.locator('#filter-cashier-id').inputValue(), '');
+            await page.screenshot({path: path.join(output, 'admin-transactions-' + width + '.png'), fullPage: true});
+        }
+        await page.setViewportSize({width: 1440, height: 900});
         await page.getByRole('tab', {name: 'Overview', exact: true}).click();
         const cashierContext = await browser.newContext();
         const cashierPage = await cashierContext.newPage();
@@ -117,7 +150,7 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
             await page.screenshot({path: path.join(output, 'admin-funds-' + width + '.png'), fullPage: true});
         }
         assert.deepEqual(errors, []);
-        console.log('GCash fund movements integration: passed (all recorders, own records, endpoint authorization, full history, stale filters, responsive layout)');
+        console.log('GCash fund movements integration: passed (all recorders, own records, endpoint authorization, full history, Cashier/session filters, compact transactions, stale filters, responsive layout)');
         console.log('Screenshots: ' + output);
     } finally {
         if (browser) await browser.close();

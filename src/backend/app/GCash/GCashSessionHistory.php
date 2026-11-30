@@ -77,6 +77,16 @@ final class GCashSessionHistory
         return compact('rows', 'page', 'pageSize', 'totalRows', 'totalPages', 'cashierId', 'status', 'from', 'to');
     }
 
+    public function sessionOptions(): array
+    {
+        return $this->pdo->query(
+            "SELECT s.session_id, s.cashier_id, s.status, s.opened_at,
+                    COALESCE(NULLIF(u.display_name, ''), u.username) AS cashier_name
+             FROM gcash_service_sessions s JOIN users u ON u.user_id = s.cashier_id
+             ORDER BY s.opened_at DESC, s.session_id DESC"
+        )->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function cashiers(): array
     {
         return $this->pdo->query(

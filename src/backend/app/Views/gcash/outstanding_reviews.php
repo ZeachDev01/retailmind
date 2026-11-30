@@ -5,12 +5,18 @@
                 <h2 id="gcash-outstanding-title">Needs review</h2>
             </div>
         </div>
+        <div class="gcash-review-header-actions">
+        <span class="info-tooltip" id="gcash-review-help">
+            <button type="button" class="info-tooltip-trigger" aria-label="About Needs review" aria-describedby="gcash-review-tooltip"><i class="bi bi-info-circle" aria-hidden="true"></i></button>
+            <span class="tooltip-box" id="gcash-review-tooltip" role="tooltip">Unresolved exchanges and unreviewed closing cash/wallet differences.</span>
+        </span>
         <?php $totalIssues = ($overview['unresolved_count'] ?? 0) + ($overview['differences_count'] ?? 0); ?>
         <?php if ($totalIssues > 0): ?>
             <span class="gcash-badge gcash-badge-attention">
                 <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i> <?= (int)$totalIssues ?> pending
             </span>
         <?php endif; ?>
+        </div>
     </div>
     <?php if ($overview === null): ?>
         <p role="alert">Outstanding reviews unavailable. Refresh to try again.</p>
