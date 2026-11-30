@@ -84,7 +84,8 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         }
         assert.equal(await page.locator('.gcash-activity-row h2').count(), 1, 'Filters and totals have one Activity report heading');
         assert.equal(await page.getByRole('heading', {name: 'Activity report', exact: true}).isVisible(), true);
-        assert.equal(await page.locator('#admin-cash-checked').isVisible(), true, 'Cashier and last actual check need no extra click');
+        assert.equal(await page.locator('#gcash-balances-state').textContent(), 'Expected balances');
+        assert.deepEqual(await page.locator('#admin-cash-checked dt').allTextContents(), ['Cashier', 'Session opened']);
         assert.equal(await page.locator('#gcash-filter-dialog, #gcash-session-filter-dialog').count(), 0, 'Date filters do not require a drawer');
         const reviewHelp = page.getByRole('button', {name: 'About Needs review', exact: true});
         await reviewHelp.focus();
@@ -150,9 +151,14 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         await page.locator('#btn-apply-filters').click();
         await page.waitForFunction(() => document.querySelector('#gcash-filter-status').textContent.includes('unavailable'));
         assert.equal(await sessionStatusBeforeFailure.evaluate(node => node === document.getElementById('gcash-session-status') && node.textContent.trim() === 'Unavailable'), true, 'Failed refresh updates the existing live region');
+        assert.equal(await page.locator('.gcash-funds-unavailable').isVisible(), true, 'Failed refresh shows the balance error');
+        assert.equal(await page.locator('.gcash-funds-data').isVisible(), false, 'Failed refresh hides stale balances, total and custody details');
         assert.equal(await page.locator('.gcash-activity-empty').isVisible(), false, 'Failed loading is not an empty report');
         assert.equal(await page.locator('.gcash-metrics-grid').isVisible(), true, 'Failed report exposes unavailable totals');
         await page.unroute('**/gcash_overview_fragments.php*');
+        await page.locator('#btn-apply-filters').click();
+        await page.locator('.gcash-combined-pool').waitFor();
+        assert.equal(await page.locator('.gcash-funds-unavailable').isVisible(), false, 'Successful retry restores the balance summary');
         await clickPageLink(page.locator('#btn-reset-filters'));
         await page.waitForURL(url => !url.searchParams.has('period'));
         assert.equal(await page.locator('.gcash-activity-empty').isVisible(), false, 'Reset restores the populated report');

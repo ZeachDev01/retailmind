@@ -59,12 +59,12 @@ $movementChartData = [
         </header>
         <script type="application/json" id="movement-chart-data"><?= json_encode($movementChartData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?></script>
         <div class="sr-cards">
-            <div class="overview-chart-card">
-                <div class="overview-chart-header"><div><h3>Weekly movement</h3></div></div>
+            <div class="overview-chart-card sr-weekly">
+                <div class="overview-chart-header"><div><h3>Weekly movement</h3></div><span class="sr-caption">Units sold</span></div>
                 <div class="sr-card-chart"><canvas id="movement-chart-weekly" role="img" aria-label="Units sold each week across all products"></canvas></div>
             </div>
             <div class="overview-chart-card">
-                <div class="overview-chart-header"><div><h3>Fastest movers</h3></div></div>
+                <div class="overview-chart-header"><div><h3>Fastest movers</h3></div><span class="sr-caption">90-day units sold</span></div>
                 <div class="sr-card-chart"><canvas id="movement-chart-top" role="img" aria-label="Five products with the most units sold in 90 days"></canvas></div>
             </div>
             <div class="overview-chart-card">
@@ -92,7 +92,7 @@ $movementChartData = [
             <thead><tr>
                 <th scope="col" aria-sort="none"><button type="button" data-risk-sort="name">Product<i class="bi bi-arrow-down-up" aria-hidden="true"></i></button></th>
                 <th scope="col" class="sr-num" aria-sort="none"><button type="button" data-risk-sort="stock">Stock<i class="bi bi-arrow-down-up" aria-hidden="true"></i></button></th>
-                <th scope="col" aria-sort="none"><button type="button" data-risk-sort="sales" aria-label="90-day sales, sort by latest units sold" title="Sort by latest units sold">90-day sales<i class="bi bi-arrow-down-up" aria-hidden="true"></i></button></th>
+                <th scope="col" class="sr-num" aria-sort="none"><button type="button" data-risk-sort="sales" aria-label="90-day sales, sort by latest units sold" title="Sort by latest units sold">90-day sales<i class="bi bi-arrow-down-up" aria-hidden="true"></i></button></th>
                 <th scope="col" class="sr-num" aria-sort="ascending"><button type="button" data-risk-sort="days">Selling days<i class="bi bi-arrow-up" aria-hidden="true"></i></button><span class="info-tooltip"><button class="info-tooltip-trigger" type="button" aria-label="About selling days" aria-describedby="movement-days-help"><i class="bi bi-info-circle" aria-hidden="true"></i></button><span class="tooltip-box" id="movement-days-help" role="tooltip">Distinct days with recorded sales in the latest 30 days. Multiple purchases on one day count as one day. Quantity sold is measured separately.</span></span></th>
                 <th scope="col" class="sr-status-col">Status <?php $statusGuideId = 'movement-status-help'; include __DIR__ . '/stock_movement_status_help.php'; ?></th><th scope="col">Trend</th><th scope="col"><span class="sr-only">Product details</span></th>
             </tr></thead>

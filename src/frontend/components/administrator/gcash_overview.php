@@ -104,12 +104,10 @@ $isFilteredActivity = $report->isFilteredActivity;
     <?php include __DIR__ . '/../sidebar.php'; ?>
     <main class="main-content" id="gcash-admin-workspace" data-api="<?= gcash_admin_e(app_url('components/administrator/gcash_overview_api.php')) ?>" data-fragments="<?= gcash_admin_e(app_url('components/administrator/gcash_overview_fragments.php')) ?>" data-csrf="<?= gcash_admin_e(csrf_token()) ?>">
         <header class="topbar">
-            <div>
-                <img class="gcash-session-logo" src="<?= gcash_admin_e(theme_url('assets/img/gcash-logo.svg')) ?>" alt="GCash" width="88" height="28">
-                <h1>GCash Overview</h1>
+            <img class="gcash-session-logo" src="<?= gcash_admin_e(theme_url('assets/img/gcash-logo.svg')) ?>" alt="" width="88" height="21">
+            <h1>GCash Overview</h1>
 
-                <?php require __DIR__ . '/../../../backend/app/Views/gcash/session_status.php'; ?>
-            </div>
+            <?php require __DIR__ . '/../../../backend/app/Views/gcash/session_status.php'; ?>
         </header>
 
         <?php if ($canMutate && !empty($live['session_id'])): ?>

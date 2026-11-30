@@ -214,11 +214,35 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
                 assert.equal(await page.locator('#' + id).isVisible(), false, id + ' hides while comparing Stock Movement');
             }
             assert.equal(await page.locator('[data-risk-row]:visible').count(), 12);
-            for (const [selector, maxHeight] of [['#movement-chart-weekly', 144], ['#movement-chart-top', 144], ['#movement-chart-coverage', 96]]) {
+            for (const selector of ['#movement-chart-weekly', '#movement-chart-top', '#movement-chart-coverage']) {
                 assert.equal(await page.locator(selector).isVisible(), true, 'The three page charts render when the tab opens: ' + selector);
                 assert.ok(await drawnCanvasPixels(page, selector) > 0, 'The chart draws pixels: ' + selector);
-                const height = await page.locator(selector).evaluate(canvas => canvas.getBoundingClientRect().height);
-                assert.ok(height > 0 && height <= maxHeight, 'The chart stays compact: ' + selector + ' (' + height + 'px)');
+            }
+            const weeklyBounds = await page.locator('#movement-chart-weekly').boundingBox();
+            const topBounds = await page.locator('#movement-chart-top').boundingBox();
+            const coverageBounds = await page.locator('#movement-chart-coverage').boundingBox();
+            assert.ok(weeklyBounds.height > topBounds.height && topBounds.height > coverageBounds.height,
+                'Weekly movement has the tallest plot and the supporting charts stay compact');
+            assert.ok(topBounds.height <= 144 && coverageBounds.height <= 96, 'The supporting charts keep their compact height');
+            if (width === 1440) {
+                assert.ok(weeklyBounds.width > topBounds.width && weeklyBounds.x + weeklyBounds.width < topBounds.x,
+                    'The wide weekly plot leads a desktop column of supporting charts');
+            } else {
+                assert.ok(weeklyBounds.y + weeklyBounds.height < topBounds.y && topBounds.y + topBounds.height < coverageBounds.y,
+                    'The charts stack in reading order on phones');
+                const longName = 'Extra long product name for the fastest movers chart';
+                const label = await page.locator('#movement-chart-top').evaluate((canvas, name) => {
+                    const chart = window.Chart.getChart(canvas);
+                    const original = chart.data.labels[0];
+                    chart.data.labels[0] = name;
+                    chart.update();
+                    const label = {tick:chart.scales.y.ticks[0].label, fullName:chart.scales.y.getLabelForValue(0)};
+                    chart.data.labels[0] = original;
+                    chart.update();
+                    return label;
+                }, longName);
+                assert.match(label.tick, /…$/, 'Long product names fit the mobile ranking');
+                assert.equal(label.fullName, longName, 'The chart retains the full name for tooltips');
             }
             const coverageCounts = page.locator('.sr-coverage-counts li');
             for (const [selector, axis] of [['#movement-chart-weekly', 'x'], ['#movement-chart-top', 'y'], ['#movement-chart-coverage', 'arc']]) {
@@ -279,7 +303,10 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
             assert.equal(await statusHelpBox.isVisible(),true,'Guide reopens on tap');
             await statusGuide.press('Escape');
             for (const theme of ['light','dark']) {
-                await page.locator('html').evaluate((el,value)=>{el.dataset.theme=value;},theme);
+                await page.locator('html').evaluate((el,value)=>{
+                    el.dataset.theme=value;
+                    window.dispatchEvent(new Event('retailmind:themechange'));
+                },theme);
                 await page.screenshot({path:path.join(output,'stock-movement-default-'+theme+'-'+width+'.png'),fullPage:true,animations:'disabled'});
             }
             await page.locator('html').evaluate(el=>{el.dataset.theme='light';});

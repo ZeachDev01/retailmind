@@ -2,8 +2,7 @@
 #gcash-admin-workspace :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 #gcash-admin-workspace [hidden] { display: none !important; }
 #gcash-admin-workspace ::selection { background: var(--primary); color: #fff; }
-#gcash-admin-workspace .topbar { align-items: center; gap: .75rem 1rem; margin-bottom: 1rem; padding-bottom: .875rem; border-bottom: 1px solid var(--border); }
-#gcash-admin-workspace .topbar > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: .625rem .875rem; flex: 1 1 280px; }
+#gcash-admin-workspace .topbar { display: grid; grid-template-columns: auto auto minmax(0, 1fr); justify-content: start; align-items: center; gap: .25rem .75rem; margin-bottom: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--border); }
 #gcash-admin-workspace .topbar h1 { margin: 0; font-size: 1.625rem; font-weight: 700; line-height: 1.2; letter-spacing: -.025em; text-wrap: balance; }
 #gcash-admin-workspace .gcash-section-description, #gcash-admin-workspace .gcash-history-help p, #gcash-admin-workspace .gcash-empty-state p, #gcash-admin-workspace dialog > p { margin: 0 0 .875rem; color: var(--muted); font-size: .9375rem; line-height: 1.5; max-width: 72ch; }
 #gcash-admin-workspace .gcash-activity-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; padding-top: .875rem; border-top: 1px solid var(--border); }
@@ -18,11 +17,11 @@
 #gcash-admin-workspace .btn-primary { background: #2563eb; border: 1px solid #2563eb; color: #fff; }
 #gcash-admin-workspace .btn-primary:hover { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
 #gcash-admin-workspace .btn:disabled { cursor: not-allowed; opacity: .6; }
-#gcash-session-status { flex: 0 0 auto; }
+#gcash-session-status { justify-self: start; }
 #gcash-admin-workspace .gcash-section-nav { margin-bottom: 1rem; padding-right: .25rem; scrollbar-color: var(--muted) var(--surface-soft); }
 #gcash-admin-workspace .gcash-tab { flex: 0 0 auto; min-height: 44px; font-family: inherit; }
 #gcash-admin-workspace .gcash-tab.active .gcash-badge { color: var(--primary); background: var(--theme-info-surface, #eff6ff); }
-#gcash-admin-workspace .gcash-session-logo { width: 72px; padding-right: .875rem; border-right: 1px solid var(--border); }
+#gcash-admin-workspace .gcash-session-logo { width: 3.75rem; }
 
 #gcash-admin-workspace .gcash-status, #gcash-admin-workspace .gcash-badge { display: inline-flex; align-items: center; gap: .3rem; font-size: .75rem; font-weight: 600; line-height: 1.4; border-radius: 6px; padding: .2rem .625rem; white-space: nowrap; border: 1px solid var(--border); background: var(--theme-surface-soft, #f8fafc); color: var(--muted); font-variant-numeric: tabular-nums; }
 #gcash-admin-workspace .gcash-section-nav .gcash-badge { background: var(--card-bg, #fff); color: var(--text); border-color: var(--border); padding: .125rem .5rem; }
@@ -47,23 +46,25 @@
 #gcash-admin-workspace .gcash-icon-alert { background: var(--theme-warning-surface, #fffbeb); color: var(--theme-warning-text, #b45309); }
 #gcash-admin-workspace h2, #gcash-admin-workspace dialog h2 { margin: 0; font-size: 1.0625rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.35; scroll-margin-top: 6rem; text-wrap: balance; }
 #gcash-admin-workspace .gcash-overview-grid { display: grid; gap: .875rem; }
-#gcash-admin-workspace .gcash-balances-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; border-top: 0; }
+#gcash-admin-workspace .gcash-funds-panel .pos-panel-header { gap: .25rem .5rem; margin-bottom: .5rem; }
+#gcash-admin-workspace .gcash-funds-scope { color: var(--muted); font-size: .75rem; }
+#gcash-admin-workspace .gcash-funds-state, #gcash-admin-workspace .gcash-funds-unavailable { margin: 0; color: var(--muted); font-size: .8125rem; }
+#gcash-admin-workspace .gcash-funds-state { margin-bottom: .5rem; }
+#gcash-admin-workspace .gcash-balances-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 
 /* Balances use divided columns within the service panel. */
 #gcash-admin-workspace .gcash-card { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 1rem 1.125rem; gap: .375rem; border: 1px solid var(--border); border-radius: 12px; background: var(--theme-surface-soft, #f8fafc); box-shadow: 0 1px 2px rgb(15 23 42 / .03); transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease, border-color 180ms ease; }
 #gcash-admin-workspace .gcash-card-header { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .5rem; }
 #gcash-admin-workspace .gcash-card-label { font-size: .9375rem; font-weight: 500; color: var(--muted); line-height: 1.4; }
 #gcash-admin-workspace .gcash-card-value { font-size: 1.625rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: -.025em; color: var(--text); margin-top: .25rem; }
-#gcash-admin-workspace .gcash-card-balance { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+#gcash-admin-workspace .gcash-card-balance { justify-content: start; gap: .25rem; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; transition: none; }
 #gcash-admin-workspace .gcash-card-balance + .gcash-card-balance { padding-left: 1rem; border-left: 1px solid var(--border); }
-#gcash-admin-workspace .gcash-card-balance .gcash-card-value { font-size: 1.625rem; }
-#gcash-admin-workspace .gcash-badge-expected { background: var(--card-bg, #fff); color: var(--muted); border-color: var(--border); font-weight: 600; }
-#gcash-admin-workspace .gcash-badge-neutral { background: var(--card-bg, #fff); color: var(--muted); font-size: .75rem; }
+#gcash-admin-workspace .gcash-card-balance .gcash-card-value { margin: 0; }
 
 /* Combined funds and check evidence stay quiet and visible. */
-#gcash-admin-workspace .gcash-combined-pool { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--border); color: var(--muted); font-size: .875rem; }
+#gcash-admin-workspace .gcash-combined-pool { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; padding-top: .5rem; border-top: 1px solid var(--border); color: var(--muted); font-size: .875rem; }
 #gcash-admin-workspace .gcash-combined-amount { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
-#gcash-admin-workspace .gcash-fund-details { display: flex; flex-wrap: wrap; gap: .625rem 1.5rem; margin: .75rem 0 0; font-size: .8125rem; }
+#gcash-admin-workspace .gcash-fund-details { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin: .5rem 0 0; font-size: .8125rem; }
 #gcash-admin-workspace .gcash-fund-details > div { display: flex; flex-wrap: wrap; gap: .25rem .5rem; min-width: 0; }
 #gcash-admin-workspace .gcash-fund-details dt { color: var(--muted); }
 #gcash-admin-workspace .gcash-fund-details dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
@@ -268,8 +269,7 @@
     #gcash-admin-workspace :is(.gcash-filter-bar, .gcash-filter-scope-row) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
-    #gcash-admin-workspace .topbar { flex-direction: column; align-items: stretch; gap: .625rem; margin-bottom: .75rem; }
-    #gcash-admin-workspace .topbar > div:first-child { flex: 0 1 auto; }
+    #gcash-admin-workspace .topbar { margin-bottom: .75rem; }
 }
 @media (max-width: 767px) {
     #gcash-admin-workspace .gcash-overview-section, #gcash-admin-workspace #gcash-reporting-scope { padding: 1rem; }
@@ -289,6 +289,9 @@
     #gcash-admin-workspace .gcash-money-filters .gcash-field { grid-column: 1 / -1; width: 100%; }
 }
 @media (max-width: 480px) {
+    #gcash-admin-workspace .topbar { grid-template-columns: auto minmax(0, 1fr); }
+    #gcash-admin-workspace .topbar h1 { font-size: 1.5rem; }
+    #gcash-session-status { grid-column: 2; }
     #tx-detail-fields { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
     #tx-detail-fields dd { margin-bottom: .75rem; }
     #gcash-admin-workspace .gcash-filter-bar { grid-template-columns: minmax(0, 1fr); }

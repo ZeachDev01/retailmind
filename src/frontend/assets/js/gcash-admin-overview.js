@@ -260,9 +260,9 @@
                 if (sessionStatus.textContent.trim() !== 'Unavailable') sessionStatus.textContent = 'Unavailable';
                 sessionStatus.classList.remove('gcash-status-completed');
                 for (const button of workspace.querySelectorAll('[data-type]')) button.textContent = `${button.dataset.type === 'all' ? 'All' : button.dataset.type} (Unavailable)`;
-                workspace.querySelectorAll('#admin-expected-cash, #admin-expected-wallet').forEach(value => { value.textContent = 'Unavailable. Refresh to try again.'; });
-                workspace.querySelectorAll('.gcash-funds-panel .gcash-empty-state').forEach(state => { state.hidden = true; });
-                workspace.querySelector('.gcash-balances-grid').hidden = false;
+                const balances = workspace.querySelector('.gcash-funds-panel');
+                balances.querySelectorAll('.gcash-funds-data, .gcash-empty-state').forEach(state => { state.hidden = true; });
+                balances.querySelector('.gcash-funds-unavailable').hidden = false;
                 status.textContent = error.message + ' Report totals are unavailable for this selection.';
                 workspace.querySelector('.gcash-activity-empty').hidden = true;
                 workspace.querySelector('#gcash-completed-activity .gcash-metrics-grid').hidden = false;

@@ -98,7 +98,7 @@ const csvRows = bytes => {
         await page.goto(origin + '/components/administrator/gcash_overview.php');
         assert.equal(await page.locator('#admin-expected-cash').textContent(), '—');
         assert.equal(await page.locator('#admin-expected-wallet').textContent(), '—');
-        assert.equal(await page.locator('#admin-cash-state').isVisible(), false, 'Missing balances need no duplicate label');
+        assert.equal(await page.locator('#gcash-balances-state').isVisible(), false, 'Missing balances need no state label');
         assert.equal(await page.locator('#tab-overview').innerText().then(text => text.includes('Not recorded')), false);
         const missingEvidence = (await (await context.request.get(origin + '/components/administrator/gcash_overview_api.php')).json()).recorded_balances;
         assert.equal(missingEvidence.service_cash, null);
@@ -178,8 +178,8 @@ const csvRows = bytes => {
         assert.equal(evidence.session_status, 'closed');
         assert.equal(evidence.cashier_id, 4);
         assert.ok(evidence.checked_at);
-        assert.equal(await page.locator('#admin-cash-state').textContent(), 'Last counted');
-        assert.equal(await page.locator('#admin-wallet-state').textContent(), 'Last counted');
+        assert.equal(await page.locator('#gcash-balances-state').textContent(), 'Last counted balances');
+        assert.deepEqual(await page.locator('#admin-cash-checked dt').allTextContents(), ['Cashier', 'Last counted']);
         assert.ok((await page.locator('#admin-cash-checked').textContent()).includes(evidence.cashier_name));
         assert.ok((await page.locator('#admin-cash-checked').textContent()).includes(evidence.checked_at_formatted));
         assert.equal(await page.locator('#admin-cash-checked').isVisible(), true, 'Cashier and last actual check are visible without expanding details');

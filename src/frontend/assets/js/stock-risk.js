@@ -59,25 +59,57 @@
         const base = {responsive:true, maintainAspectRatio:false, animation:false, plugins:{legend:{display:false},
             tooltip:{callbacks:{label:item => numberFormat.format(item.raw) + (item.chart.config.type === 'doughnut'
                 ? (item.raw === 1 ? ' product' : ' products') : (item.raw === 1 ? ' unit sold' : ' units sold'))}}}};
-        const axis = {beginAtZero:true, grid:{color:grid}, ticks:{font:{size:10}, precision:0}};
+        const ticks = {color:muted, font:{size:11}};
+        const topValues = chartData.top.values.map(value => numberFormat.format(value));
+        const valueColumn = Math.max(0, ...topValues.map(value => value.length)) * 8 + 12;
         try {
             pageCharts.push(new window.Chart(root.querySelector('#movement-chart-weekly'), {
                 type:'line',
                 data:{labels:chartData.weekly.labels, datasets:[{data:chartData.weekly.values, borderColor:primary,
-                    backgroundColor:'rgba(37,99,235,.12)', fill:true, tension:.3, pointRadius:0, borderWidth:2}]},
+                    backgroundColor:window.Chart.helpers.color(primary).alpha(.12).rgbString(), fill:true,
+                    cubicInterpolationMode:'monotone', pointRadius:2, borderWidth:3}]},
                 options:{...base, interaction:{mode:'index', intersect:false, axis:'x'},
-                    scales:{x:{grid:{display:false}, ticks:{autoSkip:true, maxTicksLimit:7, font:{size:10}}}, y:axis}}
+                    scales:{x:{grid:{display:false}, ticks:{...ticks, maxTicksLimit:9, maxRotation:0}},
+                        y:{beginAtZero:true, grid:{color:grid}, ticks:{...ticks, maxTicksLimit:6, precision:0}}}}
             }));
             pageCharts.push(new window.Chart(root.querySelector('#movement-chart-top'), {
                 type:'bar',
-                data:{labels:chartData.top.labels, datasets:[{data:chartData.top.values, backgroundColor:primary, borderRadius:3, maxBarThickness:16}]},
+                data:{labels:chartData.top.labels, datasets:[{data:chartData.top.values, backgroundColor:muted, borderRadius:2, maxBarThickness:8}]},
+                plugins:[{id:'moverTotals', afterDatasetsDraw(chart) {
+                    const {ctx, width} = chart;
+                    ctx.save();
+                    ctx.font = '12px ui-monospace, monospace';
+                    ctx.fillStyle = muted;
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'middle';
+                    chart.getDatasetMeta(0).data.forEach((bar, index) => ctx.fillText(topValues[index], width - 2, bar.y));
+                    ctx.restore();
+                }}],
                 options:{...base, indexAxis:'y', interaction:{mode:'index', intersect:false, axis:'y'},
-                    scales:{x:axis, y:{grid:{display:false}, ticks:{font:{size:10}}}}}
+                    layout:{padding:{right:valueColumn}},
+                    scales:{x:{beginAtZero:true, display:false}, y:{grid:{display:false}, border:{display:false},
+                        ticks:{...ticks, font:{size:12}, crossAlign:'far', autoSkip:false, callback(value) {
+                            const label = this.getLabelForValue(value);
+                            const {ctx, width} = this.chart;
+                            ctx.save();
+                            ctx.font = '12px ' + window.Chart.defaults.font.family;
+                            const maxWidth = (width - valueColumn) * .54;
+                            let text = label;
+                            if (ctx.measureText(text).width > maxWidth) {
+                                const characters = Array.from(label).slice(0, 32);
+                                do {
+                                    text = characters.join('').trimEnd() + '…';
+                                    characters.pop();
+                                } while (characters.length && ctx.measureText(text).width > maxWidth);
+                            }
+                            ctx.restore();
+                            return text;
+                        }}}}}
             }));
             pageCharts.push(new window.Chart(root.querySelector('#movement-chart-coverage'), {
                 type:'doughnut',
                 data:{labels:chartData.coverage.labels, datasets:[{data:chartData.coverage.values,
-                    backgroundColor:[primary, '#f59e0b'], borderWidth:0}]},
+                    backgroundColor:[muted, '#f59e0b'], borderWidth:0}]},
                 options:{...base, cutout:'66%'}
             }));
         } catch {
