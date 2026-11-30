@@ -101,6 +101,12 @@ async function main() {
     evaluate('2026-11-30 20:55:00'); assert.equal(messages().length, 3);
     setup(); evaluate(undefined, rejection); mutate(setting('shift_reminder_time','20:30'));
     evaluate('2026-11-30 21:00:01'); assert.equal(messages().length, 2, 'Changed schedule cannot extend first dispatch window');
+    setup(); evaluate(undefined, rejection); mutate(setting('shift_reminder_time','20:30'));
+    assert.equal(evaluate('2026-11-30 21:00:00', {clock_times: ['2026-11-30 21:00:00','2026-11-30 21:00:00','2026-11-30 21:00:01']}).expired, 1);
+    assert.equal(messages().length, 2, 'Retry cannot cross original expiry between claim and dispatch after a schedule change');
+    evaluate('2026-11-30 21:00:02'); assert.equal(messages().length, 2, 'Expired retry retains its original cutoff on later runs');
+    setup(); evaluate(undefined, rejection); mutate(setting('shift_reminder_time','20:30'));
+    assert.equal(evaluate('2026-11-30 21:00:00').accepted, 2, 'Retry remains eligible at the inclusive original cutoff');
     setup();
     fs.writeFileSync(scenario, JSON.stringify({capture,crash_after_capture:true}));
     const crashed = spawnSync('php',['src/backend/tests/support/shift_email_evaluator.php',database,'2026-11-30 20:30:00',scenario]);

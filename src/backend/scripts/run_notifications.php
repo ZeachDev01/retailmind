@@ -11,6 +11,8 @@ $pdo = App\Core\Database::connection();
 require_once dirname(__DIR__) . '/includes/functions.php';
 
 $clock ??= new App\Attention\SystemClock();
+$notificationBackendPath ??= dirname(__DIR__);
+$notificationLogPath = $notificationBackendPath . '/storage/logs';
 (new App\Authorization\DormancyRunner($pdo, $clock))->run();
 
 // Automatic Fiscal Period rollover runs on the daily tick, and lazily on the
@@ -23,7 +25,7 @@ try {
 }
 
 require_once dirname(__DIR__) . '/app/Services/NotificationService.php';
-$notifications = new NotificationService($pdo, $clock);
+$notifications = new NotificationService($pdo, $clock, $notificationLogPath);
 $notifications->checkAndNotifyLowStock();
 $notifications->checkAndNotifyExpiringStock();
 $closingReminders = new App\Services\FiscalPeriodClosingReminder($pdo, $clock);
@@ -34,8 +36,8 @@ foreach (['admin', 'cashier', 'inventory_manager'] as $workspace) {
 }
 
 require_once dirname(__DIR__) . '/app/Services/SystemHealthService.php';
-$healthChecks = (new SystemHealthService($pdo, dirname(__DIR__)))->checks();
-$attentionCenter = new App\Attention\AttentionCenter($pdo, $clock);
+$healthChecks = (new SystemHealthService($pdo, $notificationBackendPath))->checks();
+$attentionCenter = new App\Attention\AttentionCenter($pdo, $clock, null, $notificationLogPath);
 foreach (['super_admin', 'admin'] as $role) {
     $external = $role === 'super_admin' ? $healthChecks : [];
     foreach ($notifications->recipients($role) as $recipient) {

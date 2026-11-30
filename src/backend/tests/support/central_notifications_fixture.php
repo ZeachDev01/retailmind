@@ -40,6 +40,15 @@ namespace CentralNotificationFixture {
         exit;
     }
     if (($argv[2] ?? '') === 'deliver-disabled') $GLOBALS['fixtureMailDisabled'] = true;
+    // The real daily entrypoint must never inspect developer logs or model files.
+    $notificationBackendPath = sys_get_temp_dir() . '/rm-central-notifications-' . bin2hex(random_bytes(6));
+    $storageDirectories = ['sessions', 'logs', 'backups', 'imports', 'exports', 'receipts', 'profile-images'];
+    foreach ($storageDirectories as $directory) mkdir($notificationBackendPath . '/storage/' . $directory, 0700, true);
+    register_shutdown_function(static function () use ($notificationBackendPath, $storageDirectories): void {
+        foreach ($storageDirectories as $directory) rmdir($notificationBackendPath . '/storage/' . $directory);
+        rmdir($notificationBackendPath . '/storage');
+        rmdir($notificationBackendPath);
+    });
     $file = __DIR__ . '/../../scripts/run_notifications.php';
     $source = str_replace(['__DIR__', "if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }"], [var_export(dirname($file),true), ''], file_get_contents($file));
     ob_start();

@@ -106,7 +106,11 @@ final class ShiftEmailReminder
         }
         // Changes made while another recipient was sent must suppress this dispatch.
         $current = $this->context($id, $user);
-        if ($current === null || $current['now'] > $current['deadline']->modify('+30 minutes')
+        if ($current !== null && ($current['now'] > $end || $current['now'] > $current['deadline']->modify('+30 minutes'))) {
+            $this->finish($id, $user, ['outcome' => 'expired', 'error' => 'Delivery window expired.', 'message_id' => null]);
+            return;
+        }
+        if ($current === null
             || strtolower(trim((string)$current['recipient']['email'])) !== $address
             || $current['recipient']['status'] !== 'active'
             || ($current['recipient']['workspace'] === 'cashier' && !$current['recipient']['cashier_assigned'])) {

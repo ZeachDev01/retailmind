@@ -10,9 +10,12 @@ $config['database'] = $database;
 $pdo = App\Core\Database::connection($config);
 $scenario = json_decode(file_get_contents($argv[3]), true, 512, JSON_THROW_ON_ERROR);
 $_ENV['MAIL_MAILER'] = $scenario['mailer'] ?? 'brevo';
-$clock = new class($argv[2]) implements App\Attention\Clock {
-    public function __construct(private string $time) {}
-    public function now(): DateTimeImmutable { return new DateTimeImmutable($this->time, new DateTimeZone('Asia/Manila')); }
+$clock = new class($argv[2], $scenario['clock_times'] ?? []) implements App\Attention\Clock {
+    public function __construct(private string $time, private array $times) {}
+    public function now(): DateTimeImmutable {
+        $this->time = array_shift($this->times) ?? $this->time;
+        return new DateTimeImmutable($this->time, new DateTimeZone('Asia/Manila'));
+    }
 };
 $brevoTransport = static function (array $payload) use ($scenario, $pdo): array {
     file_put_contents($scenario['capture'], json_encode($payload) . "\n", FILE_APPEND | LOCK_EX);
