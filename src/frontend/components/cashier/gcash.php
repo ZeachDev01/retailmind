@@ -657,7 +657,11 @@ $gcashRules = require __DIR__ . '/../../../backend/config/gcash.php';
                     <label class="pos-field-label" for="gcash-funding-reason" id="gcash-funding-reason-label">Reason (optional)</label>
                     <input class="pos-input" id="gcash-funding-reason" name="reason" type="text" minlength="5" maxlength="255" placeholder="Add details if needed" autocomplete="off">
                 </div>
-                <label class="gcash-confirm"><input type="checkbox" id="gcash-funding-receipt" name="receipt_confirmed" required> I confirm the cash or wallet funds have been received or sent.</label>
+                <div class="gcash-field" id="gcash-funding-drawer-check" hidden>
+                    <button class="btn btn-secondary" type="button" id="gcash-funding-check">Check drawer</button>
+                    <p id="gcash-funding-check-status" role="status"></p>
+                </div>
+                <label class="gcash-confirm" id="gcash-funding-confirmation"><input type="checkbox" id="gcash-funding-receipt" name="receipt_confirmed" required> <span id="gcash-funding-confirmation-text">I confirm the cash or wallet funds have been received or sent.</span></label>
                 <div class="gcash-actions">
                     <button class="btn btn-primary" type="submit" id="gcash-funding-submit">Record Movement</button>
                     <button class="btn btn-secondary" type="button" id="gcash-funding-cancel">Cancel</button>

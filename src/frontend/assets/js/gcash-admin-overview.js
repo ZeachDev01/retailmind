@@ -3,6 +3,22 @@
     const workspace = document.getElementById('gcash-admin-workspace');
     if (!workspace) return;
 
+    const emergencySelect = workspace.querySelector('#emergency-incoming-cashier');
+    if (emergencySelect) {
+        const submit = workspace.querySelector('#emergency-submit');
+        const nextStep = workspace.querySelector('#emergency-next-step');
+        const updateEmergencyAction = () => {
+            const stop = emergencySelect.value === 'stop';
+            submit.textContent = stop ? 'Stop GCash service' : emergencySelect.value ? 'Confirm handover' : 'Confirm GCash action';
+            nextStep.textContent = stop
+                ? ' Unfinished exchanges stay open under Unresolved exchanges.'
+                : emergencySelect.value ? ' The selected staff member takes over and must accept each unfinished exchange.' : '';
+        };
+        emergencySelect.addEventListener('change', updateEmergencyAction);
+        window.addEventListener('pageshow', updateEmergencyAction);
+        updateEmergencyAction();
+    }
+
     const tabs = [...workspace.querySelectorAll('.gcash-section-nav [role="tab"]')];
     function selectTab(tab, focus = false) {
         const target = tab.getAttribute('aria-controls');
@@ -130,6 +146,7 @@
 
     function markReviewsUnavailable() {
         document.getElementById('admin-nc-count').textContent = 'Unavailable';
+        workspace.querySelector('#gcash-outstanding-reviews .gcash-review-header-actions .gcash-badge')?.remove();
         workspace.querySelectorAll('#gcash-outstanding-reviews .gcash-empty-state').forEach(state => {
             state.classList.remove('gcash-empty-state');
             state.textContent = 'Review data unavailable. Refresh to try again.';

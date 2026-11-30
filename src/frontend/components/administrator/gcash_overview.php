@@ -22,23 +22,26 @@ $reportBuilder = new AdminOverviewReport($custody, new GCashActivityScopeReport(
 $canMutate = current_role() === 'admin' && !(function_exists('is_remote_request') && is_remote_request());
 
 $interventionError = '';
+$emergencySelection = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf_token($_POST['csrf_token'] ?? '');
     try {
-        if (!$canMutate || ($_POST['action'] ?? '') !== 'emergency_handover') throw new DomainException('Use the in-Store Administrator Workspace for emergency handover.');
-        if (($_POST['checked'] ?? '') !== 'yes') throw new DomainException('Confirm the physical cash and wallet checks.');
+        if (!$canMutate || ($_POST['action'] ?? '') !== 'emergency_handover') throw new DomainException('Use the in-Store Administrator Workspace to hand over or stop GCash service.');
+        $emergencySelection = (string)filter_input(INPUT_POST, 'incoming_cashier_id');
+        $incoming = $emergencySelection === 'stop' ? null : filter_var($emergencySelection, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($incoming === false) throw new DomainException('Choose a staff member or select Stop GCash service.');
+        if (($_POST['checked'] ?? '') !== 'yes') throw new DomainException('Confirm that you counted the service cash and checked the GCash wallet.');
         $cash = filter_var($_POST['counted_cash'] ?? '', FILTER_VALIDATE_FLOAT);
         $wallet = filter_var($_POST['checked_wallet'] ?? '', FILTER_VALIDATE_FLOAT);
-        if ($cash === false || $wallet === false) throw new DomainException('Enter the counted service cash and checked wallet balance.');
-        $incoming = filter_var($_POST['incoming_cashier_id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+        if ($cash === false || $wallet === false) throw new DomainException('Enter both amounts in pesos.');
         $service->emergencyHandover((int)$_SESSION['user_id'], $incoming, $cash, $wallet, (string)($_POST['reason'] ?? ''), []);
-        $_SESSION['_flash_success'] = $incoming ? 'Custody handed over. Incoming staff member must accept each unfinished exchange in GCash.' : 'GCash service stopped. Unfinished exchanges remain visible and unsettled.';
+        $_SESSION['_flash_success'] = $incoming ? 'GCash handed over. The new staff member must accept each unfinished exchange.' : 'GCash service stopped. Look under Unresolved exchanges for any unfinished exchanges.';
         header('Location: ' . app_url('components/administrator/gcash_overview.php?tab=unresolved'));
         exit;
     } catch (DomainException $e) {
         $interventionError = $e->getMessage();
     } catch (Throwable $e) {
-        $interventionError = \App\Support\OperatorAlert::message($e, 'Handover could not be saved. Refresh GCash status before trying again.');
+        $interventionError = \App\Support\OperatorAlert::message($e, 'The GCash action failed. Refresh GCash Overview to check the current session before trying again.');
     }
 }
 $moneyHistory = null;
@@ -109,21 +112,50 @@ $isFilteredActivity = $report->isFilteredActivity;
             </div>
         </header>
 
-        <?php if ($interventionError !== ''): ?><p class="alert alert-danger" role="alert"><?= gcash_admin_e($interventionError) ?></p><?php endif; ?>
         <?php if ($canMutate && !empty($live['session_id'])): ?>
-        <details class="pos-panel gcash-emergency"><summary>Emergency handover / Stop service</summary>
-            <p>Count service cash and check the GCash wallet. Closes custody immediately; incoming staff must accept unfinished exchanges.</p>
-            <form method="post"><input type="hidden" name="csrf_token" value="<?= gcash_admin_e(generate_csrf_token()) ?>"><input type="hidden" name="action" value="emergency_handover">
-                <div class="form-row">
-                    <label for="emergency-counted-cash">Counted service cash (PHP)<input id="emergency-counted-cash" class="pos-input" name="counted_cash" type="number" min="0" step="0.01" autocomplete="off" required></label>
-                    <label for="emergency-checked-wallet">Checked wallet balance (PHP)<input id="emergency-checked-wallet" class="pos-input" name="checked_wallet" type="number" min="0" step="0.01" autocomplete="off" required></label>
-                    <label for="emergency-incoming-cashier">Incoming staff member (open shift required)<select id="emergency-incoming-cashier" class="pos-input" name="incoming_cashier_id"><option value="">Stop service â€” no replacement</option><?php foreach ($eligibleCashiers as $person): if ((int)$person['user_id'] === (int)($live['controlling_cashier_id'] ?? 0)) continue; ?><option value="<?= (int)$person['user_id'] ?>"><?= gcash_admin_e($person['display_name']) ?></option><?php endforeach; ?></select></label>
+        <details class="pos-panel gcash-emergency" <?= $interventionError !== '' ? 'open' : '' ?>>
+            <summary>Emergency handover or stop service</summary>
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="<?= gcash_admin_e(generate_csrf_token()) ?>">
+                <input type="hidden" name="action" value="emergency_handover">
+                <?php if ($interventionError !== ''): ?><div class="alert alert-danger" role="alert"><?= gcash_admin_e($interventionError) ?></div><?php endif; ?>
+                <div class="gcash-emergency-row">
+                    <label for="emergency-incoming-cashier">What should happen to GCash service?
+                        <select id="emergency-incoming-cashier" class="pos-input" name="incoming_cashier_id" aria-describedby="emergency-impact" required>
+                            <option value="">Choose an action</option>
+                            <option value="stop" <?= $emergencySelection === 'stop' ? 'selected' : '' ?>>Stop GCash service</option>
+                            <optgroup label="Hand over to staff on an open shift">
+                                <?php foreach ($eligibleCashiers as $person): ?>
+                                    <?php if ((int)$person['user_id'] === (int)($live['controlling_cashier_id'] ?? 0)) continue; ?>
+                                    <option value="<?= (int)$person['user_id'] ?>" <?= $emergencySelection === (string)$person['user_id'] ? 'selected' : '' ?>><?= gcash_admin_e($person['display_name']) ?></option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                        </select>
+                    </label>
+                    <p class="gcash-emergency-impact" id="emergency-impact">Confirming closes the current GCash session immediately.<span id="emergency-next-step" aria-live="polite"></span></p>
                 </div>
-                <label for="emergency-reason">Reason<textarea id="emergency-reason" class="pos-input" name="reason" required minlength="5" maxlength="255" rows="2"></textarea></label>
-                <label class="gcash-confirmation" for="emergency-checked"><input id="emergency-checked" name="checked" type="checkbox" value="yes" required> I checked both balances and confirm this emergency custody change.</label>
-                <p><button class="btn btn-primary" type="submit">Confirm handover or stop</button></p>
+                <div class="gcash-emergency-row">
+                    <label for="emergency-counted-cash">Cash counted for GCash (PHP)
+                        <input id="emergency-counted-cash" class="pos-input" name="counted_cash" type="number" min="0" step="0.01" autocomplete="off" value="<?= gcash_admin_e((string)filter_input(INPUT_POST, 'counted_cash')) ?>" required>
+                    </label>
+                    <label for="emergency-checked-wallet">Balance shown in GCash (PHP)
+                        <input id="emergency-checked-wallet" class="pos-input" name="checked_wallet" type="number" min="0" step="0.01" autocomplete="off" value="<?= gcash_admin_e((string)filter_input(INPUT_POST, 'checked_wallet')) ?>" required>
+                    </label>
+                </div>
+                <label for="emergency-reason">Reason for the emergency action
+                    <textarea id="emergency-reason" class="pos-input" name="reason" required minlength="5" maxlength="255" rows="2"><?= gcash_admin_e((string)filter_input(INPUT_POST, 'reason')) ?></textarea>
+                </label>
+                <div class="gcash-emergency-footer">
+                    <label class="gcash-confirmation" for="emergency-checked">
+                        <input id="emergency-checked" name="checked" type="checkbox" value="yes" required>
+                        <span>I counted the service cash and checked the GCash wallet balance.</span>
+                    </label>
+                    <button class="btn btn-primary" id="emergency-submit" type="submit">Confirm GCash action</button>
+                </div>
             </form>
         </details>
+        <?php elseif ($interventionError !== ''): ?>
+            <p class="alert alert-danger" role="alert"><?= gcash_admin_e($interventionError) ?></p>
         <?php endif; ?>
         <nav class="gcash-section-nav gcash-tablist" role="tablist" aria-label="GCash overview sections">
             <?php foreach (['overview' => 'Overview', 'transactions' => 'Transactions', 'sessions' => 'Sessions', 'money' => 'Fund movements'] as $key => $label): ?>
@@ -196,7 +228,7 @@ $isFilteredActivity = $report->isFilteredActivity;
                     <h2 id="gcash-admin-history-title">Transaction history</h2>
                     <?php require __DIR__ . '/../../../backend/app/Views/gcash/transactions_summary.php'; ?>
                 </div>
-                <button type="button" id="gcash-tab-unresolved" class="btn btn-secondary" data-review-tab="unresolved" aria-haspopup="dialog" aria-controls="tab-unresolved">Unresolved exchanges <span class="gcash-badge" data-fragment="unresolved-badge"><?= $live === null ? 'Unavailable' : (int)$live['unresolved_count'] ?></span></button>
+                <button type="button" id="gcash-tab-unresolved" class="btn btn-secondary" data-review-tab="unresolved" aria-haspopup="dialog" aria-controls="tab-unresolved">Unresolved exchanges <span class="gcash-badge" data-fragment="unresolved-badge"><?= $report->unresolved === null ? 'Unavailable' : count($report->unresolved) ?></span></button>
             </div>
             <div class="gcash-transaction-filters" id="gcash-transaction-filters">
                 <div class="gcash-transaction-local-filters">
@@ -238,7 +270,7 @@ $isFilteredActivity = $report->isFilteredActivity;
         </dialog>
 
         <div id="tab-sessions" role="tabpanel" aria-labelledby="gcash-tab-sessions" tabindex="0" <?= $activeTab !== 'sessions' ? 'hidden' : '' ?>>
-            <div class="gcash-session-actions"><button type="button" id="gcash-tab-reconciliation" class="btn btn-secondary" data-review-tab="reconciliation" aria-haspopup="dialog" aria-controls="tab-reconciliation">Closing checks <span class="gcash-badge" data-fragment="reconciliation-badge"><?= $live === null ? 'Unavailable' : (int)$live['differences_count'] . ' pending' ?></span></button></div>
+            <div class="gcash-session-actions"><button type="button" id="gcash-tab-reconciliation" class="btn btn-secondary" data-review-tab="reconciliation" aria-haspopup="dialog" aria-controls="tab-reconciliation">Closing checks <span class="gcash-badge" data-fragment="reconciliation-badge"><?= $report->pendingClosingDifferenceCount === null ? 'Unavailable' : $report->pendingClosingDifferenceCount . ' pending' ?></span></button></div>
             <?php if ($activeTab === 'sessions') {
                 $sessionHistoryCashierId = null;
                 $sessionHistoryPath = app_url('components/administrator/gcash_overview.php');
@@ -300,7 +332,7 @@ $isFilteredActivity = $report->isFilteredActivity;
                 <input type="hidden" name="tab" value="money">
                 <div class="gcash-field"><label for="gcash-money-scope">Records</label><select class="form-control" id="gcash-money-scope" name="movement_scope"><option value="funds" <?= !$allMoneyHistory ? 'selected' : '' ?>>Service fund movements</option><option value="all" <?= $allMoneyHistory ? 'selected' : '' ?>>All money history</option></select></div>
                 <div class="gcash-field"><label for="gcash-money-cashier">Cashier</label><select class="form-control" id="gcash-money-cashier" name="movement_cashier"><option value="">All Cashiers</option><?php foreach ($movementCashiers as $person): ?><option value="<?= (int)$person['user_id'] ?>" <?= $movementCashier === (string)$person['user_id'] ? 'selected' : '' ?>><?= gcash_admin_e($person['cashier_name']) ?></option><?php endforeach; ?></select></div>
-                <div class="gcash-field"><label for="gcash-money-session">GCash session</label><select class="form-control" id="gcash-money-session" name="session_id"><option value="">All sessions</option><?php foreach ($movementSessions as $session): ?><option value="<?= (int)$session['session_id'] ?>" data-cashier="<?= (int)$session['cashier_id'] ?>" <?= (string)($_GET['session_id'] ?? '') === (string)$session['session_id'] ? 'selected' : '' ?>><?= gcash_admin_e('#' . $session['session_id'] . ' · ' . $session['cashier_name'] . ' · ' . $session['opened_at'] . ' · ' . ucfirst($session['status'])) ?></option><?php endforeach; ?></select></div>
+                <div class="gcash-field"><label for="gcash-money-session">GCash session</label><select class="form-control" id="gcash-money-session" name="session_id"><option value="">All sessions</option><?php foreach ($movementSessions as $session): ?><option value="<?= (int)$session['session_id'] ?>" data-cashier="<?= (int)$session['cashier_id'] ?>" <?= (string)($_GET['session_id'] ?? '') === (string)$session['session_id'] ? 'selected' : '' ?>><?= gcash_admin_e('#' . $session['session_id'] . ' ï¿½ ' . $session['cashier_name'] . ' ï¿½ ' . $session['opened_at'] . ' ï¿½ ' . ucfirst($session['status'])) ?></option><?php endforeach; ?></select></div>
                 <button class="btn btn-primary" type="submit">Load movements</button>
                 <a class="btn btn-secondary" href="?tab=money<?= $allMoneyHistory ? '&amp;movement_scope=all' : '' ?>">All sessions</a>
             </form>

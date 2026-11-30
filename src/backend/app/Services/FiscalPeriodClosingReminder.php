@@ -52,14 +52,14 @@ final class FiscalPeriodClosingReminder
             [$action, $destination] = match ($workspace === 'admin' ? 'period' : $work['kind']) {
                 'shift' => ['Count your drawer and close your Cashier Shift.', 'components/cashier/shifts.php?tab=close'],
                 'gcash' => ['Reconcile and close your GCash session.', 'components/cashier/gcash.php'],
-                'count' => ['Review the pending Inventory Count before period closure.', 'components/inventory_management/inventory_counts.php'],
-                default => ['Review unfinished Cashier Shifts, GCash sessions and Inventory Counts before closing the period.', 'components/system_administrator/fiscal_periods.php'],
+                'count' => ['Review the pending Inventory Count.', 'components/inventory_management/inventory_counts.php'],
+                default => ['Review open Cashier Shifts, GCash sessions and pending Inventory Counts.', 'components/system_administrator/fiscal_periods.php'],
             };
             $items[$key] = new AttentionItem(
                 $key, $ended ? 'critical' : 'warning', 'fiscal',
                 $ended ? 'Fiscal period has ended' : ($work['end_date'] === $now->format('Y-m-d') ? 'Fiscal period ends today' : 'Fiscal period ends tomorrow'),
-                'Fiscal period "' . $work['period_name'] . '" ' . ($ended ? 'ended' : 'ends') . ' on ' . $work['end_date'] . '. '
-                    . $action . ' New transactions require an open fiscal period.',
+                $action . "\nNew transactions need an open fiscal period.\n\n“"
+                    . $work['period_name'] . '” · ' . $work['end_date'],
                 $now, $destination, null, true, 'fiscal_period', (int)$work['period_id'], 'fiscal_period'
             );
         }

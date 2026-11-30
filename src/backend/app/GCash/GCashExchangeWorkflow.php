@@ -187,27 +187,9 @@ final class GCashExchangeWorkflow
         }
 
         try {
-            StoreWriteGate::begin($this->pdo);
+            $this->custody->beginSessionWrite();
             $this->fiscalPeriodGuard()->assertOpenNow('gcash_transactions', 'GCash Cash-In');
-            $shiftService = new \App\Services\CashierShiftService($this->pdo);
-            $shiftService->requireUnlockedRegister($cashierId);
-            $shift = $shiftService->getOpenShift($cashierId);
-            if (!$shift) {
-                throw new DomainException('Open your Cashier Shift before recording GCash transactions.');
-            }
-            $shiftId = (int)$shift['shift_id'];
-
-            $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $sessionStmt = $this->pdo->prepare("SELECT * FROM gcash_service_sessions WHERE status = 'open'" . $lock);
-            $sessionStmt->execute();
-            $session = $sessionStmt->fetch(PDO::FETCH_ASSOC);
-            if (!$session) {
-                throw new DomainException('Open a GCash service session before recording transactions.');
-            }
-            if ((int)$session['cashier_id'] !== $cashierId) {
-                throw new DomainException('Another Cashier currently has responsibility for GCash services. Only one Cashier may control GCash at a time.', 409);
-            }
-            $sessionId = (int)$session['session_id'];
+            [$shiftId, $sessionId] = $this->lockExchangePostingContext($cashierId);
 
             if ($walletDelta < 0) {
                 $expected = $this->custody->calculateSessionExpected($sessionId);
@@ -379,27 +361,9 @@ final class GCashExchangeWorkflow
         }
 
         try {
-            StoreWriteGate::begin($this->pdo);
+            $this->custody->beginSessionWrite();
             $this->fiscalPeriodGuard()->assertOpenNow('gcash_transactions', 'GCash Cash-Out');
-            $shiftService = new \App\Services\CashierShiftService($this->pdo);
-            $shiftService->requireUnlockedRegister($cashierId);
-            $shift = $shiftService->getOpenShift($cashierId);
-            if (!$shift) {
-                throw new DomainException('Open your Cashier Shift before recording GCash transactions.');
-            }
-            $shiftId = (int)$shift['shift_id'];
-
-            $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $sessionStmt = $this->pdo->prepare("SELECT * FROM gcash_service_sessions WHERE status = 'open'" . $lock);
-            $sessionStmt->execute();
-            $session = $sessionStmt->fetch(PDO::FETCH_ASSOC);
-            if (!$session) {
-                throw new DomainException('Open a GCash service session before recording transactions.');
-            }
-            if ((int)$session['cashier_id'] !== $cashierId) {
-                throw new DomainException('Another Cashier currently has responsibility for GCash services. Only one Cashier may control GCash at a time.', 409);
-            }
-            $sessionId = (int)$session['session_id'];
+            [$shiftId, $sessionId] = $this->lockExchangePostingContext($cashierId);
 
             if ($confirmedCash) {
                 $expected = $this->custody->calculateSessionExpected($sessionId);
@@ -494,6 +458,17 @@ final class GCashExchangeWorkflow
     }
 
 
+    private function lockExchangePostingContext(int $cashierId): array
+    {
+        $session = $this->custody->lockCurrentSession();
+        if (!$session) {
+            throw new DomainException('Open a GCash service session before recording transactions.');
+        }
+        $this->custody->assertResponsibleCashier($session, $cashierId);
+        $shift = (new \App\Services\CashierShiftService($this->pdo))->lockOpenShift($cashierId, true);
+        return [(int)$shift['shift_id'], (int)$session['session_id']];
+    }
+
     public function authorizeAdmin(string $username, string $password): int
     {
         return $this->reviewModule()->authorizeAdmin($username, $password);
@@ -504,27 +479,43 @@ final class GCashExchangeWorkflow
         return $this->review ??= new GCashExchangeReview($this->pdo, $this->rules, $this->custody);
     }
 
-    public function previewProductDrawerFunding(int $cashierId, float $amount): array
+    public function previewProductDrawerFunding(int $cashierId, float $amount, string $direction = 'in'): array
     {
-        $openShift = (new \App\Services\CashierShiftService($this->pdo))->getOpenShift($cashierId);
-        if (!$openShift) {
-            throw new DomainException('No open Cashier Shift or Product drawer found for this Cashier.', 422);
+        if (!is_finite($amount) || $amount <= 0 || round($amount, 2) !== $amount || !in_array($direction, ['in', 'out'], true)) {
+            throw new DomainException('Enter a positive transfer amount in pesos and centavos and select a direction.', 422);
         }
-        $regName = 'Register #' . ($openShift['register_id'] ?? 1);
-        try {
-            $regStmt = $this->pdo->prepare("SELECT name FROM registers WHERE register_id = ?");
-            $regStmt->execute([$openShift['register_id']]);
-            $rn = $regStmt->fetchColumn();
-            if ($rn) { $regName = (string)$rn; }
-        } catch (Throwable) {}
+        if (function_exists('is_remote_request') && is_remote_request()) {
+            throw new DomainException('Funding movements are not permitted during remote monitoring.', 403);
+        }
+        $this->fiscalPeriodGuard()->assertOpenNow('gcash_funding_movements', 'GCash funding movement');
+        $session = $this->custody->getCurrentSession();
+        if (!$session) {
+            throw new DomainException('Open a GCash service session before recording funding movements.');
+        }
+        $this->custody->assertResponsibleCashier($session, $cashierId);
+        if ($direction === 'out') {
+            $this->assertFundingWithdrawalAvailable((int)$session['session_id'], 'cash', $amount);
+        }
+        $drawerType = $direction === 'in' ? 'cash_out' : 'cash_in';
+        $shift = (new \App\Services\CashierShiftService($this->pdo))->previewProductDrawerTransfer($cashierId, $drawerType, $amount);
 
         return [
             'cashier_id' => $cashierId,
-            'shift_id' => (int)$openShift['shift_id'],
-            'register_id' => (int)$openShift['register_id'],
-            'register_name' => $regName,
-            'amount' => round($amount, 2),
+            'shift_id' => (int)$shift['shift_id'],
+            'register_id' => (int)$shift['register_id'],
+            'register_name' => $shift['register_name'] ?? 'Register #' . $shift['register_id'],
+            'amount' => $amount,
         ];
+    }
+
+    private function assertFundingWithdrawalAvailable(int $sessionId, string $fundType, float $amount): void
+    {
+        $expected = $this->custody->calculateSessionExpected($sessionId);
+        $available = $fundType === 'cash' ? $expected['expected_service_cash'] : $expected['expected_wallet_balance'];
+        if ($available < $amount) {
+            $fund = $fundType === 'cash' ? 'service cash' : 'service wallet';
+            throw new DomainException(sprintf('Insufficient %s balance. Available: PHP %.2f, required: PHP %.2f.', $fund, $available, $amount), 422);
+        }
     }
 
     public function recordShortageRecovery(int $cashierId, array $data): int
@@ -787,12 +778,15 @@ final class GCashExchangeWorkflow
         if (!in_array($fundType, ['cash', 'wallet'], true)) {
             throw new DomainException('Select cash or wallet.');
         }
+        if ($type === 'product_drawer_transfer' && $fundType !== 'cash') {
+            throw new DomainException('Product Drawer Transfer moves cash between the Product drawer and GCash Service Cash.', 422);
+        }
         $direction = (string)($data['direction'] ?? '');
         if (!in_array($direction, ['in', 'out'], true)) {
             throw new DomainException('Select in or out direction.');
         }
         $amount = filter_var($data['amount'] ?? null, FILTER_VALIDATE_FLOAT);
-        if ($amount === false || $amount <= 0 || !is_finite($amount) || round($amount, 2) !== round($amount, 4)) {
+        if ($amount === false || $amount <= 0 || !is_finite($amount) || round($amount, 2) !== round($amount, 4) || round($amount, 2) <= 0) {
             throw new DomainException('Enter a positive funding amount in pesos and centavos.');
         }
         $amount = round($amount, 2);
@@ -823,12 +817,9 @@ final class GCashExchangeWorkflow
         }
 
         try {
-            StoreWriteGate::begin($this->pdo);
+            $this->custody->beginSessionWrite();
             $this->fiscalPeriodGuard()->assertOpenNow('gcash_funding_movements', 'GCash funding movement');
-            $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $sessionStmt = $this->pdo->prepare("SELECT * FROM gcash_service_sessions WHERE status = 'open'" . $lock);
-            $sessionStmt->execute();
-            $session = $sessionStmt->fetch(PDO::FETCH_ASSOC);
+            $session = $this->custody->lockCurrentSession();
             if (!$session) {
                 throw new DomainException('Open a GCash service session before recording funding movements.');
             }
@@ -841,9 +832,7 @@ final class GCashExchangeWorkflow
             if ($isAdmin) {
                 $authorizedBy = $actorId;
             } elseif ($actorRole === 'cashier') {
-                if ((int)$session['cashier_id'] !== $actorId) {
-                    throw new DomainException('Another Cashier currently has responsibility for GCash services.', 409);
-                }
+                $this->custody->assertResponsibleCashier($session, $actorId);
                 $authorizedBy = null;
             } else {
                 throw new DomainException('Unauthorized role for funding movement.', 403);
@@ -855,27 +844,13 @@ final class GCashExchangeWorkflow
             }
 
             if ($direction === 'out') {
-                $expected = $this->custody->calculateSessionExpected($sessionId);
-                if ($fundType === 'cash' && $expected['expected_service_cash'] < $amount) {
-                    throw new DomainException(sprintf('Insufficient service cash balance. Available: PHP %.2f, required: PHP %.2f.', $expected['expected_service_cash'], $amount), 422);
-                }
-                if ($fundType === 'wallet' && $expected['expected_wallet_balance'] < $amount) {
-                    throw new DomainException(sprintf('Insufficient service wallet balance. Available: PHP %.2f, required: PHP %.2f.', $expected['expected_wallet_balance'], $amount), 422);
-                }
+                $this->assertFundingWithdrawalAvailable($sessionId, $fundType, $amount);
             }
 
-            if ($type === 'product_drawer_transfer' && $fundType === 'cash') {
-                $openShift = (new \App\Services\CashierShiftService($this->pdo))->getOpenShift($actorId);
-                if (!$openShift) {
-                    throw new DomainException('Cannot transfer from product drawer: Cashier has no open drawer / shift.', 422);
-                }
+            if ($type === 'product_drawer_transfer') {
                 $drawerType = $direction === 'in' ? 'cash_out' : 'cash_in';
-                $drawerReason = 'other';
-                $drawerNote = 'GCash funding transfer (Session #' . $sessionId . '): ' . substr($reason, 0, 180);
-                $this->pdo->prepare(
-                    'INSERT INTO cash_drawer_movements (shift_id, cashier_id, movement_type, amount, reason, note, recorded_by)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)'
-                )->execute([$openShift['shift_id'], $actorId, $drawerType, $amount, $drawerReason, $drawerNote, $actorId]);
+                $drawerNote = 'GCash funding transfer (Session #' . $sessionId . '): ' . mb_strcut($reason, 0, 180);
+                (new \App\Services\CashierShiftService($this->pdo))->recordProductDrawerTransfer($actorId, $drawerType, $amount, $drawerNote);
             }
 
             $hasReceiptCol = false;

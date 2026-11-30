@@ -10,7 +10,11 @@
             <button type="button" class="info-tooltip-trigger" aria-label="About Needs review" aria-describedby="gcash-review-tooltip"><i class="bi bi-info-circle" aria-hidden="true"></i></button>
             <span class="tooltip-box" id="gcash-review-tooltip" role="tooltip">Unresolved exchanges and unreviewed closing cash/wallet differences.</span>
         </span>
-        <?php $totalIssues = ($live['unresolved_count'] ?? 0) + ($live['differences_count'] ?? 0); ?>
+        <?php
+        $unresolvedCount = $report->unresolved === null ? null : count($report->unresolved);
+        $diffCount = $report->pendingClosingDifferenceCount;
+        $totalIssues = $unresolvedCount !== null && $diffCount !== null ? $unresolvedCount + $diffCount : null;
+        ?>
         <?php if ($totalIssues > 0): ?>
             <span class="gcash-badge gcash-badge-attention">
                 <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i> <?= (int)$totalIssues ?> pending
@@ -18,32 +22,36 @@
         <?php endif; ?>
         </div>
     </div>
-    <?php if ($live === null): ?>
-        <p role="alert">Outstanding reviews unavailable. Refresh to try again.</p>
-    <?php elseif ($totalIssues === 0): ?>
+    <?php if ($unresolvedCount === null): ?>
+        <p role="alert">Unresolved exchanges unavailable. Refresh to try again.</p>
+    <?php endif; ?>
+    <?php if ($diffCount === null): ?>
+        <p role="alert">Closing checks unavailable. Refresh to try again.</p>
+    <?php endif; ?>
+    <?php if ($totalIssues === 0): ?>
         <div class="gcash-empty-state">
             <i class="bi bi-check2-circle" aria-hidden="true"></i>
             <h3>Nothing needs review</h3>
         </div>
-    <?php else: ?>
+    <?php elseif ($unresolvedCount > 0 || $diffCount > 0): ?>
         <div class="gcash-actions gcash-review-action-list">
-            <?php if ((int)$live['unresolved_count'] > 0): ?>
+            <?php if ($unresolvedCount > 0): ?>
                 <button type="button" class="btn btn-secondary gcash-review-card-btn gcash-review-unresolved" data-review-tab="unresolved">
                     <span class="gcash-review-card-left">
                         <span class="gcash-review-icon gcash-review-icon-unresolved"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
                         <span class="gcash-review-card-text">
-                            <strong>Unresolved exchanges &middot; <?= (int)$live['unresolved_count'] ?></strong>
+                            <strong>Unresolved exchanges &middot; <?= $unresolvedCount ?></strong>
                         </span>
                     </span>
                     <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
                 </button>
             <?php endif; ?>
-            <?php if ((int)$live['differences_count'] > 0): ?>
+            <?php if ($diffCount > 0): ?>
                 <button type="button" class="btn btn-secondary gcash-review-card-btn gcash-review-diff" data-review-tab="reconciliation">
                     <span class="gcash-review-card-left">
                         <span class="gcash-review-icon gcash-review-icon-diff"><i class="bi bi-journal-check" aria-hidden="true"></i></span>
                         <span class="gcash-review-card-text">
-                            <strong>Closing checks &middot; <?= (int)$live['differences_count'] ?> pending</strong>
+                            <strong>Closing checks &middot; <?= $diffCount ?> pending</strong>
                         </span>
                     </span>
                     <i class="bi bi-arrow-up-right" aria-hidden="true"></i>

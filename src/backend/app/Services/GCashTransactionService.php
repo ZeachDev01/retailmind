@@ -136,7 +136,7 @@ final class GCashTransactionService
     public function recordCashIn(int $cashierId, array $data): int { return $this->workflow()->recordCashIn($cashierId, $data); }
     public function recordCashOut(int $cashierId, array $data): int { return $this->workflow()->recordCashOut($cashierId, $data); }
     public function authorizeAdmin(string $username, string $password): int { return $this->reviewModule()->authorizeAdmin($username, $password); }
-    public function previewProductDrawerFunding(int $cashierId, float $amount): array { return $this->workflow()->previewProductDrawerFunding($cashierId, $amount); }
+    public function previewProductDrawerFunding(int $cashierId, float $amount, string $direction = 'in'): array { return $this->workflow()->previewProductDrawerFunding($cashierId, $amount, $direction); }
     public function recordShortageRecovery(int $cashierId, array $data): int { return $this->workflow()->recordShortageRecovery($cashierId, $data); }
     public function getMoneyHistory(array $filters = []): array { return $this->workflow()->getMoneyHistory($filters); }
     public function recordFundingMovement(int $actorId, string $actorRole, array $data): int { return $this->workflow()->recordFundingMovement($actorId, $actorRole, $data); }

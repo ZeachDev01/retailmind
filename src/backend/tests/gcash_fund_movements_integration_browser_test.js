@@ -11,7 +11,9 @@ if (process.env.RUN_DB_TESTS !== '1') { console.log('GCash browser: skipped (RUN
 const php = process.env.PHP_BINARY || 'php';
 const database = 'retailmind_theme_test_' + randomBytes(6).toString('hex');
 const output = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-gcash-'));
-const env = {...process.env, BACKUP_STORAGE_PATH: path.join(output, 'recovery')};
+const overviewFailure = path.join(output, 'overview-failure.txt');
+fs.writeFileSync(overviewFailure, '');
+const env = {...process.env, BACKUP_STORAGE_PATH: path.join(output, 'recovery'), RM_GCASH_OVERVIEW_FAILURE_FILE: overviewFailure};
 const run = (file, args) => {
     const result = spawnSync(php, [file, ...args], {encoding: 'utf8', env});
     assert.equal(result.status, 0, result.stderr || result.stdout);
@@ -51,6 +53,32 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
             await Promise.all([target.waitForURL(url => !url.search.includes('login=1')), target.getByRole('button', {name: 'Log in', exact: true}).click()]).catch(async error => { throw new Error(error.message + '\n' + await target.locator('body').innerText() + '\n' + logs.slice(-3000)); });
         };
         await login(page, 'admin');
+        const overviewUrl = origin + '/components/administrator/gcash_overview.php';
+        const reads = {
+            custody: '#gcash-session-status',
+            closing: '[data-fragment="reconciliation-badge"]',
+            unresolved: '#admin-nc-count',
+            activity: '#admin-metric-total-tx',
+        };
+        const readOverview = async () => Object.fromEntries(await Promise.all(Object.entries(reads).map(async ([name, selector]) =>
+            [name, (await page.locator(selector).textContent()).trim()])));
+        await page.goto(overviewUrl);
+        const normalOverview = await readOverview();
+        for (const [section, selector] of Object.entries(reads)) {
+            assert.notEqual(normalOverview[section], 'Unavailable');
+            const failedOverview = {...normalOverview, [section]: 'Unavailable'};
+            fs.writeFileSync(overviewFailure, section);
+            await page.goto(overviewUrl);
+            assert.deepEqual(await readOverview(), failedOverview, section + ' failure is isolated on first load');
+
+            fs.writeFileSync(overviewFailure, '');
+            await page.goto(overviewUrl);
+            fs.writeFileSync(overviewFailure, section);
+            await page.locator('#btn-apply-filters').click();
+            await page.waitForFunction(target => document.querySelector(target).textContent.trim() === 'Unavailable', selector);
+            assert.deepEqual(await readOverview(), failedOverview, section + ' failure is isolated on refresh');
+            fs.writeFileSync(overviewFailure, '');
+        }
         await page.goto(origin + '/components/administrator/gcash_overview.php?tab=money');
         assert.equal(await page.getByRole('tab', {name: 'Fund movements', exact: true}).getAttribute('aria-selected'), 'true');
         assert.equal(await page.locator('#gcash-money-table tbody tr:not(.table-ghost-row)').count(), 2, 'Administrator sees fund movements by every recorder');
@@ -117,7 +145,37 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         await cashierPage.locator('#gcash-funding-btn').click();
         assert.equal(await cashierPage.locator('#gcash-funding-dialog input[type="password"]').count(), 0,
             'Service funds recording does not ask for Administrator credentials');
-        await cashierPage.locator('#gcash-funding-cancel').click();
+        await cashierPage.locator('#gcash-funding-type').selectOption('product_drawer_transfer');
+        const amount = cashierPage.locator('#gcash-funding-amount');
+        const check = cashierPage.getByRole('button', {name: 'Check drawer', exact: true});
+        const checkStatus = cashierPage.locator('#gcash-funding-check-status');
+        const confirmation = cashierPage.locator('#gcash-funding-confirmation');
+        await cashierPage.locator('#gcash-funding-evidence').fill('TRANSFER-26');
+        await cashierPage.locator('#gcash-funding-reason').fill('Move physical cash to GCash');
+        await amount.fill('200');
+        assert.equal(await confirmation.isVisible(), false, 'Confirmation is hidden until the drawer passes its check');
+        await check.click();
+        await checkStatus.filter({hasText: 'Insufficient expected drawer cash'}).waitFor();
+        assert.equal(await cashierPage.locator('#gcash-funding-submit').isDisabled(), true, 'A failed drawer check blocks submission');
+        await amount.fill('25');
+        await check.click();
+        await checkStatus.filter({hasText: 'Drawer check passed'}).waitFor();
+        assert.equal(await confirmation.isVisible(), true);
+        await cashierPage.locator('#gcash-funding-receipt').check();
+        for (const width of [390, 1440]) {
+            await cashierPage.setViewportSize({width, height: 900});
+            const dialog = cashierPage.locator('#gcash-funding-dialog');
+            assert.equal(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth), true, 'Drawer check fits ' + width);
+            await dialog.screenshot({path: path.join(output, 'drawer-check-' + width + '.png')});
+        }
+        await amount.fill('26');
+        assert.equal(await confirmation.isVisible(), false, 'Editing the amount invalidates the previous drawer check');
+        assert.equal(await cashierPage.locator('#gcash-funding-receipt').isChecked(), false);
+        await check.click();
+        await checkStatus.filter({hasText: 'Drawer check passed'}).waitFor();
+        await cashierPage.locator('#gcash-funding-receipt').check();
+        await cashierPage.locator('#gcash-funding-submit').click();
+        await cashierPage.locator('#gcash-funding-dialog').waitFor({state: 'hidden'});
         const posted = await cashierContext.request.post(origin + '/components/cashier/gcash_api.php', {
             headers: {'X-CSRF-Token': await cashierPage.locator('#gcash-workspace').getAttribute('data-csrf')},
             data: {action: 'funding_movement', movement_type: 'replenishment', fund_type: 'cash', direction: 'in', amount: 25,
@@ -127,18 +185,20 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         const savedMovement = await posted.json();
         assert.equal(savedMovement.success, true);
         const directHistory = await (await cashierContext.request.get(origin + '/components/cashier/gcash_api.php?action=fund_movements')).json();
+        assert.equal(directHistory.movements.filter(movement => movement.amount === 26 && movement.movement_type === 'product_drawer_transfer').length, 1,
+            'A checked and confirmed drawer transfer records exactly once');
         assert.equal(directHistory.movements.find(movement => movement.id === savedMovement.movement_id).authorizer_name, null,
             'Direct recording does not invent an Administrator approval');
         await cashierPage.getByRole('tab', {name: 'History', exact: true}).click();
         await cashierPage.getByRole('tab', {name: 'Service Fund Movements', exact: true}).click();
-        await cashierPage.waitForFunction(() => document.querySelectorAll('#gcash-funds-body tr').length === 2);
+        await cashierPage.waitForFunction(() => document.querySelectorAll('#gcash-funds-body tr').length === 3);
         await cashierContext.close();
         await page.getByRole('tab', {name: 'Fund movements', exact: true}).click();
-        await page.waitForFunction(() => document.querySelectorAll('#gcash-money-table tbody tr:not(.table-ghost-row)').length === 3);
+        await page.waitForFunction(() => document.querySelectorAll('#gcash-money-table tbody tr:not(.table-ghost-row)').length === 4);
         await page.goto(origin + '/components/administrator/gcash_overview.php?tab=overview&session_id=999');
         await page.getByRole('tab', {name: 'Fund movements', exact: true}).click();
         await page.waitForURL(url => url.searchParams.get('tab') === 'money' && !url.searchParams.has('session_id'));
-        assert.equal(await page.locator('#gcash-money-table tbody tr:not(.table-ghost-row)').count(), 3, 'Opening fund movements clears stale session restrictions');
+        assert.equal(await page.locator('#gcash-money-table tbody tr:not(.table-ghost-row)').count(), 4, 'Opening fund movements clears stale session restrictions');
         for (const width of [1440, 768, 390]) {
             await page.setViewportSize({width, height: 900});
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Admin fund history fits ' + width);

@@ -134,11 +134,22 @@ const fixture = action => run('src/backend/tests/support/integration_326_fixture
         assert.match(await page.locator('#tab-money').innerText(), /Cash-In/);
         assert.match(await page.locator('#tab-money').innerText(), /replenishment/);
         await page.locator('details summary', {hasText: 'Emergency handover'}).click();
-        await page.getByLabel('Counted service cash (PHP)', {exact: true}).fill('550');
-        await page.getByLabel('Checked wallet balance (PHP)', {exact: true}).fill('840');
+        const emergencyAction = page.locator('#emergency-incoming-cashier');
+        assert.equal(await emergencyAction.inputValue(), '');
+        assert.equal(await emergencyAction.evaluate(select => select.validity.valueMissing), true);
+        await emergencyAction.selectOption('stop');
+        await page.getByText('Unfinished exchanges stay open under Unresolved exchanges.', {exact: true}).waitFor();
+        await page.getByLabel('Cash counted for GCash (PHP)', {exact: true}).fill('550');
+        await page.getByLabel('Balance shown in GCash (PHP)', {exact: true}).fill('840');
         await page.locator('[name="reason"]').fill('Absent controlling Cashier; service stopped after physical checks');
-        await page.getByLabel('I checked both balances and confirm this emergency custody change.').check();
-        await Promise.all([page.waitForNavigation(), page.getByRole('button', {name: 'Confirm handover or stop', exact: true}).click()]);
+        await page.getByLabel('I counted the service cash and checked the GCash wallet balance.').check();
+        for (const width of [390, 1440]) {
+            await page.setViewportSize({width, height: 900});
+            const panel = page.locator('.gcash-emergency');
+            assert.equal(await panel.evaluate(element => element.scrollWidth <= element.clientWidth), true);
+            await panel.screenshot({path: path.join(output, 'emergency-stop-' + width + '.png')});
+        }
+        await Promise.all([page.waitForNavigation(), page.getByRole('button', {name: 'Stop GCash service', exact: true}).click()]);
         assert.match(await page.locator('#gcash-session-status').innerText(), /No active session/);
         await page.goto(origin + '/components/administrator/gcash_overview.php?tab=reconciliation');
         const missingChecks = await page.evaluate(async () => {

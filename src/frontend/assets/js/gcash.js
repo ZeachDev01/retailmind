@@ -15,7 +15,7 @@
     let photoReference = reference;
     let currentSession = null, lastClosedSession = null, resolveTx = null, correctionTx = null, waiverSession = null, returnToken = null;
     let bannerDismissTimer = null, bannerAnimationTimer = null, closedBannerDismissed = false;
-    const notify = (message, type = 'info') => window.RetailMindUI.toast(message, type);
+    const notify = (message, type, title = '') => window.RetailMindUI.toast(message, type, title);
     const scanStatus = message => { el('scan-status').textContent = message; };
     const updateSave = () => {
         const canSave = Boolean(currentSession?.is_controlling_cashier);
@@ -163,7 +163,7 @@
             renderSessionStatus();
             el('balances-message').textContent = 'Balances unavailable. Reload to try again.';
             el('session-panel').hidden = true;
-            notify(e.message || 'Could not verify GCash session status.', 'error');
+            notify(e.message || 'Reload GCash to try again.', 'error', 'Session status unavailable');
         }
     }
     async function loadFollowUp() {
@@ -212,8 +212,8 @@
         });
         let data;
         try { data = await response.json(); }
-        catch (_) { throw new Error('Session or connection unavailable. Reload the page and sign in again if needed.'); }
-        if (!response.ok || !data.success) throw new Error(data.message || 'The GCash request failed.');
+        catch (_) { throw new Error('Reload GCash. Sign in again if prompted.'); }
+        if (!response.ok || !data.success) throw new Error(data.message || 'GCash request failed. Try again.');
         return data;
     }
     async function checkReference() {
@@ -242,7 +242,7 @@
             duplicate = result.duplicate;
             el('duplicate').hidden = !duplicate;
             scanStatus(duplicate ? 'Duplicate reference. Save blocked.' : 'Reference captured. Review the number and amount; payment remains unverified.');
-            if (duplicate) notify('This GCash reference has already been recorded.', 'warning');
+            if (duplicate) notify('Check the reference number or review History.', 'warning', 'Duplicate reference');
             return !duplicate;
         } catch (error) {
             if (error.name !== 'AbortError') { scanStatus('Duplicate check unavailable. Retry before saving.'); notify(error.message, 'error'); }
@@ -474,12 +474,12 @@
             if (saving) return;
             const validPrincipal = validatePrincipal(el('amount').value);
             if (!validPrincipal) {
-                notify('Enter a whole-peso principal amount from 1 to 50,000.', 'warning');
+                notify('Enter a whole-peso amount from ₱1 to ₱50,000.', 'warning');
                 el('amount').focus();
                 return;
             }
             if (!el('confirm-wallet')?.checked || !el('confirm-cash')?.checked) {
-                notify('Confirm both wallet transfer and physical cash receipt before completing.', 'warning');
+                notify('Confirm the wallet transfer and cash collected.', 'warning');
                 return;
             }
             saving = true;
@@ -506,11 +506,11 @@
                 updatePreview();
                 duplicate = false;
                 scanStatus('Cash-In completed successfully.');
-                notify('GCash Cash-In #' + data.id + ' completed.', 'success');
+                notify('Cash-In #' + data.id + ' completed.', 'success');
                 if (data.receipt_id) window.viewReceipt(data.receipt_id, el('amount'));
                 page = 1;
             } catch (error) {
-                notify(error.message + ' Refresh history before retrying if the connection was interrupted.', 'error');
+                notify(error.message + ' If the connection dropped, check History before retrying.', 'error');
             } finally {
                 saving = false;
                 if (currentSession?.is_controlling_cashier) {
@@ -529,12 +529,12 @@
             if (saving) return;
             const validPrincipal = validatePrincipal(el('amount').value);
             if (!validPrincipal) {
-                notify('Enter a whole-peso principal amount from 1 to 50,000.', 'warning');
+                notify('Enter a whole-peso amount from ₱1 to ₱50,000.', 'warning');
                 el('amount').focus();
                 return;
             }
             if (!el('confirm-wallet')?.checked || !el('confirm-cash')?.checked) {
-                notify('Confirm both customer wallet transfer and physical cash handover before completing.', 'warning');
+                notify('Confirm the wallet transfer and cash paid out.', 'warning');
                 return;
             }
             saving = true;
@@ -566,11 +566,11 @@
                 updatePreview();
                 duplicate = false;
                 scanStatus('Cash-Out completed successfully.');
-                notify('GCash Cash-Out #' + data.id + ' completed.', 'success');
+                notify('Cash-Out #' + data.id + ' completed.', 'success');
                 if (data.receipt_id) window.viewReceipt(data.receipt_id, el('amount'));
                 page = 1;
             } catch (error) {
-                notify(error.message + ' Refresh history before retrying if the connection was interrupted.', 'error');
+                notify(error.message + ' If the connection dropped, check History before retrying.', 'error');
             } finally {
                 saving = false;
                 if (currentSession?.is_controlling_cashier) {
@@ -593,7 +593,7 @@
         el('needs-checking-btn').addEventListener('click', () => {
             const validPrincipal = validatePrincipal(el('amount').value);
             if (!validPrincipal) {
-                notify('Enter a whole-peso principal amount from 1 to 50,000.', 'warning');
+                notify('Enter a whole-peso amount from ₱1 to ₱50,000.', 'warning');
                 el('amount').focus();
                 return;
             }
@@ -639,7 +639,7 @@
             event.preventDefault();
             const validPrincipal = validatePrincipal(el('amount').value);
             if (!validPrincipal) {
-                notify('Enter a whole-peso principal amount from 1 to 50,000.', 'warning');
+                notify('Enter a whole-peso amount from ₱1 to ₱50,000.', 'warning');
                 return;
             }
             const notes = el('nc-notes').value.trim();
@@ -677,12 +677,12 @@
                 if (el('confirm-cash')) el('confirm-cash').checked = false;
                 updatePreview();
                 duplicate = false;
-                notify((isCashOut ? 'Cash-Out' : 'Cash-In') + ' held as Needs checking (#' + data.id + ').', 'success');
+                notify((isCashOut ? 'Cash-Out' : 'Cash-In') + ' #' + data.id + ' held for checking.', 'success');
                 page = 1;
                 await loadHistory();
                 await loadSessionStatus();
             } catch (error) {
-                notify(error.message + ' Refresh history before retrying.', 'error');
+                notify(error.message + ' Check History before retrying.', 'error');
                 await loadHistory();
                 await loadSessionStatus();
             } finally {
@@ -697,7 +697,7 @@
         updatePreview();
         const validPrincipal = validatePrincipal(el('amount').value);
         if (!validPrincipal) {
-            notify('Enter a whole-peso principal amount from 1 to 50,000.', 'warning');
+            notify('Enter a whole-peso amount from ₱1 to ₱50,000.', 'warning');
             el('amount').focus();
             return;
         }
@@ -712,12 +712,12 @@
             updatePreview();
             duplicate = false;
             scanStatus('Saved as Pending. Open Verify in history after checking the actual GCash records.');
-            notify('GCash transaction #' + data.id + ' saved as Pending.', 'success');
+            notify('Transaction #' + data.id + ' saved as Pending.', 'success');
             page = 1;
             await loadHistory();
             await loadSessionStatus();
         } catch (error) {
-            notify(error.message + ' Refresh history before retrying if the connection was interrupted.', 'error');
+            notify(error.message + ' If the connection dropped, check History before retrying.', 'error');
         } finally {
             saving = false;
             if (!currentSession || currentSession.is_controlling_cashier) {
@@ -1091,7 +1091,7 @@
     async function review(status) {
         if (reviewing || !reviewRow || !el('review-form').reportValidity()) return;
         if (status === 'Verified' && !el('confirmed').checked) {
-            notify('Confirm that you checked the actual GCash records first.', 'warning'); el('confirmed').focus(); return;
+            notify('Confirm you checked the GCash records.', 'warning'); el('confirmed').focus(); return;
         }
         reviewing = true;
         for (const input of el('review-form').elements) input.disabled = true;
@@ -1101,7 +1101,7 @@
             notify('Transaction marked ' + status + '.', 'success');
             await loadHistory();
             await loadSessionStatus();
-        } catch (error) { notify(error.message + ' Refresh history before retrying.', 'error'); }
+        } catch (error) { notify(error.message + ' Check History before retrying.', 'error'); }
         finally { reviewing = false; for (const input of el('review-form').elements) input.disabled = false; }
     }
     el('review-form').addEventListener('submit', event => { event.preventDefault(); review('Verified'); });
@@ -1197,7 +1197,7 @@
     el('photo-file').addEventListener('change', readPhoto);
     el('ocr-use').addEventListener('click', async () => {
         const candidate = parser.normalize(el('ocr-candidate').value);
-        if (!parser.valid(candidate, rules)) { notify('Correct the suggested reference before using it.', 'warning'); return; }
+        if (!parser.valid(candidate, rules)) { notify('Correct the reference number before using it.', 'warning'); return; }
         if (saving) return;
         photoReference.value = candidate;
         closeCamera();
@@ -1218,7 +1218,7 @@
         const cash = Number(el('open-cash').value);
         const wallet = Number(el('open-wallet').value);
         if (isNaN(cash) || cash < 0 || isNaN(wallet) || wallet < 0) {
-            notify('Enter opening service cash and wallet balance (0 or greater).', 'warning');
+            notify('Enter ₱0 or more for both opening balances.', 'warning');
             return;
         }
         el('open-submit').disabled = true;
@@ -1226,7 +1226,7 @@
             await request(null, {action: 'open_session', opening_cash: cash, opening_wallet: wallet, wallet_number: el('open-number').value.trim()});
             try { localStorage.setItem('retailmind.gcash.walletNumber', el('open-number').value.trim()); } catch (_) {}
             el('open-dialog').close();
-            notify('GCash responsibility opened.', 'success');
+            notify('GCash session opened.', 'success');
             if (document.getElementById('tab-sessions')?.getAttribute('aria-selected') === 'true') loadSessionHistory(true);
             await loadSessionStatus();
         } catch (error) {
@@ -1289,7 +1289,7 @@
         const cash = Number(el('close-cash').value);
         const wallet = Number(el('close-wallet').value);
         if (isNaN(cash) || cash < 0 || isNaN(wallet) || wallet < 0) {
-            notify('Enter closing service cash and wallet balance (0 or greater).', 'warning');
+            notify('Enter ₱0 or more for both closing balances.', 'warning');
             return;
         }
         el('close-submit').disabled = true;
@@ -1302,7 +1302,7 @@
                 notes: el('close-notes').value
             });
             el('close-dialog').close();
-            notify('GCash responsibility closed.', 'success');
+            notify('GCash session closed.', 'success');
             switchTab('sessions', true, true);
             await loadSessionStatus();
         } catch (error) {
@@ -1344,11 +1344,11 @@
             const cash = Number(el('handover-cash').value);
             const wallet = Number(el('handover-wallet').value);
             if (!incomingId) {
-                notify('Select an incoming staff member.', 'warning');
+                notify('Select the Cashier taking over.', 'warning');
                 return;
             }
             if (isNaN(cash) || cash < 0 || isNaN(wallet) || wallet < 0) {
-                notify('Enter counted cash and checked wallet balance (0 or greater).', 'warning');
+                notify('Enter ₱0 or more for both handover balances.', 'warning');
                 return;
             }
             el('handover-submit').disabled = true;
@@ -1361,7 +1361,7 @@
                     notes: el('handover-notes').value
                 });
                 el('handover-dialog').close();
-                notify('GCash responsibility handed over.', 'success');
+                notify('GCash handover complete.', 'success');
                 switchTab('sessions', true, true);
                 await loadSessionStatus();
             } catch (error) {
@@ -1373,8 +1373,38 @@
     }
 
     if (el('funding-btn')) {
+        const form = el('funding-form');
+        const submitBtn = el('funding-submit');
+        const checkBtn = el('funding-check');
+        const checkStatus = el('funding-check-status');
+        const isDrawerTransfer = () => form.movement_type.value === 'product_drawer_transfer';
+        let checkRequest;
+        let drawerChecked = false;
+        let saving = false;
+        const updateFundingActions = () => {
+            const requiresCheck = isDrawerTransfer();
+            form.receipt_confirmed.disabled = requiresCheck && !drawerChecked;
+            el('funding-confirmation').hidden = form.receipt_confirmed.disabled;
+            checkBtn.disabled = saving || Boolean(checkRequest);
+            submitBtn.disabled = saving || form.receipt_confirmed.disabled;
+        };
+        const resetDrawerCheck = () => {
+            checkRequest?.abort();
+            checkRequest = null;
+            if (isDrawerTransfer() || drawerChecked) form.receipt_confirmed.checked = false;
+            drawerChecked = false;
+            checkStatus.textContent = 'Check the drawer before moving cash.';
+            updateFundingActions();
+        };
         const updateFundingFields = () => {
-            const cash = el('funding-fund-type').value === 'cash';
+            const drawerTransfer = isDrawerTransfer();
+            if (drawerTransfer) form.fund_type.value = 'cash';
+            form.fund_type.disabled = drawerTransfer;
+            el('funding-drawer-check').hidden = !drawerTransfer;
+            el('funding-confirmation-text').textContent = drawerTransfer
+                ? 'I confirm I moved the cash.'
+                : 'I confirm the cash or wallet funds have been received or sent.';
+            const cash = form.fund_type.value === 'cash';
             const type = el('funding-type').value;
             const special = ['product_drawer_transfer', 'shortage_recovery'].includes(type);
             el('funding-reason').required = special;
@@ -1386,19 +1416,44 @@
             el('funding-source').disabled = !cash || special;
             el('funding-source').required = cash && !special;
             el('funding-source-label').textContent = el('funding-direction').value === 'in' ? 'Cash source' : 'Cash destination';
+            resetDrawerCheck();
         };
         for (const field of ['funding-type', 'funding-fund-type', 'funding-direction']) el(field).addEventListener('change', updateFundingFields);
+        form.amount.addEventListener('input', resetDrawerCheck);
+        checkBtn.addEventListener('click', async () => {
+            if (!form.amount.reportValidity()) return;
+            resetDrawerCheck();
+            const controller = new AbortController();
+            checkRequest = controller;
+            checkStatus.textContent = 'Checking the drawer…';
+            updateFundingActions();
+            try {
+                await request({action: 'preview_product_drawer_funding', amount: form.amount.value, direction: form.direction.value}, null, controller.signal);
+                if (checkRequest !== controller) return;
+                drawerChecked = true;
+                const destination = form.direction.value === 'in' ? 'GCash Service Cash' : 'the Product drawer';
+                checkStatus.textContent = 'Drawer check passed. Move the cash to ' + destination + ', then confirm.';
+            } catch (error) {
+                if (checkRequest === controller) checkStatus.textContent = error.message;
+            } finally {
+                if (checkRequest === controller) {
+                    checkRequest = null;
+                    updateFundingActions();
+                }
+            }
+        });
         el('funding-btn').addEventListener('click', () => {
-            el('funding-form').reset();
+            form.reset();
             updateFundingFields();
             el('funding-dialog').showModal();
         });
         el('funding-cancel')?.addEventListener('click', () => el('funding-dialog').close());
-        el('funding-form')?.addEventListener('submit', async event => {
+        el('funding-dialog').addEventListener('close', resetDrawerCheck);
+        form.addEventListener('submit', async event => {
             event.preventDefault();
-            const form = el('funding-form');
-            const submitBtn = el('funding-submit');
-            submitBtn.disabled = true;
+            if (saving || (isDrawerTransfer() && !drawerChecked)) return;
+            saving = true;
+            updateFundingActions();
             try {
                 const body = {
                     action: 'funding_movement',
@@ -1419,7 +1474,8 @@
             } catch (err) {
                 notify(err.message, 'error');
             } finally {
-                submitBtn.disabled = false;
+                saving = false;
+                updateFundingActions();
             }
         });
     }
@@ -1484,7 +1540,7 @@
             };
             const result = await request(null, body);
             el('resolve-dialog').close();
-            notify(result.completed === false ? 'Partial return recorded. The exchange remains pending.' : 'Transaction #' + resolveTx.transaction_id + ' updated.', 'success');
+            notify(result.completed === false ? 'Partial return recorded. Exchange still pending.' : 'Transaction #' + resolveTx.transaction_id + ' updated.', 'success');
             await loadSessionStatus();
             await loadHistory();
             if (result.receipt_id) await window.viewReceipt(result.receipt_id, document.getElementById('tab-history'));

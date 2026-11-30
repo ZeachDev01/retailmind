@@ -6,8 +6,8 @@
             </div>
         </div>
         <div class="gcash-panel-meta">
-            <span class="gcash-badge <?= !empty($live['unresolved_activity']) ? 'gcash-status-needs-checking' : '' ?>" id="admin-nc-count-badge">
-                Pending: <strong id="admin-nc-count"><?= $live === null ? 'Unavailable' : (int)$live['unresolved_count'] ?></strong>
+            <span class="gcash-badge <?= !empty($report->unresolved) ? 'gcash-status-needs-checking' : '' ?>" id="admin-nc-count-badge">
+                Pending: <strong id="admin-nc-count"><?= $report->unresolved === null ? 'Unavailable' : count($report->unresolved) ?></strong>
             </span>
         </div>
     </div>
@@ -27,9 +27,9 @@
                 </tr>
             </thead>
             <tbody id="gcash-admin-nc-body">
-                <?php if ($live === null): ?>
+                <?php if ($report->unresolved === null): ?>
                     <tr><td colspan="9" role="alert">Unresolved activity unavailable. Refresh to try again.</td></tr>
-                <?php elseif (empty($live['unresolved_activity'])): ?>
+                <?php elseif (empty($report->unresolved)): ?>
                     <tr>
                         <td colspan="9" class="gcash-empty-msg gcash-empty-cell">
                             <div class="gcash-empty-state">
@@ -39,7 +39,7 @@
                         </td>
                     </tr>
                 <?php else: ?>
-                    <?php foreach ($live['unresolved_activity'] as $nc): ?>
+                    <?php foreach ($report->unresolved as $nc): ?>
                         <tr>
                             <td><?= gcash_admin_e($nc['created_at_formatted'] ?: $nc['created_at']) ?><small class="gcash-cell-meta">Exchange #<?= gcash_admin_e($nc['transaction_id']) ?></small></td>
                             <td><?= gcash_admin_e($nc['cashier_name']) ?></td>

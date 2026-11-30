@@ -5,7 +5,7 @@
                 <h2 id="gcash-admin-diff-title">Closing checks</h2>
             </div>
         </div>
-        <?php $diffCount = (int)($live['differences_count'] ?? 0); ?>
+        <?php $diffCount = $report->pendingClosingDifferenceCount; ?>
         <?php if ($diffCount > 0): ?>
             <span class="gcash-badge gcash-badge-attention"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i> <?= $diffCount ?> pending review</span>
         <?php endif; ?>
@@ -25,9 +25,9 @@
                 </tr>
             </thead>
             <tbody id="gcash-admin-diff-body">
-                <?php if ($live === null): ?>
+                <?php if ($report->closingDifferences === null): ?>
                     <tr><td colspan="8" role="alert">Reconciliation history unavailable. Refresh to try again.</td></tr>
-                <?php elseif (empty($live['reconciliation_differences'])): ?>
+                <?php elseif (empty($report->closingDifferences)): ?>
                     <tr>
                         <td colspan="8" class="gcash-empty-msg gcash-empty-cell">
                             <div class="gcash-empty-state">
@@ -37,7 +37,7 @@
                         </td>
                     </tr>
                 <?php else: ?>
-                    <?php foreach ($live['reconciliation_differences'] as $diff): ?>
+                    <?php foreach ($report->closingDifferences as $diff): ?>
                         <tr data-session-id="<?= gcash_admin_e($diff['session_id']) ?>">
                             <td><strong>#<?= gcash_admin_e($diff['session_id']) ?></strong> (Shift #<?= gcash_admin_e($diff['shift_id']) ?>)</td>
                             <td><?= gcash_admin_e($diff['cashier_name']) ?></td>

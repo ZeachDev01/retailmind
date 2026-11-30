@@ -615,7 +615,7 @@ class CashierShiftService
             if (!empty($shift['locked_at'])) {
                 throw new DomainException(self::LOCKED_MESSAGE);
             }
-            $this->fiscalPeriodGuard->assertOpenNow('cash_drawer_movements', 'drawer cash movement');
+            $this->assertDrawerFiscalPeriod();
             $shiftId = (int)$shift['shift_id'];
             $approval = null;
             if ($type === 'cash_out' && in_array($reason, ['petty_cash', 'supplier_payment'], true)) {
@@ -624,11 +624,7 @@ class CashierShiftService
             if ($type !== 'cash_in') {
                 $this->assertCashPayoutAvailable($shiftId, $amount);
             }
-            $this->pdo->prepare(
-                'INSERT INTO cash_drawer_movements (shift_id, cashier_id, movement_type, amount, reason, note, recorded_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)'
-            )->execute([$shiftId, $actorId, $type, $amount, $reason, $note === '' ? null : $note, $actorId]);
-            $movementId = (int)$this->pdo->lastInsertId();
+            $movementId = $this->insertDrawerMovement($shiftId, $actorId, $type, $amount, $reason, $note === '' ? null : $note);
             $this->pdo->prepare(
                 'INSERT INTO activity_log (user_id, action, category, module, record_id, previous_value, new_value, ip_address)
                  VALUES (?, ?, ?, ?, ?, NULL, ?, ?)'
@@ -644,12 +640,57 @@ class CashierShiftService
         });
     }
 
+    public function previewProductDrawerTransfer(int $cashierId, string $drawerType, float $amount): array
+    {
+        $shift = $this->requireOpenShift($cashierId, 'transfer Product drawer cash');
+        if (!empty($shift['locked_at'])) {
+            throw new DomainException(self::LOCKED_MESSAGE);
+        }
+        $this->assertProductDrawerTransferAvailable($shift, $drawerType, $amount);
+        return $shift;
+    }
+
+    /** Record the drawer side inside the caller's Store write transaction. */
+    public function recordProductDrawerTransfer(int $cashierId, string $drawerType, float $amount, string $note): void
+    {
+        $shift = $this->lockOpenShift($cashierId, true);
+        $this->assertProductDrawerTransferAvailable($shift, $drawerType, $amount);
+        $this->insertDrawerMovement((int)$shift['shift_id'], $cashierId, $drawerType, $amount, 'other', $note);
+    }
+
+    private function assertProductDrawerTransferAvailable(array $shift, string $drawerType, float $amount): void
+    {
+        $this->assertDrawerFiscalPeriod();
+        if ($drawerType === 'cash_out') {
+            $this->assertExpectedDrawerCash((int)$shift['shift_id'], $amount);
+        }
+    }
+
+    private function assertDrawerFiscalPeriod(): void
+    {
+        $this->fiscalPeriodGuard->assertOpenNow('cash_drawer_movements', 'drawer cash movement');
+    }
+
+    private function insertDrawerMovement(int $shiftId, int $cashierId, string $type, float $amount, string $reason, ?string $note): int
+    {
+        $this->pdo->prepare(
+            'INSERT INTO cash_drawer_movements (shift_id, cashier_id, movement_type, amount, reason, note, recorded_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$shiftId, $cashierId, $type, $amount, $reason, $note, $cashierId]);
+        return (int)$this->pdo->lastInsertId();
+    }
+
     /** Caller must hold the paying shift lock inside its Store write transaction. */
     public function assertCashPayoutAvailable(int $shiftId, float $amount): void
     {
         if (!$this->pdo->inTransaction()) {
             throw new DomainException('Drawer payouts require a locked Cashier Shift transaction.');
         }
+        $this->assertExpectedDrawerCash($shiftId, $amount);
+    }
+
+    private function assertExpectedDrawerCash(int $shiftId, float $amount): void
+    {
         $expected = (float)$this->calculateShift($shiftId)['calculated_expected_cash'];
         if (round($amount * 100) > round($expected * 100)) {
             throw new DomainException('Insufficient expected drawer cash. Record an actual float addition before paying out. Expected cash is a ledger estimate; check physical funds too.');

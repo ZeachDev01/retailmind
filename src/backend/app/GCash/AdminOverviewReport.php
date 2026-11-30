@@ -58,8 +58,23 @@ final class AdminOverviewReport
             'unresolved_count' => count($unresolved),
             'needs_checking_count' => count($unresolved),
             'reconciliation_differences' => $differences,
-            'differences_count' => count(array_filter($differences, static fn(array $difference): bool => empty($difference['is_reviewed']))),
+            'differences_count' => self::pendingDifferences($differences),
         ];
+    }
+
+    private static function pendingDifferences(array $differences): int
+    {
+        return count(array_filter($differences, static fn(array $difference): bool => empty($difference['is_reviewed'])));
+    }
+
+    private function readSection(string $section, callable $read): ?array
+    {
+        try {
+            return $read();
+        } catch (Throwable $exception) {
+            error_log('GCash ' . $section . ' unavailable: ' . $exception->getMessage());
+            return null;
+        }
     }
 
     public function forRequest(array $query, string $role, int $actorId): AdminOverviewModel
@@ -77,13 +92,6 @@ final class AdminOverviewReport
         $period = (string)$filters['period'];
         $startDate = (string)$filters['start_date'];
         $endDate = (string)$filters['end_date'];
-        $live = null;
-        try {
-            $live = $this->liveOverview();
-        } catch (Throwable $exception) {
-            error_log('GCash live overview unavailable: ' . $exception->getMessage());
-        }
-
         $activity = null;
         $filterError = null;
 
@@ -100,10 +108,14 @@ final class AdminOverviewReport
             $filterError = 'Unable to load the GCash activity report. Try again.';
         }
 
+        $differences = $this->readSection('closing checks', $this->review->reconciliationDifferences(...));
         return new AdminOverviewModel(
-            live: $live,
+            live: $this->readSection('live custody', $this->custody->custodyOverviewState(...)),
+            unresolved: $this->readSection('unresolved exchanges', $this->review->unresolvedExchanges(...)),
+            closingDifferences: $differences,
+            pendingClosingDifferenceCount: $differences === null ? null : self::pendingDifferences($differences),
             activity: $activity,
-            cashierOptions: $activity['cashiers'] ?? $this->activity->cashierOptions(),
+            cashierOptions: $activity['cashiers'] ?? $this->readSection('cashier options', $this->activity->cashierOptions(...)) ?? [],
             filters: $filters,
             page: (int)($activity['page'] ?? $filters['page']),
             activeTab: $activeTab,

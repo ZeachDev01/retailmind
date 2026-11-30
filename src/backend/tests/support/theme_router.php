@@ -19,6 +19,32 @@ if ($clockFile = getenv('RM_SHIFT_TEST_CLOCK')) {
 }
 $_ENV['DB_NAME'] = $_SERVER['DB_NAME'] = $database;
 $_ENV['APP_ENV'] = 'development'; // Includes the existing development-only forecast view.
+if (($failureFile = getenv('RM_GCASH_OVERVIEW_FAILURE_FILE'))
+    && in_array(basename($file), ['gcash_overview.php', 'gcash_overview_fragments.php'], true)) {
+    require_once __DIR__ . '/../../includes/auth.php';
+    $failure = match (trim(file_get_contents($failureFile))) {
+        'custody' => "WHERE s.status = 'open'",
+        'closing' => 's.cash_variance != 0 OR s.wallet_variance != 0',
+        'unresolved' => "WHERE t.verification_status = 'Needs checking'",
+        'activity' => "AS completed_exchange_count,",
+        default => null,
+    };
+    if ($failure !== null) {
+        class FailingGCashOverviewStatement extends PDOStatement
+        {
+            protected function __construct(private string $failure) {}
+
+            public function execute(?array $params = null): bool
+            {
+                if (str_contains($this->queryString, $this->failure)) {
+                    throw new RuntimeException('Simulated GCash Overview read failure.');
+                }
+                return parent::execute($params);
+            }
+        }
+        $pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [FailingGCashOverviewStatement::class, [$failure]]);
+    }
+}
 if (getenv('RM_TEST_PRODUCT_CATALOG') === '1') {
     $openFoodFactsRequest = require __DIR__ . '/open_food_facts_fixture.php';
     $imageFixtureState = getenv('RM_TEST_PRODUCT_PHOTO_STATE');

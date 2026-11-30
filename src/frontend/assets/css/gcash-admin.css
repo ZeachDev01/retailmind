@@ -5,7 +5,7 @@
 #gcash-admin-workspace .topbar { align-items: center; gap: .75rem 1rem; margin-bottom: 1rem; padding-bottom: .875rem; border-bottom: 1px solid var(--border); }
 #gcash-admin-workspace .topbar > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: .625rem .875rem; flex: 1 1 280px; }
 #gcash-admin-workspace .topbar h1 { margin: 0; font-size: 1.625rem; font-weight: 700; line-height: 1.2; letter-spacing: -.025em; text-wrap: balance; }
-#gcash-admin-workspace .gcash-section-description, #gcash-admin-workspace .gcash-emergency p, #gcash-admin-workspace .gcash-history-help p, #gcash-admin-workspace .gcash-empty-state p, #gcash-admin-workspace dialog > p { margin: 0 0 .875rem; color: var(--muted); font-size: .9375rem; line-height: 1.5; max-width: 72ch; }
+#gcash-admin-workspace .gcash-section-description, #gcash-admin-workspace .gcash-history-help p, #gcash-admin-workspace .gcash-empty-state p, #gcash-admin-workspace dialog > p { margin: 0 0 .875rem; color: var(--muted); font-size: .9375rem; line-height: 1.5; max-width: 72ch; }
 #gcash-admin-workspace .gcash-activity-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; padding-top: .875rem; border-top: 1px solid var(--border); }
 #gcash-admin-workspace .gcash-activity-footer p { margin: 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
 #gcash-admin-workspace .gcash-totals-help { font-size: .875rem; }
@@ -187,10 +187,16 @@
 #gcash-admin-workspace .info-tooltip:not([data-dismissed]):is(:hover, :focus-within) .tooltip-box { display: block; }
 #gcash-admin-workspace .gcash-emergency { padding: 0 1.125rem; margin-bottom: .75rem; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg, #fff); box-shadow: none; }
 #gcash-admin-workspace .gcash-emergency[open] { padding-bottom: 1rem; }
-#gcash-admin-workspace .gcash-emergency summary { display: list-item; min-height: 44px; box-sizing: border-box; cursor: pointer; padding: .65rem 0; font-size: .875rem; font-weight: 600; color: var(--text); }
-#gcash-admin-workspace .gcash-emergency .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
-#gcash-admin-workspace .gcash-emergency label { display: block; margin-bottom: 1rem; font-size: .875rem; font-weight: 500; }
-#gcash-admin-workspace .gcash-emergency .pos-input { display: block; width: 100%; box-sizing: border-box; margin-top: .375rem; }
+#gcash-admin-workspace .gcash-emergency summary { display: list-item; min-height: 44px; box-sizing: border-box; cursor: pointer; padding: .6875rem 0; font-size: .9375rem; font-weight: 700; color: var(--text); }
+#gcash-admin-workspace .gcash-emergency summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+#gcash-admin-workspace .gcash-emergency form { display: grid; gap: .875rem; padding-top: .75rem; border-top: 1px solid var(--border); }
+#gcash-admin-workspace .gcash-emergency-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem 1rem; align-items: center; }
+#gcash-admin-workspace .gcash-emergency label { min-width: 0; font-size: .875rem; font-weight: 600; }
+#gcash-admin-workspace .gcash-emergency .pos-input { display: block; width: 100%; box-sizing: border-box; min-height: 44px; margin-top: .375rem; padding: .625rem .75rem; }
+#gcash-admin-workspace .gcash-emergency-impact { margin: 0; padding: .625rem .875rem; border-radius: 8px; background: var(--theme-warning-surface, #fffbeb); color: var(--theme-warning-text, #92400e); font-size: .875rem; line-height: 1.5; }
+#gcash-admin-workspace .gcash-emergency-footer { display: flex; flex-wrap: wrap; gap: .75rem; justify-content: space-between; align-items: center; }
+#gcash-admin-workspace .gcash-emergency-footer .gcash-confirmation { margin: 0; padding: .375rem 0; border: 0; background: transparent; font-weight: 500; }
+#gcash-admin-workspace .gcash-emergency-footer .btn { min-height: 44px; }
 #gcash-admin-workspace .gcash-status-completed { color: var(--theme-success-text, #166534); background: var(--theme-success-surface, #f0fdf4); border-color: rgb(22 163 74 / .25); }
 #gcash-admin-workspace .gcash-status-needs-checking { color: var(--theme-warning-text, #92400e); background: var(--theme-warning-surface, #fffbeb); border-color: rgb(217 119 6 / .28); }
 #gcash-admin-workspace .gcash-status-rejected { color: var(--theme-danger-text, #b91c1c); background: var(--theme-danger-surface, #fef2f2); border-color: rgb(220 38 38 / .25); }

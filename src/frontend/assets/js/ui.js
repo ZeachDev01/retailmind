@@ -137,7 +137,9 @@
       ' rm-toast-icon" aria-hidden="true"></i>' +
       '<div class="rm-toast-copy"><strong></strong><span></span></div>' +
       '<button type="button" class="rm-toast-close" aria-label="Dismiss notification"><i class="bi bi-x-lg"></i></button>';
-    qs("strong", toast).textContent = title || labels[kind] || labels.info;
+    const heading = qs("strong", toast);
+    if (title === "") heading.remove();
+    else heading.textContent = title || labels[kind] || labels.info;
     const clean = RM.sanitizeAlert(message, kind);
     qs("span", toast).textContent = clean.message;
     if (clean.tech) {

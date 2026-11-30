@@ -13,6 +13,9 @@ final class AdminOverviewModel
 {
     public function __construct(
         public readonly ?array $live,
+        public readonly ?array $unresolved,
+        public readonly ?array $closingDifferences,
+        public readonly ?int $pendingClosingDifferenceCount,
         public readonly ?array $activity,
         public readonly array $cashierOptions,
         public readonly array $filters,

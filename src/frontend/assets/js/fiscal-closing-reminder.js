@@ -35,13 +35,21 @@
             try { if (localStorage.getItem(key) === status.day) return; } catch (_) {}
             shownDay = status.day;
             try { localStorage.setItem(key, status.day); } catch (_) {}
+            const [reminder] = status.reminders;
+            const remaining = status.reminders.length - 1;
             const choice = await Swal.fire({
-                icon: 'warning', title: status.reminders[0].title,
-                text: status.reminders[0].explanation +
-                    (status.reminders.length > 1 ? ' Review Notifications for your other closing tasks.' : ''),
+                icon: 'warning',
+                iconHtml: '<i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>',
+                titleText: reminder.title,
+                text: reminder.explanation +
+                    (remaining ? '\n' + remaining + (remaining === 1 ? ' more closing task.' : ' more closing tasks.') : ''),
                 showCancelButton: true, confirmButtonText: 'Review closing tasks', cancelButtonText: 'Later',
                 allowOutsideClick: false, allowEscapeKey: false, buttonsStyling: false,
-                customClass: {confirmButton: 'btn btn-primary rm-swal-confirm', cancelButton: 'btn btn-quiet rm-swal-cancel'},
+                customClass: {
+                    popup: 'rm-fiscal-closing',
+                    confirmButton: 'btn btn-primary rm-swal-confirm',
+                    cancelButton: 'btn btn-quiet rm-swal-cancel',
+                },
                 hideClass: {popup: '', backdrop: ''},
             });
             if (choice.isConfirmed && (!window.cartWorkspace || await window.cartWorkspace.resolveWork())) {

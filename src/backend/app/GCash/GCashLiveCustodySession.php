@@ -52,6 +52,42 @@ final class GCashLiveCustodySession
         return $session;
     }
 
+    public function beginSessionWrite(): void
+    {
+        // The Store gate fails fast on contention. Retry only before doing any work.
+        for ($retry = 0; ; $retry++) {
+            try {
+                StoreWriteGate::begin($this->pdo);
+                return;
+            } catch (PDOException $exception) {
+                if (!in_array((int)($exception->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                    throw $exception;
+                }
+                if ($retry >= 20) {
+                    throw new DomainException('GCash custody is busy. Refresh the session before trying again.', 409, $exception);
+                }
+                usleep(100000);
+            }
+        }
+    }
+
+    public function lockCurrentSession(): ?array
+    {
+        if (!$this->pdo->inTransaction()) {
+            throw new \LogicException('GCash custody requires an active write transaction.');
+        }
+        $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $stmt = $this->pdo->query("SELECT * FROM gcash_service_sessions WHERE status = 'open'" . $lock);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    public function assertResponsibleCashier(array $session, int $cashierId): void
+    {
+        if ((int)$session['cashier_id'] !== $cashierId) {
+            throw new DomainException('Another Cashier currently has responsibility for GCash services. Only one Cashier may control GCash at a time.', 409);
+        }
+    }
+
     public function getSession(int $sessionId): array
     {
         $stmt = $this->pdo->prepare("SELECT * FROM gcash_service_sessions WHERE session_id = ?");
@@ -195,12 +231,9 @@ final class GCashLiveCustodySession
             throw new DomainException('Closing balances must be 0 or greater.');
         }
         try {
-            StoreWriteGate::begin($this->pdo);
+            $this->beginSessionWrite();
             // Closing records reconciliation only; new money movements retain their fiscal guards.
-            $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $stmt = $this->pdo->prepare("SELECT * FROM gcash_service_sessions WHERE status = 'open'" . $lock);
-            $stmt->execute();
-            $session = $stmt->fetch(PDO::FETCH_ASSOC);
+            $session = $this->lockCurrentSession();
             if (!$session) {
                 throw new DomainException('No open GCash service session found.', 404);
             }
@@ -312,12 +345,9 @@ final class GCashLiveCustodySession
             throw new DomainException('Handover balances must be 0 or greater.');
         }
         try {
-            StoreWriteGate::begin($this->pdo);
+            $this->beginSessionWrite();
             $this->fiscalPeriodGuard()->assertOpenNow('gcash_service_sessions', 'GCash session handover');
-            $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $sessionStmt = $this->pdo->prepare("SELECT * FROM gcash_service_sessions WHERE status = 'open'" . $lock);
-            $sessionStmt->execute();
-            $session = $sessionStmt->fetch(PDO::FETCH_ASSOC);
+            $session = $this->lockCurrentSession();
             if (!$session) {
                 throw new DomainException('No open GCash service session found to hand over.', 404);
             }
@@ -350,7 +380,7 @@ final class GCashLiveCustodySession
             throw new DomainException('Emergency intervention balances must be 0 or greater.');
         }
         try {
-            StoreWriteGate::begin($this->pdo);
+            $this->beginSessionWrite();
             $userStmt = $this->pdo->prepare("SELECT r.role_name FROM users u JOIN roles r ON u.role_id = r.role_id
                 WHERE u.user_id = ? AND u.status = 'active'
                   AND NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles assigned ON assigned.role_id = ur.role_id
@@ -368,10 +398,7 @@ final class GCashLiveCustodySession
                 throw new DomainException('Only an Administrator can execute an emergency handover.', 403);
             }
 
-            $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $sessionStmt = $this->pdo->prepare("SELECT * FROM gcash_service_sessions WHERE status = 'open'" . $lock);
-            $sessionStmt->execute();
-            $session = $sessionStmt->fetch(PDO::FETCH_ASSOC);
+            $session = $this->lockCurrentSession();
             if (!$session) {
                 throw new DomainException('No open GCash service session found to hand over.', 404);
             }

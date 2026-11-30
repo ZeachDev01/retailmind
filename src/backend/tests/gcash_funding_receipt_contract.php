@@ -44,8 +44,13 @@ $pdo->exec("
         status TEXT DEFAULT 'open',
         opening_cash REAL DEFAULT 1000.0,
         opened_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        closed_at TEXT
+        closed_at TEXT,
+        locked_at TEXT
     );
+
+    CREATE TABLE sales (sale_id INTEGER, shift_id INTEGER, total_amount REAL, payment_method TEXT, discount_amount REAL);
+    CREATE TABLE cash_refunds (shift_id INTEGER, payment_method TEXT, refund_amount REAL);
+    CREATE TABLE sale_reversals (sale_id INTEGER, refund_amount REAL, status TEXT, settlement_method TEXT);
 
     CREATE TABLE cash_drawer_movements (
         drawer_movement_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -208,7 +213,7 @@ $refuse(fn() => $service->recordFundingMovement(2, 'cashier', [
 $pdo->exec("UPDATE cashier_shifts SET status = 'open' WHERE shift_id = 1");
 
 // Successful confirmed funding recorded directly by the responsible Cashier.
-$fundId = $service->recordFundingMovement(2, 'cashier', [
+$transfer = [
     'movement_type' => 'product_drawer_transfer',
     'fund_type' => 'cash',
     'direction' => 'in',
@@ -216,7 +221,27 @@ $fundId = $service->recordFundingMovement(2, 'cashier', [
     'reason' => 'Transfer from own drawer to GCash cash',
     'evidence' => 'Slip-001',
     'receipt_confirmed' => true,
-]);
+];
+$ledgerCounts = static fn(): array => [
+    (int)$pdo->query('SELECT COUNT(*) FROM cash_drawer_movements')->fetchColumn(),
+    (int)$pdo->query('SELECT COUNT(*) FROM gcash_funding_movements')->fetchColumn(),
+];
+$before = $ledgerCounts();
+$pdo->exec("UPDATE cashier_shifts SET locked_at = CURRENT_TIMESTAMP WHERE shift_id = 1");
+$refuse(fn() => $service->previewProductDrawerFunding(2, 500), '/register is locked/i');
+$refuse(fn() => $service->recordFundingMovement(2, 'cashier', $transfer), '/register is locked/i');
+$pdo->exec("UPDATE cashier_shifts SET locked_at = NULL, opening_cash = 499.99 WHERE shift_id = 1");
+$refuse(fn() => $service->previewProductDrawerFunding(2, 500), '/insufficient expected drawer cash/i');
+$refuse(fn() => $service->recordFundingMovement(2, 'cashier', $transfer), '/insufficient expected drawer cash/i');
+$refuse(fn() => $service->recordFundingMovement(2, 'cashier', array_replace($transfer, ['fund_type' => 'wallet'])), '/between the Product drawer and GCash Service Cash/i');
+$assert($ledgerCounts() === $before, 'Drawer precheck and denied transfers leave both ledgers untouched.');
+$pdo->exec("UPDATE cashier_shifts SET opening_cash = 1000 WHERE shift_id = 1");
+$pdo->exec("CREATE TRIGGER refuse_gcash_funding BEFORE INSERT ON gcash_funding_movements
+    BEGIN SELECT RAISE(ABORT, 'Test funding write failure'); END");
+$refuse(fn() => $service->recordFundingMovement(2, 'cashier', $transfer), '/test funding write failure/i');
+$assert($ledgerCounts() === $before, 'Failed GCash entry rolls back the drawer entry.');
+$pdo->exec('DROP TRIGGER refuse_gcash_funding');
+$fundId = $service->recordFundingMovement(2, 'cashier', $transfer);
 
 $fRow = $pdo->query("SELECT * FROM gcash_funding_movements WHERE movement_id = {$fundId}")->fetch(PDO::FETCH_ASSOC);
 $assert($fRow['authorized_by'] === null, 'Direct recording has no Administrator approver');
@@ -269,7 +294,7 @@ $cashRow = array_values(array_filter($cashHistory, fn($row) => $row['id'] === $c
 $assert($cashRow['reason'] === 'From: Store safe', 'Cash source is retained in movement history without an optional reason or invented reference');
 $refuse(fn() => $service->recordFundingMovement(3, 'cashier', array_replace($routine, ['evidence_reference' => ''])), '/evidence/i');
 foreach (['product_drawer_transfer', 'shortage_recovery'] as $specialType) {
-    $refuse(fn() => $service->recordFundingMovement(3, 'cashier', array_replace($routine, ['movement_type' => $specialType, 'source_destination' => 'Store safe'])), '/reason/i');
+    $refuse(fn() => $service->recordFundingMovement(3, 'cashier', array_replace($routine, ['movement_type' => $specialType, 'fund_type' => 'cash', 'source_destination' => 'Store safe'])), '/reason/i');
 }
 
 echo "Confirmed receipt for GCash funding contract: passed\n";

@@ -15,6 +15,13 @@ try {
             $result = $service->cashierOverview((int)$_SESSION['user_id']);
         } elseif (($_GET['action'] ?? '') === 'fund_movements') {
             $result = ['movements' => $service->getMoneyHistory(['funding_only' => true, 'recorded_by' => (int)$_SESSION['user_id']])];
+        } elseif (($_GET['action'] ?? '') === 'preview_product_drawer_funding') {
+            $amount = filter_var($_GET['amount'] ?? null, FILTER_VALIDATE_FLOAT);
+            $direction = $_GET['direction'] ?? null;
+            if ($amount === false || !is_string($direction)) {
+                throw new DomainException('Enter a valid transfer amount and direction.', 422);
+            }
+            $result = $service->previewProductDrawerFunding((int)$_SESSION['user_id'], $amount, $direction);
         } elseif (($_GET['action'] ?? '') === 'session_status') {
             $session = $service->getCurrentSession();
             if ($session) {
@@ -151,5 +158,5 @@ try {
     echo json_encode(['success' => false, 'message' => $e->getMessage()]);
 } catch (Throwable $e) {
     http_response_code(503);
-    echo json_encode(['success' => false, 'message' => \App\Support\OperatorAlert::message($e, 'GCash records are unavailable. Ask your Administrator to check the database migration or try again later.')]);
+    echo json_encode(['success' => false, 'message' => \App\Support\OperatorAlert::message($e, 'GCash records are unavailable. Try again later or ask your Administrator.')]);
 }
