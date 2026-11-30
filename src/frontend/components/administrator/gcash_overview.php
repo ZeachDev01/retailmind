@@ -65,7 +65,8 @@ try {
 }
 
 $report = $reportBuilder->forRequest($_GET, (string)current_role(), (int)($_SESSION['user_id'] ?? 0));
-$overview = $report->overview;
+$live = $report->live;
+$activity = $report->activity;
 $filterError = $report->filterError;
 $filters = $report->filters;
 $page = $report->page;
@@ -109,14 +110,14 @@ $isFilteredActivity = $report->isFilteredActivity;
         </header>
 
         <?php if ($interventionError !== ''): ?><p class="alert alert-danger" role="alert"><?= gcash_admin_e($interventionError) ?></p><?php endif; ?>
-        <?php if ($canMutate && !empty($overview['session_id'])): ?>
+        <?php if ($canMutate && !empty($live['session_id'])): ?>
         <details class="pos-panel gcash-emergency"><summary>Emergency handover / Stop service</summary>
             <p>Count service cash and check the GCash wallet. Closes custody immediately; incoming staff must accept unfinished exchanges.</p>
             <form method="post"><input type="hidden" name="csrf_token" value="<?= gcash_admin_e(generate_csrf_token()) ?>"><input type="hidden" name="action" value="emergency_handover">
                 <div class="form-row">
                     <label for="emergency-counted-cash">Counted service cash (PHP)<input id="emergency-counted-cash" class="pos-input" name="counted_cash" type="number" min="0" step="0.01" autocomplete="off" required></label>
                     <label for="emergency-checked-wallet">Checked wallet balance (PHP)<input id="emergency-checked-wallet" class="pos-input" name="checked_wallet" type="number" min="0" step="0.01" autocomplete="off" required></label>
-                    <label for="emergency-incoming-cashier">Incoming staff member (open shift required)<select id="emergency-incoming-cashier" class="pos-input" name="incoming_cashier_id"><option value="">Stop service — no replacement</option><?php foreach ($eligibleCashiers as $person): if ((int)$person['user_id'] === (int)($overview['controlling_cashier_id'] ?? 0)) continue; ?><option value="<?= (int)$person['user_id'] ?>"><?= gcash_admin_e($person['display_name']) ?></option><?php endforeach; ?></select></label>
+                    <label for="emergency-incoming-cashier">Incoming staff member (open shift required)<select id="emergency-incoming-cashier" class="pos-input" name="incoming_cashier_id"><option value="">Stop service — no replacement</option><?php foreach ($eligibleCashiers as $person): if ((int)$person['user_id'] === (int)($live['controlling_cashier_id'] ?? 0)) continue; ?><option value="<?= (int)$person['user_id'] ?>"><?= gcash_admin_e($person['display_name']) ?></option><?php endforeach; ?></select></label>
                 </div>
                 <label for="emergency-reason">Reason<textarea id="emergency-reason" class="pos-input" name="reason" required minlength="5" maxlength="255" rows="2"></textarea></label>
                 <label class="gcash-confirmation" for="emergency-checked"><input id="emergency-checked" name="checked" type="checkbox" value="yes" required> I checked both balances and confirm this emergency custody change.</label>
@@ -129,12 +130,10 @@ $isFilteredActivity = $report->isFilteredActivity;
                 <button type="button" role="tab" class="gcash-tab <?= $key === $activeTab ? 'active' : '' ?>" id="gcash-tab-<?= $key ?>" aria-controls="tab-<?= $key ?>" aria-selected="<?= $key === $activeTab ? 'true' : 'false' ?>" tabindex="<?= $key === $activeTab ? '0' : '-1' ?>">
                     <i class="bi <?= ['overview' => 'bi-wallet2', 'transactions' => 'bi-arrow-left-right', 'reconciliation' => 'bi-journal-check', 'sessions' => 'bi-clock-history', 'unresolved' => 'bi-clock-history', 'money' => 'bi-journal-text'][$key] ?>" aria-hidden="true"></i>
                     <?= $label ?>
-                    <?php if ($key === 'transactions'): ?><span class="gcash-badge" data-fragment="transactions-badge"><?= $overview === null ? 'Unavailable' : (int)$overview['matching_record_count'] ?></span><?php endif; ?>
+                    <?php if ($key === 'transactions'): ?><span class="gcash-badge" data-fragment="transactions-badge"><?= $activity === null ? 'Unavailable' : (int)$activity['matching_record_count'] ?></span><?php endif; ?>
                 </button>
             <?php endforeach; ?>
         </nav>
-
-        <?php require __DIR__ . '/../../../backend/app/Views/gcash/filter_error.php'; ?>
 
         <div id="tab-overview" role="tabpanel" aria-labelledby="gcash-tab-overview" tabindex="0" <?= $activeTab !== 'overview' ? 'hidden' : '' ?>>
         <div class="gcash-balances-row">
@@ -163,7 +162,7 @@ $isFilteredActivity = $report->isFilteredActivity;
                     <label for="filter-cashier-id" class="gcash-filter-label"><i class="bi bi-person-badge" aria-hidden="true"></i> Cashier</label>
                     <select id="filter-cashier-id" name="cashier_id" form="gcash-admin-filter-form" class="form-control" autocomplete="off">
                         <option value="">All Cashiers</option>
-                        <?php foreach ($overview['cashiers'] ?? [] as $c): ?>
+                        <?php foreach ($report->cashierOptions as $c): ?>
                             <option value="<?= gcash_admin_e($c['user_id']) ?>" <?= $cashierId === (int)$c['user_id'] ? 'selected' : '' ?>>
                                 <?= gcash_admin_e($c['display_name'] ?: $c['username']) ?>
                             </option>
@@ -181,6 +180,7 @@ $isFilteredActivity = $report->isFilteredActivity;
                     </a>
                 </div>
             </div>
+            <?php require __DIR__ . '/../../../backend/app/Views/gcash/filter_error.php'; ?>
             <p id="gcash-filter-status" role="status" aria-live="polite"></p>
         </div>
         <?php require __DIR__ . '/../../../backend/app/Views/gcash/activity_metrics.php'; ?>
@@ -196,7 +196,7 @@ $isFilteredActivity = $report->isFilteredActivity;
                     <h2 id="gcash-admin-history-title">Transaction history</h2>
                     <?php require __DIR__ . '/../../../backend/app/Views/gcash/transactions_summary.php'; ?>
                 </div>
-                <button type="button" id="gcash-tab-unresolved" class="btn btn-secondary" data-review-tab="unresolved" aria-haspopup="dialog" aria-controls="tab-unresolved">Unresolved exchanges <span class="gcash-badge" data-fragment="unresolved-badge"><?= $overview === null ? 'Unavailable' : (int)$overview['unresolved_count'] ?></span></button>
+                <button type="button" id="gcash-tab-unresolved" class="btn btn-secondary" data-review-tab="unresolved" aria-haspopup="dialog" aria-controls="tab-unresolved">Unresolved exchanges <span class="gcash-badge" data-fragment="unresolved-badge"><?= $live === null ? 'Unavailable' : (int)$live['unresolved_count'] ?></span></button>
             </div>
             <div class="gcash-transaction-filters" id="gcash-transaction-filters">
                 <div class="gcash-transaction-local-filters">
@@ -238,7 +238,7 @@ $isFilteredActivity = $report->isFilteredActivity;
         </dialog>
 
         <div id="tab-sessions" role="tabpanel" aria-labelledby="gcash-tab-sessions" tabindex="0" <?= $activeTab !== 'sessions' ? 'hidden' : '' ?>>
-            <div class="gcash-session-actions"><button type="button" id="gcash-tab-reconciliation" class="btn btn-secondary" data-review-tab="reconciliation" aria-haspopup="dialog" aria-controls="tab-reconciliation">Closing checks <span class="gcash-badge" data-fragment="reconciliation-badge"><?= $overview === null ? 'Unavailable' : (int)$overview['differences_count'] . ' pending' ?></span></button></div>
+            <div class="gcash-session-actions"><button type="button" id="gcash-tab-reconciliation" class="btn btn-secondary" data-review-tab="reconciliation" aria-haspopup="dialog" aria-controls="tab-reconciliation">Closing checks <span class="gcash-badge" data-fragment="reconciliation-badge"><?= $live === null ? 'Unavailable' : (int)$live['differences_count'] . ' pending' ?></span></button></div>
             <?php if ($activeTab === 'sessions') {
                 $sessionHistoryCashierId = null;
                 $sessionHistoryPath = app_url('components/administrator/gcash_overview.php');

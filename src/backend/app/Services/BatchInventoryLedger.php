@@ -1074,52 +1074,35 @@ class BatchInventoryLedger
         if(!in_array($target,['damaged','restockable'],true)||!in_array($form,['piece','pack'],true)||$quantity<1||$packSize<1||($form==='pack'&&$packSize<2))throw new DomainException('Historical selling form is missing.'.$reconcile);
         $quantity *= $packSize;
         $stock=$this->lockStock($product);
-        $this->assertBalanced($product, $stock);
         if (!$this->hasColumn('product_batches', 'loose_quantity') || !$this->hasColumn('product_batches', 'sealed_quantity')) throw new DomainException('Historical selling form is missing.'.$reconcile);
         if($form==='pack'){
             if(!$this->hasColumn('products','pack_size')||!$this->hasColumn('sale_items','pack_size'))throw new DomainException('Historical Sales Pack evidence is missing.'.$reconcile);
             $q=$this->pdo->prepare('SELECT pack_size FROM products WHERE product_id=?'.$this->forUpdate());$q->execute([$product]);
             if((int)$q->fetchColumn()!==$packSize)throw new DomainException('The current Sales Pack configuration differs from this historical return.'.$reconcile);
         }
-        $q=$this->pdo->prepare('SELECT product_id,selling_form,pack_size,quantity FROM sale_items WHERE sale_item_id=?');$q->execute([$line['sale_item_id']]);$sale=$q->fetch(PDO::FETCH_ASSOC);
-        if(!$sale||(int)$sale['product_id']!==$product||$sale['selling_form']!==$form||(int)$sale['quantity']<1||($form==='pack'&&(int)$sale['pack_size']!==$packSize))throw new DomainException('Historical sale evidence is inconsistent.'.$reconcile);
         $skip=$this->pdo->prepare('SELECT quantity,selling_form,pack_size FROM cash_refund_items WHERE sale_item_id=? AND refund_item_id<?');
         $skip->execute([$line['sale_item_id'],$line['refund_item_id']]);$offset=0;
         foreach($skip->fetchAll(PDO::FETCH_ASSOC) as $earlier){
             if((int)$earlier['quantity']<1||($earlier['selling_form']??'piece')!==$form||($form==='pack'&&(int)$earlier['pack_size']!==$packSize))throw new DomainException('Earlier return selling form is inconsistent.'.$reconcile);
             $offset+=(int)$earlier['quantity']*$packSize;
         }
-        $q=$this->pdo->prepare('SELECT sb.quantity AS allocation_quantity,b.* FROM sale_item_batches sb LEFT JOIN product_batches b ON b.batch_id=sb.batch_id WHERE sb.sale_item_id=? ORDER BY sb.sale_item_batch_id'.$this->forUpdate());$q->execute([$line['sale_item_id']]);
-        $batches=$q->fetchAll(PDO::FETCH_ASSOC);
-        if(array_sum(array_column($batches,'allocation_quantity'))!==(int)$sale['quantity']*$packSize||$offset+$quantity>(int)$sale['quantity']*$packSize)throw new DomainException('Historical batch allocation is incomplete.'.$reconcile);
-        $seen=[];
-        foreach($batches as $batch){
-            $allocated=(int)$batch['allocation_quantity'];
-            if($allocated<1||(int)$batch['product_id']!==$product||isset($seen[$batch['batch_id']])||($form==='pack'&&$allocated%$packSize!==0))throw new DomainException('Historical allocation is inconsistent.'.$reconcile);
-            $seen[$batch['batch_id']]=true;
+        $allocations = $this->returnedBatchSlice($line, $offset, false);
+        $formColumn = $form === 'pack' ? 'sealed_quantity' : 'loose_quantity';
+        foreach ($allocations as [$batch, $amount, $formAmount]) {
+            if ($form === 'pack' && ((int)$batch['sealed_quantity'] < 0 || (int)$batch['loose_quantity'] < 0
+                || (int)$batch['remaining_quantity'] !== (int)$batch['sealed_quantity'] * $packSize + (int)$batch['loose_quantity'])) {
+                throw new DomainException('Historical sealed stock form is incompatible.' . $reconcile);
+            }
+            if ($target === 'restockable' && !empty($batch['expiration_date']) && $batch['expiration_date'] < PhilippineTime::today()) {
+                throw new DomainException('Expired goods cannot return to available stock.' . $reconcile);
+            }
+            if ($target === 'damaged' && ((int)$batch['remaining_quantity'] < $amount || (int)$batch[$formColumn] < $formAmount)) {
+                throw new DomainException('The original ' . ($form === 'pack' ? 'sealed' : 'loose') . ' stock is no longer available.' . $reconcile);
+            }
         }
-        $remaining=$quantity;$allocations=[];
-        foreach($batches as $batch){
-            $allocated=(int)$batch['allocation_quantity'];
-            if($offset>=$allocated){$offset-=$allocated;continue;}
-            $amount=min($remaining,$allocated-$offset);$offset=0;
-            if($amount<=0)break;
-            if($form==='pack'&&((int)$batch['sealed_quantity']<0||(int)$batch['loose_quantity']<0||(int)$batch['remaining_quantity']!==(int)$batch['sealed_quantity']*$packSize+(int)$batch['loose_quantity']||$amount%$packSize!==0))throw new DomainException('Historical sealed stock form is incompatible.'.$reconcile);
-            if($target==='restockable'&&!empty($batch['expiration_date'])&&$batch['expiration_date']<date('Y-m-d'))throw new DomainException('Expired goods cannot return to available stock.'.$reconcile);
-            $formAmount=$form==='pack'?intdiv($amount,$packSize):$amount;
-            $formColumn=$form==='pack'?'sealed_quantity':'loose_quantity';
-            if($target==='damaged'&&((int)$batch['remaining_quantity']<$amount||(int)$batch[$formColumn]<$formAmount))throw new DomainException('The original '.($form==='pack'?'sealed':'loose').' stock is no longer available.'.$reconcile);
-            $allocations[]=[$batch['batch_id'],$amount,$formAmount];$remaining-=$amount;if($remaining===0)break;
-        }
-        if($remaining!==0)throw new DomainException('Historical batch allocation is missing.'.$reconcile);
         $change=$target==='restockable'?$quantity:-$quantity;
         if($stock+$change<0)throw new DomainException('Insufficient stock.'.$reconcile);
-        foreach($allocations as [$batch,$amount,$formAmount]){
-            $delta=$target==='restockable'?$amount:-$amount;
-            $formDelta=$target==='restockable'?$formAmount:-$formAmount;
-            $formColumn=$form==='pack'?'sealed_quantity':'loose_quantity';
-            $this->pdo->prepare('UPDATE product_batches SET remaining_quantity=remaining_quantity+?, '.$formColumn.'='.$formColumn.'+? WHERE batch_id=?')->execute([$delta,$formDelta,$batch]);
-        }
+        $this->applyReturnedBatchSlice($allocations, $form, $target === 'restockable' ? 1 : -1);
         $this->pdo->prepare('UPDATE inventory SET quantity_on_hand=quantity_on_hand+? WHERE product_id=?')->execute([$change,$product]);
         $this->pdo->prepare("INSERT INTO stock_movements(product_id,change_qty,reason,moved_by) VALUES (?,?,'adjustment',?)")->execute([$product,$change,$actor]);
         return (int)$this->pdo->lastInsertId();
@@ -1132,13 +1115,9 @@ class BatchInventoryLedger
         $baseUnitQty = $sellingForm === 'pack' ? (int)$line['quantity'] * $packSize : (int)$line['quantity'];
         $alreadyRefundedBaseUnits = $sellingForm === 'pack' ? (int)$line['already_refunded'] * $packSize : (int)$line['already_refunded'];
 
-        $this->restoreSaleItemBatches(
-            (int)$line['sale_item_id'],
-            $baseUnitQty,
-            $alreadyRefundedBaseUnits,
-            $sellingForm,
-            $packSize
-        );
+        $this->requireTransaction();
+        $allocations = $this->returnedBatchSlice($line, $alreadyRefundedBaseUnits, true);
+        $this->applyReturnedBatchSlice($allocations, $sellingForm, 1);
 
         $restock = $this->pdo->prepare(
             'UPDATE inventory SET quantity_on_hand = quantity_on_hand + ? WHERE product_id = ?'
@@ -1159,76 +1138,71 @@ class BatchInventoryLedger
         )->execute([(int)$line['product_id'], $baseUnitQty, $cashierId]);
     }
 
-    /**
-     * Reverses batch deductions in FIFO order against original sale_item_batches.
-     */
-    public function restoreSaleItemBatches(int $saleItemId, int $quantity, int $alreadyRefunded, string $sellingForm = 'piece', int $packSize = 1): void
+    private function returnedBatchSlice(array $line, int $offset, bool $allowUnbatched): array
     {
-        $stmt = $this->pdo->prepare(
-            'SELECT batch_id, quantity
-             FROM sale_item_batches
-             WHERE sale_item_id = ?
-             ORDER BY sale_item_batch_id ASC' . $this->forUpdate()
-        );
-        $stmt->execute([$saleItemId]);
-        $allocations = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        $hasBatchForms = $this->hasColumn('product_batches', 'sealed_quantity') && $this->hasColumn('product_batches', 'loose_quantity');
-
-        $remainingToSkip = $alreadyRefunded;
-        $remainingToRestore = $quantity;
-
-        foreach ($allocations as $allocation) {
-            if ($remainingToRestore <= 0) {
-                break;
-            }
-
-            $allocated = (int)$allocation['quantity'];
-            if ($remainingToSkip >= $allocated) {
-                $remainingToSkip -= $allocated;
-                continue;
-            }
-
-            $available = $allocated - $remainingToSkip;
-            $remainingToSkip = 0;
-            $restore = min($remainingToRestore, $available);
-
-            if ($hasBatchForms) {
-                if ($sellingForm === 'pack') {
-                    if ($restore % $packSize !== 0) {
-                        throw new DomainException('Sales Pack batch allocation does not match whole pack contents.');
-                    }
-                    $packsRestored = intdiv($restore, $packSize);
-                    $update = $this->pdo->prepare(
-                        'UPDATE product_batches
-                         SET sealed_quantity = sealed_quantity + ?,
-                             remaining_quantity = remaining_quantity + ?
-                         WHERE batch_id = ?'
-                    );
-                    $update->execute([$packsRestored, $restore, (int)$allocation['batch_id']]);
-                } else {
-                    $update = $this->pdo->prepare(
-                        'UPDATE product_batches
-                         SET loose_quantity = loose_quantity + ?,
-                             remaining_quantity = remaining_quantity + ?
-                         WHERE batch_id = ?'
-                    );
-                    $update->execute([$restore, $restore, (int)$allocation['batch_id']]);
-                }
-            } else {
-                $update = $this->pdo->prepare(
-                    'UPDATE product_batches
-                     SET remaining_quantity = remaining_quantity + ?
-                     WHERE batch_id = ?'
-                );
-                $update->execute([$restore, (int)$allocation['batch_id']]);
-            }
-
-            $remainingToRestore -= $restore;
+        $product = (int)$line['product_id'];
+        $form = $line['selling_form'] ?? 'piece';
+        $packSize = $form === 'pack' ? (int)($line['pack_size'] ?? 0) : 1;
+        $quantity = (int)$line['quantity'] * $packSize;
+        $reconcile = ' Ask the Inventory Manager to reconcile stock.';
+        $stmt = $this->pdo->prepare('SELECT * FROM sale_items WHERE sale_item_id = ?');
+        $stmt->execute([$line['sale_item_id']]);
+        $sale = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$sale || (int)$sale['product_id'] !== $product || ($sale['selling_form'] ?? 'piece') !== $form
+            || !in_array($form, ['piece', 'pack'], true) || $quantity < 1 || $offset < 0
+            || ($form === 'pack' && ($packSize < 2 || (int)$sale['pack_size'] !== $packSize))) {
+            throw new DomainException('Historical sale evidence is inconsistent.' . $reconcile);
+        }
+        $sold = (int)$sale['quantity'] * $packSize;
+        $provenance = $this->hasColumn('sale_item_batches', 'cost_provenance') ? 'sb.cost_provenance' : 'NULL AS cost_provenance';
+        $stmt = $this->pdo->prepare("SELECT sb.batch_id AS original_batch_id, sb.quantity AS allocation_quantity, {$provenance}, b.*
+            FROM sale_item_batches sb LEFT JOIN product_batches b ON b.batch_id = sb.batch_id
+            WHERE sb.sale_item_id = ? ORDER BY sb.sale_item_batch_id" . $this->forUpdate());
+        $stmt->execute([$line['sale_item_id']]);
+        $batches = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ((int)array_sum(array_column($batches, 'allocation_quantity')) !== $sold || $offset + $quantity > $sold) {
+            throw new DomainException('Historical batch allocation is incomplete.' . $reconcile);
+        }
+        // Checkout uses product provenance for a batchless sale. Cost recovery uses unallocated.
+        if ($allowUnbatched && $form === 'piece' && count($batches) === 1
+            && $batches[0]['original_batch_id'] === null && $batches[0]['cost_provenance'] === 'product') {
+            return [];
         }
 
-        if ($hasBatchForms && $sellingForm === 'pack' && $remainingToRestore > 0) {
-            throw new DomainException('Sales Pack batch allocation is incomplete and cannot be restocked.');
+        $seen = [];
+        $slice = [];
+        foreach ($batches as $batch) {
+            $allocated = (int)$batch['allocation_quantity'];
+            $batchId = $batch['original_batch_id'];
+            if ($allocated < 1 || $batchId === null || (int)($batch['product_id'] ?? 0) !== $product
+                || isset($seen[$batchId]) || $allocated % $packSize !== 0) {
+                throw new DomainException('Historical batch allocation is inconsistent.' . $reconcile);
+            }
+            $seen[$batchId] = true;
+            $skipped = min($offset, $allocated);
+            $offset -= $skipped;
+            $amount = min($quantity, $allocated - $skipped);
+            if ($amount > 0) {
+                $slice[] = [$batch, $amount, intdiv($amount, $packSize)];
+                $quantity -= $amount;
+            }
+        }
+        return $slice;
+    }
+
+    private function applyReturnedBatchSlice(array $allocations, string $form, int $direction): void
+    {
+        if (!$allocations) {
+            return;
+        }
+        $hasForms = $this->hasColumn('product_batches', 'sealed_quantity') && $this->hasColumn('product_batches', 'loose_quantity');
+        $formColumn = $form === 'pack' ? 'sealed_quantity' : 'loose_quantity';
+        $formUpdate = $hasForms ? ", {$formColumn} = {$formColumn} + ?" : '';
+        $update = $this->pdo->prepare("UPDATE product_batches SET remaining_quantity = remaining_quantity + ?{$formUpdate} WHERE batch_id = ?");
+        foreach ($allocations as [$batch, $amount, $formAmount]) {
+            $update->execute($hasForms
+                ? [$direction * $amount, $direction * $formAmount, $batch['batch_id']]
+                : [$direction * $amount, $batch['batch_id']]);
         }
     }
 

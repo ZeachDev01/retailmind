@@ -783,9 +783,29 @@ $pieceCountId = $productService->createProduct([
     'unit_price' => 10.00,
     'initial_stock_quantity' => 40,
 ], 1);
-foreach ([34, 45, 0] as $counted) {
+$pdo->exec("UPDATE product_batches SET expiration_date = '2000-01-01' WHERE product_id = {$pieceCountId}");
+$catalogEdit = $productService->updateProductCatalogDetails($pieceCountId, [
+    'product_name' => 'Piece-only count correction',
+    'reorder_level' => 40,
+], 1, true);
+$assert($catalogEdit['catalog_stock_state'] === 'low' && $catalogEdit['catalog_badge_text'] === 'Expired',
+    'Catalog edit keeps an expired badge and a low-stock filter state for the same batch');
+$pdo->prepare('UPDATE product_batches SET expiration_date = ? WHERE product_id = ?')
+    ->execute([(new DateTimeImmutable(App\Services\PhilippineTime::today()))->modify('+5 days')->format('Y-m-d'), $pieceCountId]);
+foreach ([2 => 'Available', 7 => 'Expiring soon'] as $leadDays => $expectedBadge) {
+    $catalogEdit = $productService->updateProductCatalogDetails($pieceCountId, [
+        'product_name' => 'Piece-only count correction',
+        'reorder_level' => 35,
+        'warning_lead_time_days' => $leadDays,
+    ], 1, true);
+    $assert($catalogEdit['catalog_badge_text'] === $expectedBadge, 'Saved expiry lead time sets the badge');
+    $assert($catalogEdit['catalog_badge_text'] === $productService->getProductsForManagement($pieceCountId)[0]['catalog_badge_text'],
+        'Catalog edit badge matches the catalog read');
+}
+foreach ([34 => 'low', 45 => 'available', 0 => 'out'] as $counted => $stockState) {
     $corrected = $productService->reconcilePhysicalStock($pieceCountId, 0, $counted, 'Verified physical count correction', 1);
     $assert((int)$corrected['quantity_on_hand'] === $counted, "Piece-only correction replaces stock with {$counted}");
+    $assert($corrected['catalog_stock_state'] === $stockState, 'Stock Count Correction returns the new catalog filter state');
     $forms = $pdo->query("SELECT SUM(sealed_quantity) AS sealed, SUM(loose_quantity) AS loose FROM product_batches WHERE product_id = {$pieceCountId}")->fetch(PDO::FETCH_ASSOC);
     $assert((int)$forms['sealed'] === 0 && (int)$forms['loose'] === $counted, 'Piece-only correction keeps batch forms consistent');
 }

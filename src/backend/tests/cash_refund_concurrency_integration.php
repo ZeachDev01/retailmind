@@ -105,6 +105,7 @@ try {
     $pdo->exec('INSERT INTO inventory (product_id, quantity_on_hand) VALUES (1, 9)');
     $pdo->exec("INSERT INTO sales (sale_id, cashier_id, shift_id, total_amount, payment_method) VALUES (1, 1, 1, 25, 'cash')");
     $pdo->exec('INSERT INTO sale_items (sale_item_id, sale_id, product_id, quantity, unit_price, subtotal) VALUES (1, 1, 1, 1, 25, 25)');
+    $pdo->exec("INSERT INTO sale_item_batches (sale_item_id,batch_id,quantity,cost_provenance) VALUES (1,NULL,1,'product')");
     App\Store\StoreWriteGate::begin($pdo);
     $pdo->commit();
 

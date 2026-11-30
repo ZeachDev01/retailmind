@@ -122,7 +122,7 @@
             if (live) {
                 const replacement = incoming.cloneNode(true);
                 const reviewHelp = live.querySelector('#gcash-review-help');
-                if (reviewHelp) replacement.querySelector('#gcash-review-help').replaceWith(reviewHelp);
+                if (reviewHelp) replacement.querySelector('#gcash-review-help')?.replaceWith(reviewHelp);
                 live.replaceWith(replacement);
             }
         }
@@ -205,11 +205,14 @@
             const html = new DOMParser().parseFromString(await response.text(), 'text/html');
             if (controller.signal.aborted || filterRequest !== controller) return false;
             const error = html.querySelector('.gcash-filter-error');
-            if (error) throw new Error(error.textContent.trim());
             if (!html.querySelector('[data-fragment="transactions-body"]')) throw new Error('Unable to load transactions. Reload the page and try again.');
             const focusedType = document.activeElement?.closest?.('[data-type]')?.dataset.type;
             swapFragments(html);
             if (focusedType !== undefined) workspace.querySelector(`[data-type="${focusedType}"]`)?.focus({preventScroll: true});
+            if (error) {
+                status.textContent = 'Report totals are unavailable for this selection.';
+                return false;
+            }
             const count = document.getElementById('gcash-matching-record-count').textContent;
             const review = workspace.querySelector('.gcash-review-drawer[open]');
             pageUrl.searchParams.set('tab', review ? review.id.replace('tab-', '') : workspace.querySelector('.gcash-section-nav [role="tab"][aria-selected="true"]').getAttribute('aria-controls').replace('tab-', ''));
@@ -218,6 +221,7 @@
             return true;
         } catch (error) {
             if (error.name !== 'AbortError' && filterRequest === controller) {
+                workspace.querySelector('[data-fragment="activity-error"]').replaceChildren();
                 markReviewsUnavailable();
                 const row = document.createElement('tr');
                 const cell = document.createElement('td');

@@ -184,5 +184,36 @@ $pdo->exec('INSERT INTO sale_item_batches (sale_item_id, batch_id, quantity) VAL
 $oilRefundId = $service->refund(1, 'cashier', 25, [25 => ['quantity' => 1, 'disposition' => 'restockable'], 26 => ['quantity' => 1, 'disposition' => 'damaged']], 'customer_return', null, 'OIL-POUCH-REF', true);
 $assert((float)$pdo->query('SELECT refund_amount FROM cash_refunds WHERE refund_id=' . $oilRefundId)->fetchColumn() === 64.0 && (int)$pdo->query('SELECT loose_quantity FROM product_batches WHERE batch_id=251')->fetchColumn() === 10 && (int)$pdo->query('SELECT loose_quantity FROM product_batches WHERE batch_id=261')->fetchColumn() === 9, 'Prepared Oil 250 mL and 500 mL whole-pouch refunds preserve piece restock and damaged rules');
 
+$pdo->exec("INSERT INTO products(product_id,sku,barcode,product_name,unit_price,cost_price) VALUES(109,'RETURN-ISSUE','RETURN-ISSUE','Allocation check item',10,3)");
+$pdo->exec('INSERT INTO inventory(product_id,quantity_on_hand) VALUES(109,17)');
+$pdo->exec("INSERT INTO product_batches(batch_id,product_id,batch_number,quantity,remaining_quantity,loose_quantity,sealed_quantity,cost_price)
+    VALUES(109,109,'allocation-check-1',10,9,9,0,3),(90110,109,'allocation-check-2',10,8,8,0,3)");
+$pdo->exec("INSERT INTO sales(sale_id,cashier_id,total_amount,payment_method) VALUES(107,1,40,'card')");
+$pdo->exec("INSERT INTO sale_items(sale_item_id,sale_id,product_id,quantity,unit_price,subtotal,selling_form)
+    VALUES(107,107,109,1,10,10,'piece'),(108,107,109,3,10,30,'piece')");
+$pdo->exec('INSERT INTO sale_item_batches(sale_item_id,batch_id,quantity) VALUES(107,109,1),(108,90110,2)');
+$beforeRefund = $snapshot();
+$submit = fn () => $service->refund(1, 'cashier', 107, [
+    107 => ['quantity'=>1, 'disposition'=>'restockable'],
+    108 => ['quantity'=>3, 'disposition'=>'restockable'],
+], 'customer_return', null, 'INCOMPLETE-ISSUE', true);
+foreach (['partial', 'no rows', 'recovered cost only'] as $evidence) {
+    if ($evidence !== 'partial') {
+        $pdo->exec('DELETE FROM sale_item_batches WHERE sale_item_id=108');
+    }
+    if ($evidence === 'recovered cost only') {
+        $pdo->exec("INSERT INTO sale_item_batches(sale_item_id,batch_id,quantity,cost_provenance) VALUES(108,NULL,3,'unallocated')");
+    }
+    try {
+        $submit();
+        throw new LogicException('Refund for ' . $evidence . ' allocation unexpectedly succeeded');
+    } catch (DomainException $error) {
+        $assert(str_contains($error->getMessage(), 'Allocation check item') && str_contains($error->getMessage(), 'Inventory Manager'),
+            'Missing allocation names the Product and explains how to reconcile');
+    }
+    $assert($snapshot() === $beforeRefund, 'Rejected ' . $evidence . ' allocation rolls back every refund and stock write');
+}
+echo "Cash Refund historical allocation rollback: passed\n";
+
 require __DIR__.'/safe_refund_http_scenarios.php';
 echo "Safe refund current periods, external evidence and one-sale exception: passed\n";

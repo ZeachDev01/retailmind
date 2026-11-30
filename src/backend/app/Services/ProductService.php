@@ -934,10 +934,12 @@ class ProductService
         ];
     }
 
-    public function getProductsForManagement(): array
+    public function getProductsForManagement(?int $productId = null): array
     {
         $todayManila = \App\Services\PhilippineTime::today();
         [$scopeSql, $scopeParams] = $this->storeProductScope();
+        $batchFilter = $productId === null ? '' : ' AND product_id = ?';
+        $productFilter = $productId === null ? '' : ' AND p.product_id = ?';
         $stmt = $this->pdo->prepare(
             "SELECT p.*, i.quantity_on_hand, c.category_name,
                     CASE WHEN i.quantity_on_hand > 0 THEN b.next_expiration_date ELSE NULL END AS next_expiration_date,
@@ -962,14 +964,54 @@ class ProductService
                         SUM(CASE WHEN expiration_date < ? THEN sealed_quantity ELSE 0 END) AS expired_sealed_packs,
                         SUM(CASE WHEN expiration_date < ? THEN loose_quantity ELSE 0 END) AS expired_loose_pieces
                  FROM product_batches
-                 WHERE remaining_quantity > 0
+                 WHERE remaining_quantity > 0{$batchFilter}
                  GROUP BY product_id
              ) b ON b.product_id = p.product_id
-             WHERE 1 = 1{$scopeSql}
+             WHERE 1 = 1{$scopeSql}{$productFilter}
              ORDER BY p.product_name"
         );
-        $stmt->execute(array_merge([$todayManila, $todayManila, $todayManila, $todayManila, $todayManila, $todayManila], $scopeParams));
-        return $stmt->fetchAll();
+        $params = array_fill(0, 6, $todayManila);
+        if ($productId !== null) {
+            $params[] = $productId;
+        }
+        $params = array_merge($params, $scopeParams);
+        if ($productId !== null) {
+            $params[] = $productId;
+        }
+        $stmt->execute($params);
+        $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $today = new \DateTimeImmutable($todayManila);
+        foreach ($products as &$product) {
+            $quantity = (int)$product['quantity_on_hand'];
+            $threshold = max((int)($product['reorder_level'] ?? 0), (int)($product['safety_stock'] ?? 0));
+            $state = $quantity <= 0 ? 'out' : ($quantity <= $threshold ? 'low' : 'available');
+            $leadTime = $product['warning_lead_time_days'] ?? '';
+            $leadDays = $leadTime === '' ? 30 : (int)$leadTime;
+            $next = $product['next_expiration_date'];
+            $expiring = $next !== null && $next >= $todayManila
+                && new \DateTimeImmutable($next) <= $today->modify(sprintf('%+d days', $leadDays));
+            $badge = match (true) {
+                ($product['status'] ?? 'active') !== 'active' => 'inactive',
+                $state === 'out' => 'out',
+                (int)$product['expired_quantity'] > 0 => 'expired',
+                $state === 'low' => 'low',
+                $expiring => 'expiring',
+                default => 'good',
+            };
+            $product['catalog_stock_state'] = $state;
+            $product['catalog_expiring'] = $expiring;
+            $product['catalog_badge'] = $badge;
+            $product['catalog_badge_text'] = match ($badge) {
+                'inactive' => 'Inactive',
+                'out' => 'Out of stock',
+                'expired' => 'Expired',
+                'low' => 'Low stock',
+                'expiring' => 'Expiring soon',
+                default => 'Available',
+            };
+        }
+        unset($product);
+        return $products;
     }
 
     public function createCategory(array $data, int $userId): int
@@ -1012,7 +1054,7 @@ class ProductService
         return $stmt->fetchAll();
     }
 
-    public function updateProductCatalogDetails(int $productId, array $data, int $userId): array
+    public function updateProductCatalogDetails(int $productId, array $data, int $userId, bool $includeCatalogStock = false): array
     {
         if (function_exists('require_capability')) {
             require_capability(App\Authorization\RoleCapabilityPolicy::MUTATE_INVENTORY);
@@ -1312,6 +1354,9 @@ class ProductService
                 );
             }
 
+            if ($includeCatalogStock) {
+                $updated += $this->getProductsForManagement($productId)[0] ?? [];
+            }
             if ($ownsTransaction) {
                 $this->pdo->commit();
                 if ($hasReorderLevel && $reorderLevel !== (int)$existing['reorder_level']) {
@@ -1437,7 +1482,9 @@ class ProductService
             throw new RuntimeException('Only the active Inventory Manager workspace can reconcile stock.');
         }
         $submission = new InventorySubmission($this->pdo, $userId, 'reconcileStock', ['operation_token' => $operationToken, 'product_id' => $productId, 'sealed' => $sealedPacks, 'loose' => $loosePieces, 'reason' => $reason]);
-        if (($completed = $submission->completed()) !== null) return $completed;
+        if (($completed = $submission->completed()) !== null) {
+            return array_replace($completed, $this->getProductsForManagement($productId)[0] ?? []);
+        }
         if ($productId <= 0) {
             throw new RuntimeException('Invalid product selected.');
         }
@@ -1633,38 +1680,7 @@ class ProductService
                 ]
             );
 
-            $todayManila = \App\Services\PhilippineTime::today();
-            $fetchStmt = $this->pdo->prepare(
-                "SELECT p.*, i.quantity_on_hand, c.category_name,
-                        CASE WHEN i.quantity_on_hand > 0 THEN b.next_expiration_date ELSE NULL END AS next_expiration_date,
-                        CASE WHEN i.quantity_on_hand > 0 THEN COALESCE(b.expired_quantity, 0) ELSE 0 END AS expired_quantity,
-                        CASE WHEN i.quantity_on_hand > 0 THEN COALESCE(b.physical_sealed_packs, 0) ELSE 0 END AS physical_sealed_packs,
-                        CASE WHEN i.quantity_on_hand > 0 THEN COALESCE(b.physical_loose_pieces, i.quantity_on_hand) ELSE 0 END AS physical_loose_pieces,
-                        CASE WHEN i.quantity_on_hand > 0 THEN COALESCE(b.saleable_sealed_packs, 0) ELSE 0 END AS saleable_sealed_packs,
-                        CASE WHEN i.quantity_on_hand > 0 THEN COALESCE(b.saleable_loose_pieces, i.quantity_on_hand) ELSE 0 END AS saleable_loose_pieces,
-                        CASE WHEN i.quantity_on_hand > 0 THEN COALESCE(b.expired_sealed_packs, 0) ELSE 0 END AS expired_sealed_packs,
-                        CASE WHEN i.quantity_on_hand > 0 THEN COALESCE(b.expired_loose_pieces, 0) ELSE 0 END AS expired_loose_pieces
-                 FROM products p
-                 JOIN inventory i ON p.product_id = i.product_id
-                 LEFT JOIN categories c ON p.category_id = c.category_id
-                 LEFT JOIN (
-                     SELECT product_id,
-                            MIN(CASE WHEN expiration_date >= ? THEN expiration_date END) AS next_expiration_date,
-                            SUM(CASE WHEN expiration_date < ? THEN remaining_quantity ELSE 0 END) AS expired_quantity,
-                            SUM(sealed_quantity) AS physical_sealed_packs,
-                            SUM(loose_quantity) AS physical_loose_pieces,
-                            SUM(CASE WHEN expiration_date IS NULL OR expiration_date >= ? THEN sealed_quantity ELSE 0 END) AS saleable_sealed_packs,
-                            SUM(CASE WHEN expiration_date IS NULL OR expiration_date >= ? THEN loose_quantity ELSE 0 END) AS saleable_loose_pieces,
-                            SUM(CASE WHEN expiration_date < ? THEN sealed_quantity ELSE 0 END) AS expired_sealed_packs,
-                            SUM(CASE WHEN expiration_date < ? THEN loose_quantity ELSE 0 END) AS expired_loose_pieces
-                     FROM product_batches
-                     WHERE remaining_quantity > 0 AND product_id = ?
-                     GROUP BY product_id
-                 ) b ON b.product_id = p.product_id
-                 WHERE p.product_id = ?"
-            );
-            $fetchStmt->execute([$todayManila, $todayManila, $todayManila, $todayManila, $todayManila, $todayManila, $productId, $productId]);
-            $reconciledProduct = $fetchStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+            $reconciledProduct = $this->getProductsForManagement($productId)[0] ?? [];
             if ($reconciledProduct) {
                 $reconciledProduct['quantity_on_hand'] = (int)$reconciledProduct['quantity_on_hand'];
                 $reconciledProduct['unit_price'] = (float)$reconciledProduct['unit_price'];

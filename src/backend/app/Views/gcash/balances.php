@@ -1,5 +1,5 @@
 <?php
-$funds = $overview['recorded_balances'] ?? null;
+$funds = $live['recorded_balances'] ?? null;
 $balancesEmpty = $funds !== null && $funds['service_cash'] === null && $funds['wallet_balance'] === null;
 ?>
 <section class="pos-panel gcash-overview-section gcash-funds-panel" aria-labelledby="gcash-admin-balances-title" data-fragment="balances">

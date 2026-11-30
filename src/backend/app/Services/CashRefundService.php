@@ -767,7 +767,14 @@ class CashRefundService
      */
     private function restockReturnedUnit(array $line, int $cashierId): void
     {
-        $this->ledger->restockReturnedLine($line, $cashierId);
+        try {
+            $this->ledger->restockReturnedLine($line, $cashierId);
+        } catch (DomainException $exception) {
+            $stmt = $this->pdo->prepare('SELECT product_name FROM products WHERE product_id = ?');
+            $stmt->execute([$line['product_id']]);
+            $label = $stmt->fetchColumn() ?: 'Product #' . $line['product_id'];
+            throw new DomainException($label . '. ' . $exception->getMessage(), 0, $exception);
+        }
     }
 
     /**

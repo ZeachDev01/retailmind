@@ -1,7 +1,7 @@
 <tbody id="gcash-admin-history-body" data-fragment="transactions-body">
-    <?php if ($overview === null): ?>
+    <?php if ($activity === null): ?>
         <tr><td colspan="8" role="alert">Transaction history unavailable for this selection. Try again.</td></tr>
-    <?php elseif (empty($overview['transactions'])): ?>
+    <?php elseif (empty($activity['transactions'])): ?>
         <tr>
             <td colspan="8" class="gcash-empty-msg gcash-empty-cell">
                 <div class="gcash-empty-state">
@@ -13,7 +13,7 @@
             </td>
         </tr>
     <?php else: ?>
-        <?php foreach ($overview['transactions'] as $tx): ?>
+        <?php foreach ($activity['transactions'] as $tx): ?>
             <tr tabindex="0" data-transaction="<?= gcash_admin_e(json_encode($tx, JSON_INVALID_UTF8_SUBSTITUTE)) ?>">
                 <td><?= gcash_admin_e($tx['time_formatted'] ?? $tx['created_at_formatted'] ?? $tx['created_at']) ?></td>
                 <td><code><?= gcash_admin_e($tx['reference_number'] ?: '—') ?></code></td>

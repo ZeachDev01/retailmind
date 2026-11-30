@@ -197,11 +197,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $updateData['product_image'] = $uploadedPhoto;
             }
 
-            $updated = $productService->updateProductCatalogDetails($productId, $updateData, (int)$_SESSION['user_id']);
+            $updated = $productService->updateProductCatalogDetails($productId, $updateData, (int)$_SESSION['user_id'], $isAjax);
             $warning = $updated['warning'] ?? null;
-            $updated['product_image'] = product_image_url($updated['product_image'] ?? null);
-
             if ($isAjax) {
+                $updated['product_image'] = product_image_url($updated['product_image'] ?? null);
                 header('Content-Type: application/json; charset=UTF-8');
                 echo json_encode([
                     'success' => true,
@@ -1590,22 +1589,12 @@ foreach ($products as $product) {
                             <tbody id="product-table-body">
                                 <?php foreach ($products as $product):
                                     $quantity = (int)($product['quantity_on_hand'] ?? 0);
-                                    $threshold = max((int)($product['reorder_level'] ?? 0), (int)($product['safety_stock'] ?? 0));
-                                    $stockState = $quantity <= 0 ? 'out' : ($quantity <= $threshold ? 'low' : 'available');
+                                    $stockState = $product['catalog_stock_state'];
                                     $barcode = trim((string)($product['barcode'] ?? ''));
-                                    $expiration = (string)($product['next_expiration_date'] ?? '');
-                                    $expiredQty = (int)($product['expired_quantity'] ?? 0);
-                                    $todayManila = \App\Services\PhilippineTime::today();
-                                    $todayTs = strtotime($todayManila);
-                                    $leadDays = (isset($product['warning_lead_time_days']) && $product['warning_lead_time_days'] !== null && $product['warning_lead_time_days'] !== '')
-                                        ? (int)$product['warning_lead_time_days']
-                                        : 30;
-                                    $limitTs = strtotime("+{$leadDays} days", $todayTs);
-                                    $expiring = $expiration !== '' && strtotime($expiration) !== false && strtotime($expiration) <= $limitTs && strtotime($expiration) >= $todayTs;
-                                    $isExpired = $expiredQty > 0;
+                                    $expiring = $product['catalog_expiring'];
                                     $status = (string)($product['status'] ?? 'active');
-                                    $displayStatus = $status !== 'active' ? 'inactive' : ($stockState === 'out' ? 'out' : ($isExpired ? 'expired' : ($stockState === 'low' ? 'low' : ($expiring ? 'expiring' : 'good'))));
-                                    $statusText = $status !== 'active' ? 'Inactive' : ($stockState === 'out' ? 'Out of stock' : ($isExpired ? 'Expired' : ($stockState === 'low' ? 'Low stock' : ($expiring ? 'Expiring soon' : 'Available'))));
+                                    $displayStatus = $product['catalog_badge'];
+                                    $statusText = $product['catalog_badge_text'];
                                 ?>
                                     <tr data-product-id="<?= (int)$product['product_id'] ?>"
                                         data-name="<?= htmlspecialchars(strtolower((string)$product['product_name']), ENT_QUOTES) ?>"
@@ -2941,6 +2930,9 @@ foreach ($products as $product) {
             row.dataset.price = String(product.unit_price || 0);
             row.dataset.cost = knownProductCost(product) ? String(product.cost_price) : '';
             row.dataset.status = product.status;
+            row.dataset.stock = String(product.quantity_on_hand || 0);
+            row.dataset.stockState = product.catalog_stock_state;
+            row.dataset.expiring = product.catalog_expiring ? '1' : '0';
             row.dataset.barcode = String(product.barcode || '').toLowerCase();
             row.dataset.search = [product.product_name, product.variant_label || '', product.sku || '', product.barcode || '', product.brand || ''].join(' ').toLowerCase();
             const copy = row.querySelector('.product-copy');
@@ -2977,31 +2969,13 @@ foreach ($products as $product) {
                 stockCell.innerHTML = `<span class="stock-value">${Number(product.quantity_on_hand || 0).toLocaleString()}</span>${packBreakdown}<br><small>Reorder at ${Number(product.reorder_level || 0).toLocaleString()}</small>`;
             }
             const statusCell = row.querySelector('.status-cell');
-            if (statusCell) {
-                let badgeClass = 'inactive';
-                let badgeText = 'Inactive';
-                if (product.status === 'active') {
-                    const quantity = Number(product.quantity_on_hand || 0);
-                    const threshold = Math.max(Number(product.reorder_level || 0), Number(product.safety_stock || 0));
-                    const stockState = quantity <= 0 ? 'out' : (quantity <= threshold ? 'low' : 'available');
-                    row.dataset.stockState = stockState;
-                    const isExpiring = row.dataset.expiring === '1';
-                    if (stockState === 'out') {
-                        badgeClass = 'out';
-                        badgeText = 'Out of stock';
-                    } else if (stockState === 'low') {
-                        badgeClass = 'low';
-                        badgeText = 'Low stock';
-                    } else if (isExpiring) {
-                        badgeClass = 'expiring';
-                        badgeText = 'Expiring soon';
-                    } else {
-                        badgeClass = 'good';
-                        badgeText = 'Available';
-                    }
-                }
-                statusCell.innerHTML = `<span class="status-badge ${badgeClass}">${escapeHtml(badgeText)}</span>`;
+            if (statusCell && product.catalog_badge) {
+                statusCell.innerHTML = '<span class="status-badge"></span>';
+                const badge = statusCell.firstElementChild;
+                badge.classList.add(product.catalog_badge);
+                badge.textContent = product.catalog_badge_text;
             }
+            applyFilters(false);
         }
 
         function updateReconcilePreview() {

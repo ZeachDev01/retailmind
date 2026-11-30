@@ -1,10 +1,10 @@
-<?php $activityEmpty = $overview !== null && (int)$overview['completed_exchange_count'] === 0; ?>
+<?php $activityEmpty = $activity !== null && (int)$activity['completed_exchange_count'] === 0; ?>
 <div class="pos-panel gcash-overview-section" id="gcash-completed-activity" role="group" aria-label="Completed activity" data-fragment="activity-metrics">
     <div class="pos-panel-header" <?= $activityEmpty ? 'hidden' : '' ?>>
         <div class="gcash-activity-header-badges">
             <?php
-            $totalGrossFees = ($overview !== null && isset($overview['gross_fees_cash'], $overview['gross_fees_wallet']))
-                ? (float)$overview['gross_fees_cash'] + (float)$overview['gross_fees_wallet']
+            $totalGrossFees = ($activity !== null && isset($activity['gross_fees_cash'], $activity['gross_fees_wallet']))
+                ? (float)$activity['gross_fees_cash'] + (float)$activity['gross_fees_wallet']
                 : null;
             ?>
             <?php if ($totalGrossFees !== null): ?>
@@ -13,7 +13,7 @@
                 </span>
             <?php endif; ?>
             <span class="gcash-badge gcash-total-badge" id="admin-total-tx-badge">
-                Completed exchanges: <strong id="admin-metric-total-tx"><?= $overview === null ? 'Unavailable' : (int)$overview['completed_exchange_count'] ?></strong>
+                Completed exchanges: <strong id="admin-metric-total-tx"><?= $activity === null ? 'Unavailable' : (int)$activity['completed_exchange_count'] ?></strong>
             </span>
         </div>
     </div>
@@ -25,7 +25,7 @@
                     <span class="gcash-card-label">Cash-in</span>
                 </div>
             </div>
-            <div class="gcash-card-value" id="admin-metric-cash-in-principal"><?= $overview === null ? 'Unavailable' : gcash_admin_money($overview['cash_in_principal']) ?></div>
+            <div class="gcash-card-value" id="admin-metric-cash-in-principal"><?= $activity === null ? 'Unavailable' : gcash_admin_money($activity['cash_in_principal']) ?></div>
         </div>
         <div class="gcash-card gcash-metric-card gcash-metric-cashout">
             <div class="gcash-metric-header">
@@ -34,7 +34,7 @@
                     <span class="gcash-card-label">Cash-out</span>
                 </div>
             </div>
-            <div class="gcash-card-value" id="admin-metric-cash-out-principal"><?= $overview === null ? 'Unavailable' : gcash_admin_money($overview['cash_out_principal']) ?></div>
+            <div class="gcash-card-value" id="admin-metric-cash-out-principal"><?= $activity === null ? 'Unavailable' : gcash_admin_money($activity['cash_out_principal']) ?></div>
         </div>
         <div class="gcash-card gcash-metric-card gcash-metric-cashfees">
             <div class="gcash-metric-header">
@@ -43,7 +43,7 @@
                     <span class="gcash-card-label">Cash fees</span>
                 </div>
             </div>
-            <div class="gcash-card-value gcash-income-value" id="admin-metric-gross-fees-cash"><?= $overview === null ? 'Unavailable' : gcash_admin_money($overview['gross_fees_cash']) ?></div>
+            <div class="gcash-card-value gcash-income-value" id="admin-metric-gross-fees-cash"><?= $activity === null ? 'Unavailable' : gcash_admin_money($activity['gross_fees_cash']) ?></div>
         </div>
         <div class="gcash-card gcash-metric-card gcash-metric-walletfees">
             <div class="gcash-metric-header">
@@ -52,7 +52,7 @@
                     <span class="gcash-card-label">Wallet fees</span>
                 </div>
             </div>
-            <div class="gcash-card-value gcash-income-value" id="admin-metric-gross-fees-wallet"><?= $overview === null ? 'Unavailable' : gcash_admin_money($overview['gross_fees_wallet']) ?></div>
+            <div class="gcash-card-value gcash-income-value" id="admin-metric-gross-fees-wallet"><?= $activity === null ? 'Unavailable' : gcash_admin_money($activity['gross_fees_wallet']) ?></div>
         </div>
     </div>
     <div class="gcash-empty-state gcash-activity-empty" <?= !$activityEmpty ? 'hidden' : '' ?>>

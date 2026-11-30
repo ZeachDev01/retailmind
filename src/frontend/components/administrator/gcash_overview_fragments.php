@@ -21,7 +21,8 @@ $config = require __DIR__ . '/../../../backend/config/gcash.php';
 $custody = new GCashLiveCustodySession($pdo);
 $report = (new AdminOverviewReport($custody, new GCashActivityScopeReport($pdo), new GCashExchangeReview($pdo, $config, $custody)))->forRequest($_GET, (string)current_role(), (int)($_SESSION['user_id'] ?? 0));
 
-$overview = $report->overview;
+$live = $report->live;
+$activity = $report->activity;
 $filterError = $report->filterError;
 $page = $report->page;
 $canMutate = current_role() === 'admin' && !(function_exists('is_remote_request') && is_remote_request());
@@ -30,10 +31,6 @@ header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store');
 
 require __DIR__ . '/../../../backend/app/Views/gcash/filter_error.php';
-if ($filterError !== null) {
-    exit;
-}
-
 require __DIR__ . '/../../../backend/app/Views/gcash/tab_badges.php';
 require __DIR__ . '/../../../backend/app/Views/gcash/session_status.php';
 require __DIR__ . '/../../../backend/app/Views/gcash/balances.php';

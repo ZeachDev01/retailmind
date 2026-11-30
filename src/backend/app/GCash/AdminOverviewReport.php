@@ -43,36 +43,22 @@ final class AdminOverviewReport
     /** Assembled admin overview (legacy shape). Caller enforces authorization. */
     public function overview(array $filters): array
     {
+        return $this->liveOverview() + $this->activity->filteredOverview($filters);
+    }
+
+    private function liveOverview(): array
+    {
         $custody = $this->custody->custodyOverviewState();
-        $activity = $this->activity->filteredOverview($filters);
         $unresolved = $this->review->unresolvedExchanges();
         $differences = $this->review->reconciliationDifferences();
 
         return $custody + [
-            'type_counts' => $activity['type_counts'],
-            'filtered_activity' => $activity['filtered_activity'],
-            'completed_exchange_count' => $activity['completed_exchange_count'],
-            'matching_record_count' => $activity['matching_record_count'],
-            'cash_in_principal' => $activity['cash_in_principal'],
-            'cash_out_principal' => $activity['cash_out_principal'],
-            'gross_fees_cash' => $activity['gross_fees_cash'],
-            'gross_fees_wallet' => $activity['gross_fees_wallet'],
-            'gross_fees_total' => $activity['gross_fees_total'],
-            'total_transactions' => $activity['total_transactions'],
-            'fees_charged' => $activity['fees_charged'],
-            'fees_returned' => $activity['fees_returned'],
-            'fees_after_returns' => $activity['fees_after_returns'],
             'unresolved_activity' => $unresolved,
             'needs_checking' => $unresolved,
             'unresolved_count' => count($unresolved),
             'needs_checking_count' => count($unresolved),
             'reconciliation_differences' => $differences,
             'differences_count' => count(array_filter($differences, static fn(array $difference): bool => empty($difference['is_reviewed']))),
-            'transactions' => $activity['transactions'],
-            'has_next' => $activity['has_next'],
-            'page' => $activity['page'],
-            'cashiers' => $activity['cashiers'],
-            'filters' => $activity['filters'],
         ];
     }
 
@@ -91,25 +77,35 @@ final class AdminOverviewReport
         $period = (string)$filters['period'];
         $startDate = (string)$filters['start_date'];
         $endDate = (string)$filters['end_date'];
-        $overview = null;
+        $live = null;
+        try {
+            $live = $this->liveOverview();
+        } catch (Throwable $exception) {
+            error_log('GCash live overview unavailable: ' . $exception->getMessage());
+        }
+
+        $activity = null;
         $filterError = null;
 
         try {
-            $overview = $this->overview($filters);
-            $period = (string)($overview['filters']['period'] ?? $period);
-            $startDate = (string)($overview['filters']['start_date'] ?? $startDate);
-            $endDate = (string)($overview['filters']['end_date'] ?? $endDate);
-            $cashierId = isset($overview['filters']['cashier_id']) ? (int)$overview['filters']['cashier_id'] : null;
+            $activity = $this->activity->filteredOverview($filters);
+            $period = (string)($activity['filters']['period'] ?? $period);
+            $startDate = (string)($activity['filters']['start_date'] ?? $startDate);
+            $endDate = (string)($activity['filters']['end_date'] ?? $endDate);
+            $cashierId = isset($activity['filters']['cashier_id']) ? (int)$activity['filters']['cashier_id'] : null;
         } catch (DomainException $exception) {
             $filterError = $exception->getMessage();
-        } catch (Throwable) {
-            $filterError = 'Unable to load GCash overview. Try again.';
+        } catch (Throwable $exception) {
+            error_log('GCash activity report unavailable: ' . $exception->getMessage());
+            $filterError = 'Unable to load the GCash activity report. Try again.';
         }
 
         return new AdminOverviewModel(
-            overview: $overview,
+            live: $live,
+            activity: $activity,
+            cashierOptions: $activity['cashiers'] ?? $this->activity->cashierOptions(),
             filters: $filters,
-            page: (int)($overview['page'] ?? $filters['page']),
+            page: (int)($activity['page'] ?? $filters['page']),
             activeTab: $activeTab,
             overviewFace: $isFilteredActivity ? 'activity' : 'balances',
             isFilteredActivity: $isFilteredActivity,

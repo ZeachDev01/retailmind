@@ -7,13 +7,14 @@ namespace App\GCash;
 /**
  * Resolved GCash Admin Overview state for one request.
  *
- * The page and the fragment endpoint both read this model, so filter
- * resolution and the single adminOverview() read live in one place.
+ * The page and fragment endpoint share independent live and activity reads.
  */
 final class AdminOverviewModel
 {
     public function __construct(
-        public readonly ?array $overview,
+        public readonly ?array $live,
+        public readonly ?array $activity,
+        public readonly array $cashierOptions,
         public readonly array $filters,
         public readonly int $page,
         public readonly string $activeTab,

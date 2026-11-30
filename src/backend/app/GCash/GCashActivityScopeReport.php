@@ -154,18 +154,6 @@ final class GCashActivityScopeReport
         $hasNext = count($rows) > $limit;
         $txs = array_slice($rows, 0, $limit);
 
-        $cashiers = [];
-        try {
-            $cashierStmt = $this->pdo->query(
-                "SELECT DISTINCT u.user_id, u.display_name, u.username
-                 FROM users u
-                 JOIN roles r ON u.role_id = r.role_id
-                 WHERE r.role_name = 'cashier' OR u.user_id IN (SELECT DISTINCT cashier_id FROM gcash_transactions)
-                 ORDER BY u.display_name ASC"
-            );
-            $cashiers = $cashierStmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (Throwable) {}
-
         return [
             'type_counts' => $typeCounts,
             'filtered_activity' => [
@@ -194,7 +182,7 @@ final class GCashActivityScopeReport
             'transactions' => $txs,
             'has_next' => $hasNext,
             'page' => $page,
-            'cashiers' => $cashiers,
+            'cashiers' => $this->cashierOptions(),
             'filters' => [
                 'period' => $period,
                 'start_date' => $startDate,
@@ -202,6 +190,23 @@ final class GCashActivityScopeReport
                 'cashier_id' => $cashierId,
             ],
         ];
+    }
+
+    public function cashierOptions(): array
+    {
+        $cashiers = [];
+        try {
+            $cashierStmt = $this->pdo->query(
+                "SELECT DISTINCT u.user_id, u.display_name, u.username
+                 FROM users u
+                 JOIN roles r ON u.role_id = r.role_id
+                 WHERE r.role_name = 'cashier' OR u.user_id IN (SELECT DISTINCT cashier_id FROM gcash_transactions)
+                 ORDER BY u.display_name ASC"
+            );
+            $cashiers = $cashierStmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable) {}
+
+        return $cashiers;
     }
 
     private function reportingRole(array $filters): ?string

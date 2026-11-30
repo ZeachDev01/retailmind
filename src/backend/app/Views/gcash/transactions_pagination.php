@@ -1,8 +1,8 @@
 <div data-fragment="transactions-pagination">
 <?php
-$rows = $overview['transactions'] ?? [];
+$rows = $activity['transactions'] ?? [];
 $pageSize = $report->filters['limit'] ?? 15;
-$totalRows = (int)($overview['matching_record_count'] ?? 0);
+$totalRows = (int)($activity['matching_record_count'] ?? 0);
 $totalPages = max(1, (int)ceil($totalRows / $pageSize));
 $page = min($totalPages, $page);
 $hasNext = $page < $totalPages;
