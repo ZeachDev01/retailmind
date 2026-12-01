@@ -13,29 +13,38 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     header('Allow: GET');
     exit;
 }
-$workspace = current_role();
-if (!in_array($workspace, ['admin', 'cashier', 'inventory_manager'], true)) {
+$role = current_role();
+if (!in_array($role, ['admin', 'cashier', 'inventory_manager', 'super_admin'], true)) {
     http_response_code(403);
-    echo json_encode(['error' => 'This workspace cannot view fiscal closing tasks.']);
+    echo json_encode(['error' => 'This workspace cannot view pending work.']);
     exit;
 }
 try {
     $userId = (int)$_SESSION['user_id'];
-    $items = (new \App\Services\FiscalPeriodClosingReminder($pdo))->synchronize($userId, $workspace);
-    $reminders = [];
-    foreach ($items as $item) {
-        if (!str_ends_with($item->key, '.blocked')) $reminders[$item->explanation] = $item->toArray();
+    $actionNeeded = (new \App\Services\ActionNeeded($pdo))->current($userId, $role);
+    $workHtml = null;
+    if (($_GET['include_work'] ?? '') === '1') {
+        $view_query = '';
+        ob_start();
+        try {
+            require __DIR__ . '/../../../backend/app/Views/action_needed_section.php';
+            $workHtml = trim(ob_get_contents());
+        } finally {
+            ob_end_clean();
+        }
     }
-    $shift = $workspace === 'cashier' ? (new \App\Services\CashierShiftService($pdo))->getOpenShift($userId) : null;
+    $shift = $role === 'cashier' ? (new \App\Services\CashierShiftService($pdo))->getOpenShift($userId) : null;
     echo json_encode([
-        'workspace' => $workspace,
-        'day' => (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('Y-m-d'),
+        'user' => $userId,
+        'workspace' => $role,
+        'day' => $actionNeeded['day'],
         'locked' => !empty($shift['locked_at']),
-        'reminders' => array_values($reminders),
-        'pending' => count((new NotificationService($pdo))->inAppWork($userId, $workspace, $items)),
-    ]);
+        'reminders' => $actionNeeded['reminders'],
+        'pending' => $actionNeeded['count'],
+        'work_html' => $workHtml,
+    ], JSON_THROW_ON_ERROR);
 } catch (Throwable $error) {
-    error_log('Fiscal closing information unavailable: ' . $error->getMessage());
+    error_log('Pending notifications unavailable: ' . $error->getMessage());
     http_response_code(503);
-    echo json_encode(['error' => 'Closing tasks are unavailable. Try again shortly.']);
+    echo json_encode(['error' => 'Pending work is unavailable. Try again shortly.']);
 }

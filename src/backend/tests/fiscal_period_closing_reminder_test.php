@@ -4,6 +4,7 @@ require_once __DIR__ . '/support/notification_schema.php';
 set_exception_handler(static function (Throwable $error): void { fwrite(STDERR, (string)$error . PHP_EOL); exit(1); });
 
 use App\Services\FiscalPeriodClosingReminder;
+use App\Services\ActionNeeded;
 use App\Attention\Clock;
 
 $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -21,7 +22,11 @@ $pdo->exec("CREATE TABLE roles (role_id INTEGER PRIMARY KEY, role_name TEXT);
     CREATE TABLE gcash_service_sessions (session_id INTEGER PRIMARY KEY, cashier_id INTEGER, status TEXT, opened_at TEXT);
     INSERT INTO gcash_service_sessions VALUES (1,1,'open','2026-11-25 10:00:00');
     CREATE TABLE inventory_counts (count_id INTEGER PRIMARY KEY, status TEXT, counted_at TEXT);
-    INSERT INTO inventory_counts VALUES (1,'pending','2026-11-25 10:00:00');");
+    INSERT INTO inventory_counts VALUES (1,'pending','2026-11-25 10:00:00');
+    CREATE TABLE attention_settings (setting_scope TEXT, setting_key TEXT, setting_value TEXT);
+    CREATE TABLE inventory_adjustments (adjustment_id INTEGER, reason TEXT, reported_at TEXT, status TEXT);
+    CREATE TABLE products (product_id INTEGER, product_name TEXT, sku TEXT, warning_lead_time_days INTEGER, supplier_pullout_eligible INTEGER);
+    CREATE TABLE product_batches (batch_id INTEGER, product_id INTEGER, batch_number TEXT, expiration_date TEXT, remaining_quantity INTEGER);");
 notification_test_schema($pdo);
 $pdo->exec('INSERT INTO user_roles (user_id,role_id) VALUES (5,4),(5,2)');
 $clock = new class implements Clock {
@@ -29,6 +34,7 @@ $clock = new class implements Clock {
     public function now(): DateTimeImmutable { return new DateTimeImmutable($this->time); }
 };
 $reminders = new FiscalPeriodClosingReminder($pdo, $clock);
+$actionNeeded = new ActionNeeded($pdo, $clock);
 $assert = static function (bool $ok, string $message): void {
     if (!$ok) throw new RuntimeException($message);
 };
@@ -36,10 +42,21 @@ $assert($reminders->synchronize(1, 'cashier') === [], 'No reminder before the Ph
 $clock->time = '2026-11-25 16:00:00 UTC';
 $own = $reminders->synchronize(1, 'cashier');
 $assert(count($own) === 2, 'At Philippine midnight, own open shift and GCash session need closing');
+$snapshot = $actionNeeded->current(1, 'cashier');
+$assert($snapshot['count'] === 2 && count($snapshot['groups']['tomorrow']) === 2 && count($snapshot['reminders']) === 2,
+    'The bell, list and popup use the same two distinct actions at the Manila day boundary');
+$assert($actionNeeded->current(2, 'cashier')['count'] === 1 && $actionNeeded->current(5, 'admin')['count'] === 0
+    && $actionNeeded->current(6, 'cashier')['count'] === 0, 'Action needed is scoped to the active assigned Workspace');
 $assert(count($reminders->synchronize(2, 'cashier')) === 1, 'Cashier sees only own work');
 $assert(count($reminders->synchronize(3, 'inventory_manager')) === 1, 'Inventory reviewer sees pending count');
 $assert(count($reminders->synchronize(4, 'admin')) === 1, 'Administrator gets period oversight');
-$assert(count($reminders->synchronize(5, 'inventory_manager')) === 1, 'Secondary assigned inventory role is eligible');
+$pdo->exec("INSERT INTO inventory_counts VALUES (2,'pending','2026-11-25 10:00:00')");
+$inventory = $actionNeeded->current(3, 'inventory_manager');
+$assert($inventory['count'] === 2 && count($inventory['reminders']) === 2
+    && $inventory['reminders'][0]['explanation'] === $inventory['reminders'][1]['explanation'],
+    'Different count records remain distinct even with identical reminder wording');
+$assert($actionNeeded->current(4, 'admin')['count'] === 1, 'Administrator reviews a Fiscal Period once across prerequisites');
+$assert(count($reminders->synchronize(5, 'inventory_manager')) === 2, 'Secondary assigned inventory role is eligible');
 $assert($reminders->synchronize(5, 'admin') === [], 'Unassigned workspace cannot access reminders');
 $assert($reminders->synchronize(6, 'cashier') === [], 'Disabled user cannot receive reminders');
 $assert($reminders->synchronize(1, 'super_admin') === [], 'No operational reminder in technical workspace');
@@ -49,18 +66,38 @@ $assert((int)$pdo->query('SELECT COUNT(*) FROM notifications')->fetchColumn() ==
 $assert((int)$pdo->query('SELECT SUM(email_pending) FROM notifications')->fetchColumn() === 0, 'Bell reminders never queue email');
 $pdo->exec('UPDATE notifications SET is_read = 1 WHERE user_id = 1');
 $assert(count($reminders->synchronize(1, 'cashier')) === 2, 'Reading does not resolve work or suppress daily popup');
+$assert($actionNeeded->current(1, 'cashier')['count'] === 2, 'Acknowledgement leaves live work pending');
+$clock->time = '2026-11-26 16:00:00 UTC';
+$assert(isset($actionNeeded->current(1, 'cashier')['groups']['today']), 'Due today starts at Manila midnight');
 $clock->time = '2026-11-28 04:00:00 UTC';
 $overdue = $reminders->synchronize(1, 'cashier');
 $assert(count($overdue) === 2 && $overdue[0]->severity === 'critical', 'First return after end still warns about unfinished work');
 $assert(str_contains($overdue[0]->explanation, '2026-11-27'), 'Reminder identifies period end date');
+$assert(isset($actionNeeded->current(1, 'cashier')['groups']['overdue'])
+    && isset($actionNeeded->current(4, 'admin')['groups']['blocked']), 'Overdue reconciliation and blocked period opening have distinct priorities');
 $pdo->exec("UPDATE cashier_shifts SET status = 'closed' WHERE cashier_id = 1;
     UPDATE gcash_service_sessions SET status = 'closed';");
-$assert($reminders->synchronize(1, 'cashier') === [], 'Completed work clears popup');
-$assert((int)$pdo->query('SELECT COUNT(*) FROM notifications WHERE user_id = 1 AND resolved_at IS NULL')->fetchColumn() === 0, 'Completed work resolves bell notices');
+$blocked = $actionNeeded->current(1, 'cashier');
+$assert($blocked['reminders'] === [] && $blocked['count'] === 1 && $blocked['groups']['blocked'][0]['owner'] === 'admin'
+    && $blocked['groups']['blocked'][0]['destination'] === null, 'Completion clears own work and leaves the Administrator blocker in the count with no popup');
+$assert((int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE user_id = 1 AND resolved_at IS NULL AND attention_key NOT LIKE '%.blocked'")->fetchColumn() === 0,
+    'Completed work resolves its notification history');
 $assert(count($reminders->synchronize(2, 'cashier')) === 1, 'Another cashier remains responsible');
 $pdo->exec("UPDATE fiscal_periods SET status = 'closed' WHERE period_id = 1");
 $assert(count($reminders->synchronize(2, 'cashier')) === 1, 'Legacy unfinished work is still visible after period finalization');
 $pdo->exec("UPDATE inventory_counts SET status = 'rejected'; UPDATE cashier_shifts SET status = 'closed';");
-$assert($reminders->synchronize(3, 'inventory_manager') === [], 'Resolving counts clears inventory reminder');
+$assert($actionNeeded->current(3, 'inventory_manager')['reminders'] === [], 'Resolving counts clears inventory popup');
 $assert($reminders->synchronize(4, 'admin') === [], 'Administrator reminder clears after all work completes');
+$pdo->exec("UPDATE fiscal_periods SET status = 'open' WHERE period_id = 2");
+$assert($actionNeeded->current(3, 'inventory_manager')['count'] === 0, 'Opening the successor clears the staff blocker');
+$pdo->exec("INSERT INTO notifications (user_id,type,title,message,reference_id,reference_type,attention_key,attention_severity,workspace)
+    VALUES (4,'attention','Stock Issue warning','Needs review',11,'stock_issue','store.inventory.warning.11','warning','admin'),
+           (4,'attention','Stock Issue critical','Needs review',11,'stock_issue','store.inventory.critical.11','critical','admin'),
+           (4,'attention','Another Stock Issue','Needs review',12,'stock_issue','store.inventory.warning.12','warning','admin');
+    INSERT INTO attention_states (user_id,attention_key,is_active) VALUES
+        (4,'store.inventory.warning.11',1),(4,'store.inventory.critical.11',1),(4,'store.inventory.warning.12',1);");
+$reviews = $actionNeeded->current(4, 'admin');
+$assert($reviews['count'] === 2 && array_keys($reviews['groups']) === ['review']
+    && array_column($reviews['groups']['review'], 'title') === ['Stock Issue critical', 'Another Stock Issue'],
+    'Equivalent alerts count once, with the most urgent first and no false blocker');
 echo "Fiscal period closing reminders: passed\n";

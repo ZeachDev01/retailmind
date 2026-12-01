@@ -197,6 +197,7 @@ $pdo->exec("CREATE TABLE cashier_shifts (
     shift_id INTEGER PRIMARY KEY AUTOINCREMENT,
     cashier_id INTEGER NOT NULL,
     status TEXT NOT NULL,
+    opened_at TEXT NULL,
     cash_variance REAL NULL,
     reviewed_at TEXT NULL,
     closed_at TEXT NULL
@@ -535,7 +536,10 @@ $pdo->exec("INSERT INTO attention_states (user_id, attention_key, fingerprint, n
     (2, 'store.forecasting.coldstart', 'fp-coldstart', 1000, 1, '2026-11-01 10:00:00', '2026-11-01 10:00:00', NULL),
     (2, 'store.forecasting.readiness', 'fp-readiness', 2000, 1, '2026-11-01 10:00:00', '2026-11-01 10:00:00', NULL)");
 
-$requiredTitles = array_column($notificationService->inAppWork(2, 'admin', [], []), 'title');
+$pdo->exec('CREATE TABLE gcash_service_sessions (session_id INTEGER, cashier_id INTEGER, opened_at TEXT, status TEXT);
+    CREATE TABLE inventory_counts (count_id INTEGER, counted_at TEXT, status TEXT)');
+$actionNeeded = (new \App\Services\ActionNeeded($pdo, $clock))->current(2, 'admin');
+$requiredTitles = array_column(array_merge([], ...array_values($actionNeeded['groups'])), 'title');
 $assert(!in_array('Store training is blocked by missing history', $requiredTitles, true), 'Action needed omits the legacy warning before any scheduled check');
 $pdo->exec("UPDATE notifications SET email_pending = 1 WHERE attention_key IN ('store.forecasting.readiness', 'store.forecasting.coldstart')");
 $retireReadiness = require __DIR__ . '/../database/migrations/202612010001_resolve_legacy_training_readiness.php';

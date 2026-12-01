@@ -5,6 +5,28 @@
     const key = 'retailmind.fiscal-closing.' + user + '.' + workspace;
     let loading = false;
     let shownDay = '';
+    function refreshWork(work, html) {
+        const template = document.createElement('template');
+        template.innerHTML = html;
+        const next = template.content.firstElementChild;
+        if (!next?.matches('.notification-required-work') || !work.isConnected) return;
+        for (const retry of next.querySelectorAll('.notification-work-state a')) {
+            retry.href = location.pathname + location.search + retry.hash;
+        }
+        if (work.isEqualNode(next)) return;
+
+        const focused = document.activeElement;
+        const restoreFocus = work.contains(focused);
+        const item = focused?.closest('[data-work-id]');
+        const scope = item ? next.querySelector('[data-work-id="' + CSS.escape(item.dataset.workId) + '"]') : next;
+        const link = focused?.getAttribute('href');
+        const replacement = restoreFocus && (link
+            ? Array.from(scope?.querySelectorAll('a') ?? []).find(anchor => anchor.getAttribute('href') === link)
+            : focused.id && next.querySelector('#' + CSS.escape(focused.id)));
+        work.replaceWith(next);
+        if (restoreFocus) (replacement || next.querySelector('#required-work-heading')).focus({preventScroll: true});
+    }
+
     function unsafe(status) {
         return document.hidden || status.locked || window.cartWorkspace?.busy ||
             document.activeElement?.id === 'cash-received' ||
@@ -18,17 +40,24 @@
         if (loading || document.hidden) return;
         loading = true;
         try {
-            const response = await fetch(endpoint, {credentials: 'same-origin', cache: 'no-store', headers: {'X-RetailMind-Background': '1'}});
+            const work = document.querySelector('.notification-required-work');
+            const url = new URL(endpoint, location.href);
+            if (work) url.searchParams.set('include_work', '1');
+            const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store', headers: {'X-RetailMind-Background': '1'}});
             if (!response.ok) return;
             const status = await response.json();
-            if (status.workspace !== workspace) return;
+            if (status.workspace !== workspace || String(status.user) !== user) return;
+            if (work !== document.querySelector('.notification-required-work')) return;
+            if (work && typeof status.work_html === 'string') refreshWork(work, status.work_html);
             for (const bell of document.querySelectorAll('.global-notification-button')) {
-                bell.querySelector('strong')?.remove();
-                bell.setAttribute('aria-label', 'Notifications' + (status.pending ? ': ' + status.pending + ' pending' : ''));
+                const label = 'Notifications' + (status.pending ? ': ' + status.pending + ' pending' : '');
+                if (bell.getAttribute('aria-label') === label) continue;
+                bell.setAttribute('aria-label', label);
                 if (status.pending) {
-                    const badge = document.createElement('strong');
+                    const badge = bell.querySelector('strong') ?? bell.appendChild(document.createElement('strong'));
                     badge.textContent = status.pending > 99 ? '99+' : status.pending;
-                    bell.append(badge);
+                } else {
+                    bell.querySelector('strong')?.remove();
                 }
             }
             if (!status.reminders.length || unsafe(status) || !window.Swal || shownDay === status.day) return;

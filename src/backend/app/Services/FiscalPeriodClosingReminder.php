@@ -23,11 +23,16 @@ final class FiscalPeriodClosingReminder
     /** @return AttentionItem[] Live work is independent of whether its notification was read. */
     public function synchronize(int $userId, string $workspace): array
     {
+        return array_column($this->refresh($userId, $workspace), 'reminder');
+    }
+
+    public function refresh(int $userId, string $workspace, ?\DateTimeImmutable $now = null): array
+    {
         if (!in_array($workspace, ['cashier', 'inventory_manager', 'admin'], true)
             || !(new \NotificationService($this->pdo))->inWorkspace($userId, $workspace)) {
             return [];
         }
-        $now = $this->clock->now()->setTimezone(new DateTimeZone('Asia/Manila'));
+        $now = ($now ?? $this->clock->now())->setTimezone(new DateTimeZone('Asia/Manila'));
         $prefix = match ($workspace) {
             'cashier' => 'cashier', 'inventory_manager' => 'inventory', default => 'oversight',
         };
@@ -37,7 +42,7 @@ final class FiscalPeriodClosingReminder
         $daysAhead = $workspace === 'admin'
             ? max(1, (int)(new AttentionSettingsService($this->pdo, $this->clock))->storeSettings()['fiscal_period_days_to_close'])
             : 1;
-        $query = $this->pdo->prepare("SELECT p.period_id, p.period_name, p.end_date, w.kind, w.record_id
+        $query = $this->pdo->prepare("SELECT p.period_id, p.period_name, p.end_date, p.status, w.kind, w.record_id
             FROM fiscal_periods p LEFT JOIN (
                 SELECT 'shift' AS kind, shift_id AS record_id, cashier_id AS owner_id, opened_at AS work_date
                 FROM cashier_shifts WHERE status = 'open'
@@ -66,28 +71,49 @@ final class FiscalPeriodClosingReminder
             $ended = $work['end_date'] < $today;
             $key = $scope . $work['period_id'] . ($workspace === 'admin' ? '' : '.' . ($work['kind'] ?? 'blocked')
                 . ($work['record_id'] === null ? '' : '.' . $work['record_id']));
-            [$action, $destination] = match ($workspace === 'admin' ? 'period' : $work['kind']) {
-                'shift' => ['Count your drawer and close your Cashier Shift.', 'components/cashier/shifts.php?tab=close'],
-                'gcash' => ['Reconcile and close your GCash session.', 'components/cashier/gcash.php'],
-                'count' => ['Review the pending Inventory Count.', 'components/inventory_management/inventory_counts.php'],
-                'period' => [$work['kind'] === null
+            $kind = $workspace === 'admin' ? 'period' : $work['kind'];
+            [$label, $action, $destination] = match ($kind) {
+                'shift' => ['Close Cashier Shift', 'Count your drawer and close your Cashier Shift.', 'components/cashier/shifts.php?tab=close'],
+                'gcash' => ['Reconcile GCash', 'Reconcile and close your GCash session.', 'components/cashier/gcash.php'],
+                'count' => ['Review Inventory Counts', 'Review the pending Inventory Count.', 'components/inventory_management/inventory_counts.php'],
+                'period' => ['Review fiscal period', $work['kind'] === null
                     ? 'Review this fiscal period and confirm the next one is ready.'
                     : 'Review open Cashier Shifts, GCash sessions and pending Inventory Counts.', 'components/system_administrator/fiscal_periods.php'],
-                default => ['Ask the Administrator to open a fiscal period so work can continue.', 'components/notification/notifications.php?category=fiscal_period'],
+                default => ['Ask the Administrator', 'Ask the Administrator to open a fiscal period so work can continue.', 'components/notification/notifications.php?category=fiscal_period'],
             };
-            $items[$key] = new AttentionItem(
+            $period = '“' . $work['period_name'] . '” · ' . $work['end_date'];
+            $message = ($kind === 'count' ? 'Review pending Inventory Count #' . $work['record_id'] . '.' : $action)
+                . ' New transactions need an open fiscal period.';
+            $reminder = new AttentionItem(
                 $key, $ended ? 'critical' : 'warning', 'fiscal',
                 match ($work['end_date']) {
                     $today => 'Fiscal period ends today',
                     $tomorrow => 'Fiscal period ends tomorrow',
                     default => $ended ? 'Fiscal period has ended' : 'Fiscal period ends soon',
                 },
-                $action . "\nNew transactions need an open fiscal period.\n\n“"
-                    . $work['period_name'] . '” · ' . $work['end_date'],
+                $action . "\nNew transactions need an open fiscal period.\n\n" . $period,
                 $now, $destination, null, true, 'fiscal_period', (int)$work['period_id'], 'fiscal_period', $work['end_date']
             );
+            $items[$key] = [
+                'id' => $kind === 'period' || $kind === null
+                    ? 'fiscal-period:' . $work['period_id'] . ':' . ($kind ?? 'ask-admin')
+                    : 'fiscal-' . $kind . ':' . $work['record_id'],
+                'title' => $reminder->title . ' · ' . $period,
+                'message' => $message,
+                'destination' => match ($kind) {
+                    null => null,
+                    'period' => $destination . '#period-heading-' . $work['period_id'],
+                    default => $destination,
+                },
+                'owner' => $kind === null ? 'admin' : $workspace,
+                'action' => $label,
+                'blocked' => $kind === null || ($kind === 'period' && $ended && $work['status'] === 'open'),
+                'due' => $work['end_date'],
+                'severity' => $reminder->severity,
+                'reminder' => $reminder,
+            ];
         }
-        (new AttentionNotificationService($this->pdo, $this->clock))->synchronize($userId, array_values($items), true, $scope, false);
+        (new AttentionNotificationService($this->pdo, $this->clock))->synchronize($userId, array_column($items, 'reminder'), true, $scope, false);
         return array_values($items);
     }
 }

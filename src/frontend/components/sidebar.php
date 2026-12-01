@@ -5,10 +5,9 @@ $role = current_role();
 $notificationCount = null;
 try {
     if (isset($pdo, $_SESSION['user_id'])) {
-        require_once __DIR__ . '/../../backend/app/Services/NotificationService.php';
-        $sidebarWork = !empty($notification_work_loaded) ? $required_work
-            : (new NotificationService($pdo))->inAppWork((int)$_SESSION['user_id'], (string)$role);
-        $notificationCount = $sidebarWork === null ? null : count($sidebarWork);
+        $sidebarWork = !empty($notification_work_loaded) ? $actionNeeded
+            : (new \App\Services\ActionNeeded($pdo))->current((int)$_SESSION['user_id'], (string)$role);
+        $notificationCount = $sidebarWork['count'] ?? null;
     }
 } catch (Throwable $e) {
     error_log('Pending notifications unavailable: ' . $e->getMessage());
@@ -544,7 +543,7 @@ cartWorkspace.bindNavigation();
 <script src="<?= sidebar_e(app_url('assets/js/shift-reminder.js') . '?v=' . filemtime(__DIR__ . '/../assets/js/shift-reminder.js')) ?>" data-endpoint="<?= sidebar_e(app_url('components/auth/shift_status.php')) ?>" data-close-url="<?= sidebar_e(app_url('components/cashier/shifts.php?tab=close')) ?>" data-cashier="<?= (int)$_SESSION['user_id'] ?>"></script>
 <?php endif; ?>
 
-<?php if (in_array($role, ['admin', 'cashier', 'inventory_manager'], true)): ?>
+<?php if (in_array($role, ['admin', 'cashier', 'inventory_manager', 'super_admin'], true)): ?>
 <script src="<?= sidebar_e(app_url('assets/js/fiscal-closing-reminder.js') . '?v=' . filemtime(__DIR__ . '/../assets/js/fiscal-closing-reminder.js')) ?>" data-endpoint="<?= sidebar_e(app_url('components/auth/fiscal_closing_status.php')) ?>" data-tasks-url="<?= sidebar_e(app_url('components/notification/notifications.php?category=fiscal_period')) ?>" data-user="<?= (int)$_SESSION['user_id'] ?>" data-workspace="<?= sidebar_e($role) ?>"></script>
 <?php endif; ?>
 

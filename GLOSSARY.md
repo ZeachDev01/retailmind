@@ -494,6 +494,10 @@ _Avoid_: Custom icon component, unstandardized badge color
 An actionable store-wide or platform-level condition (such as overdue high-value Stock Issues, unreviewed cash variances, or approaching Fiscal Period closures) highlighted on an Administrator or Super Administrator dashboard for review. Normal waiting states and records of routine activity are not Attention Items.
 _Avoid_: Notification (when referring to dashboard alerts), Task, To-do
 
+**Action needed**:
+The pending issues that the active Workspace can act on or that currently block its work. Each issue and next action pair counts once until the underlying issue is resolved.
+_Avoid_: Unread Notifications, Notification History
+
 **Notification Acknowledgement**:
 A staff member's read status for a Notification in the active Workspace. Marking a Notification as read preserves its history and the current status of any underlying condition.
 _Avoid_: Clear (when the intent is to mark as read), resolve alert

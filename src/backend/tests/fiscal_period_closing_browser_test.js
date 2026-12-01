@@ -113,7 +113,31 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await work.getByRole('link', {name: 'Review Inventory Counts', exact: true}).click();
         await page.waitForURL('**/inventory_management/inventory_counts.php');
         assert.equal((await context.request.post(statusURL)).status(), 405);
+        await page.goto('/components/notification/notifications.php?category=fiscal_period');
+        const reviewCount = work.getByRole('link', {name: 'Review Inventory Counts', exact: true});
+        const sectionCount = work.locator('.notification-required-count');
+        await expect(reviewCount).toBeVisible();
+        await expect(sectionCount).toHaveText('2');
+        await reviewCount.focus();
+        const liveStatus = statusURL + '?include_work=1';
+        const checkLive = () => Promise.all([
+            page.waitForResponse(response => response.url().endsWith(liveStatus)),
+            page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))),
+        ]);
+        await checkLive();
+        const interrupted = '**' + statusURL + '?include_work=1';
+        await page.route(interrupted, route => route.fulfill({status: 503}));
         fixture('resolved');
+        await checkLive();
+        await expect(reviewCount).toBeFocused();
+        await expect(sectionCount).toHaveText('2');
+        await page.unroute(interrupted);
+        await checkLive();
+        await expect(reviewCount).toHaveCount(0);
+        await expect(work).toContainText('Ask the Administrator to open a fiscal period');
+        await expect(work.getByRole('heading', {name: 'Action needed', exact: true})).toBeFocused();
+        await expect(sectionCount).toHaveText('2');
+        await expect(page.locator('.global-topbar .global-notification-button')).toHaveAttribute('aria-label', 'Notifications: 2 pending');
         const status = await (await context.request.get(statusURL)).json();
         assert.equal(status.reminders.length, 0, 'An affected-staff advisory does not open a closing modal');
         assert.equal(status.pending, 2, 'One affected-period advisory and the unrelated open Stock Issue remain pending');
@@ -140,8 +164,17 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await retry.click();
         await expect(page.locator('#period-heading-1')).toBeFocused();
         assert.equal(new URL(page.url()).hash, '#period-heading-1');
+        await login('super_admin');
+        await page.goto('/components/notification/notifications.php');
+        const platformResponse = await context.request.get(liveStatus);
+        assert.equal(platformResponse.status(), 200);
+        const platform = await platformResponse.json();
+        assert.equal(platform.workspace, 'super_admin');
+        assert.equal(platform.reminders.length, 0);
+        assert.ok(platform.work_html.includes('Action needed'));
+        await expect(work.locator('.notification-required-count')).toHaveText(String(platform.pending));
         assert.deepEqual(errors, []);
-        console.log('Fiscal closing browser: passed (roles, daily popup, bell, lock/dialog deferral, responsive themes, real GCash close with posting blocked)');
+        console.log('Fiscal closing browser: passed (Workspace routing, live list and bell parity, retry, focus, popup, themes, GCash closure)');
     } finally {
         if (browser) await browser.close();
         if (server) server.kill();
