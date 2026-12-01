@@ -100,12 +100,22 @@ $autoPrint = !empty($_GET['autoprint']) && $printableProducts;
     <?php if ($printableProducts): ?>
         <section class="sheet" aria-label="Barcode label sheet">
             <?php foreach ($printableProducts as $item): ?>
+                <?php
+                $barcode = trim((string)$item['barcode']);
+                $sku = trim((string)($item['sku'] ?? ''));
+                $price = (float)$item['unit_price'];
+                ?>
                 <?php for ($index = 0; $index < $quantity; $index++): ?>
                     <article class="barcode-label">
                         <div class="label-product" title="<?= htmlspecialchars($item['product_name']) ?>"><?= htmlspecialchars($item['product_name']) ?></div>
+                        <div class="label-price<?= $price > 0 ? '' : ' label-price-unset' ?>"><?= $price > 0 ? '₱' . number_format($price, 2) : 'Price not set' ?></div>
                         <?= $item['_barcode_svg'] ?>
-                        <div class="label-code"><?= htmlspecialchars($item['barcode']) ?></div>
-                        <div class="label-footer"><span><?= htmlspecialchars($item['brand'] ?: ($item['category_name'] ?: 'RetailMind')) ?></span><span class="label-price">₱<?= number_format((float)$item['unit_price'], 2) ?></span></div>
+                        <div class="label-footer">
+                            <span class="label-code" title="<?= htmlspecialchars($barcode) ?>"><?= htmlspecialchars($barcode) ?></span>
+                            <?php if ($sku !== '' && $sku !== $barcode): ?>
+                                <span title="<?= htmlspecialchars($sku) ?>">SKU: <?= htmlspecialchars($sku) ?></span>
+                            <?php endif; ?>
+                        </div>
                     </article>
                 <?php endfor; ?>
             <?php endforeach; ?>

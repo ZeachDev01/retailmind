@@ -436,6 +436,9 @@ _Avoid_: Pack selling price, selling price
 The price charged to a customer for one Base Unit. Markup may help determine it, but the Inventory Manager chooses the price.
 _Avoid_: Cost price, Sales Pack price
 
+**Barcode Label**:
+A printable label for a Product that shows its name, individual item barcode, and Selling Price per Piece at printing time. A distinct SKU identifies the Product alongside the barcode.
+
 **Confirmed Zero Cost**:
 A Product purchase cost explicitly confirmed as zero because the goods were received free. It is distinct from a cost that has not yet been entered or verified.
 _Avoid_: Missing cost, unknown cost, default zero cost

@@ -191,6 +191,14 @@ const fixture = action => {
                 if(await print.count()) { await print.first().click(); assert.equal(await page.evaluate(()=>window.printCalls),1,'Explicit action alone invokes report print'); }
                 await page.reload(); assert.equal(await control().evaluate(el => el.dataset.themeMode || el.dataset.themeCurrent),'dark','Report choice survives reload');
                 assert.equal(await content.innerText(),rendered,'Theme/printing preserves report values');
+                if (route.includes('print_barcodes')) {
+                    await page.goto('/components/inventory_management/print_barcodes.php?product_ids=1,100');
+                    const labels = page.locator('.barcode-label');
+                    assert.deepEqual(await labels.locator('.label-price').allTextContents(), ['₱25.00', '₱2.50']);
+                    assert.deepEqual(await labels.locator('.label-code').allTextContents(), ['THEME-BARCODE', 'REPORT-100']);
+                    assert.equal(await labels.nth(0).getByText('SKU: THEME-ITEM', {exact: true}).count(), 1);
+                    assert.equal(await labels.nth(1).getByText(/^SKU:/).count(), 0);
+                }
             }
             assert.deepEqual(JSON.parse(fixture('inventory_state')),records,'Report appearance/printing preserves inventory, purchasing and forecasts');
             assert.deepEqual(JSON.parse(fixture('cashier_state')),transactions,'Report appearance/printing preserves transactions');
