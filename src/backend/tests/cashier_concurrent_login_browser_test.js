@@ -11,11 +11,14 @@ const startServer = require('./support/concurrent_login_server');
         const b = await browser.newContext();
         oldPage = await a.newPage();
         newPage = await b.newPage();
-        async function login(page) {
-            await page.goto(server.origin + '/?login=1');
+        async function login(page, reload = true) {
+            if (reload) await page.goto(server.origin + '/?login=1');
             await page.locator('#landing-login-username').fill(server.username('cashier'));
             await page.locator('#landing-login-password').fill(server.password);
-            await page.getByRole('button', {name: 'Log in', exact: true}).click();
+            await Promise.all([
+                page.waitForResponse(response => response.request().redirectedFrom()?.method() === 'POST'),
+                page.getByRole('button', {name: 'Log in', exact: true}).click(),
+            ]);
         }
         await oldPage.clock.install();
         await login(oldPage);
@@ -38,19 +41,31 @@ const startServer = require('./support/concurrent_login_server');
         await oldPage.getByRole('button', {name: 'Reject login', exact: true}).click();
         await newPage.getByRole('alert').filter({hasText: 'expired or was rejected'}).waitFor();
         assert.equal((await a.request.get(server.origin + '/protected')).status(), 200);
-        await login(newPage);
+        await login(newPage, false);
+        await newPage.getByRole('alert').filter({hasText: 'Confirm this login'}).waitFor();
+        await login(newPage, false);
         await newPage.getByRole('alert').filter({hasText: 'Confirm this login'}).waitFor();
         await oldPage.clock.runFor(31000);
+        await oldPage.getByRole('heading', {name: 'Is this you?'}).waitFor();
+        const retry = await browser.newContext();
+        newPage = await retry.newPage();
+        await login(newPage);
+        await newPage.getByRole('alert').filter({hasText: 'Confirm this login'}).waitFor();
+        const [staleApproval] = await Promise.all([
+            oldPage.waitForResponse(response => response.url().endsWith('/components/auth/cashier_login.php')),
+            oldPage.getByRole('button', {name: 'Continue on other device', exact: true}).click(),
+        ]);
+        assert.equal(staleApproval.status(), 409, 'A confirmation for the lost session cannot approve the new request');
         await oldPage.getByRole('heading', {name: 'Is this you?'}).waitFor();
         await oldPage.getByRole('button', {name: 'Continue on other device', exact: true}).click();
         await newPage.getByRole('heading', {name: 'Authenticated: cashier'}).waitFor();
         await oldPage.waitForURL(/login=1/);
         assert.equal((await a.request.get(server.origin + '/protected', {maxRedirects: 0})).status(), 302);
-        await b.setOffline(true);
+        await retry.setOffline(true);
         await fetch(server.origin + '/fixture-expire');
         await login(oldPage);
         await oldPage.getByRole('heading', {name: 'Authenticated: cashier'}).waitFor();
-        await b.setOffline(false);
+        await retry.setOffline(false);
         await newPage.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
         await newPage.waitForURL(/login=1/);
         console.log('Cashier concurrent login browser: passed');

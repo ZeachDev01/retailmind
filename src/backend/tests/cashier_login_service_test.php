@@ -14,7 +14,9 @@ $check = static function (bool $condition, string $message): void {
 };
 $check($service->request(1, 1, 'device-a') === 'ready', 'First login gets access');
 $check($service->request(1, 1, 'device-b') === 'waiting', 'Second login needs approval');
-$check($service->request(1, 1, 'device-c') === 'busy', 'Third login cannot replace a pending request');
+$check($service->request(1, 1, 'device-c') === 'waiting', 'A fresh login can replace an unapproved request');
+$check($service->claim(1, 1, 'device-b') === 'expired', 'A replaced request cannot claim access');
+$check($service->request(1, 1, 'device-b') === 'waiting', 'The first requesting device can submit a fresh request');
 $check($service->request(2, 1, 'other-cashier') === 'ready', 'Different cashiers can work together');
 $check($service->claim(1, 1, 'device-b') === 'waiting', 'Credentials alone cannot approve login');
 $request = $service->pending(1, 'device-a');
@@ -46,4 +48,10 @@ $pdo->exec('UPDATE cashier_login_sessions SET pending_until = ' . time() . ' WHE
 $check($service->claim(1, 2, 'device-g') === 'expired', 'Expired request cannot log in');
 $service->release(1, 'device-f');
 $check($service->request(1, 2, 'device-h') === 'ready', 'Logout releases login immediately');
+$check($service->request(1, 2, 'device-i') === 'waiting', 'Another device can request a transfer');
+$check($service->decide(1, 'device-h', $service->pending(1, 'device-h'), true), 'Owner approves a second transfer');
+$check($service->request(1, 2, 'device-j') === 'busy', 'Approval holds access for the waiting device until it expires');
+$pdo->exec('UPDATE cashier_login_sessions SET pending_until = ' . time() . ' WHERE user_id = 1');
+$check($service->claim(1, 2, 'device-i') === 'expired', 'Abandoned approval expires');
+$check($service->request(1, 2, 'device-j') === 'ready', 'Abandoned approval cannot block a fresh login');
 echo "Cashier login service: passed\n";

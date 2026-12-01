@@ -39,21 +39,27 @@ final class CashierLoginService
             && time() - (int)$row['authenticated_at'] < max(1, (int)Environment::get('SESSION_ABSOLUTE_LIFETIME', 43200));
     }
 
-    public function request(int $userId, int $version, string $token): string
+    public function request(int $userId, int $version, string $token, ?string $pendingToken = null): string
     {
-        return $this->locked($userId, function (?array $row, array $user) use ($userId, $version, $token): string {
+        return $this->locked($userId, function (?array $row, array $user) use ($userId, $version, $token, $pendingToken): string {
             if (($user['status'] ?? '') !== 'active' || (int)$user['session_version'] !== $version) {
                 throw new RuntimeException('Account access changed. Please sign in again.');
             }
             $hash = hash('sha256', $token);
-            if (!$this->active($row, $user)) {
+            $hasPending = (int)($row['pending_until'] ?? 0) > time();
+            if (!$this->active($row, $user) || ((int)$row['approved'] === 1 && !$hasPending)) {
                 $this->pdo->prepare('DELETE FROM cashier_login_sessions WHERE user_id = ?')->execute([$userId]);
                 $this->pdo->prepare('INSERT INTO cashier_login_sessions
                     (user_id, owner_hash, session_version, authenticated_at, last_activity) VALUES (?, ?, ?, ?, ?)')
                     ->execute([$userId, $hash, $version, time(), time()]);
                 return 'ready';
             }
-            if ((int)($row['pending_until'] ?? 0) > time()) return 'busy';
+            if ($hasPending) {
+                if ($pendingToken !== null && hash_equals($row['pending_hash'], hash('sha256', $pendingToken))) {
+                    return 'resume';
+                }
+                if ((int)$row['approved'] === 1) return 'busy';
+            }
             $this->pdo->prepare('UPDATE cashier_login_sessions SET pending_hash = ?, pending_until = ?, approved = 0 WHERE user_id = ?')
                 ->execute([$hash, time() + 300, $userId]);
             return 'waiting';

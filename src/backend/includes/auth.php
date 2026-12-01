@@ -242,6 +242,7 @@ function user_role_names(PDO $pdo, int $userId, ?string $fallbackRole = null): a
 function login_user(PDO $pdo, string $identifier, string $password): bool
 {
     unset($_SESSION['_flash_login_success']);
+    $pending = $_SESSION['_cashier_login_pending'] ?? null;
     unset($_SESSION['_cashier_login_pending']);
     $identifier = trim($identifier);
 
@@ -288,8 +289,11 @@ function login_user(PDO $pdo, string $identifier, string $password): bool
         $assignedRoles = user_role_names($pdo, (int)$user['user_id'], (string)$user['role_name']);
         if ($user['role_name'] !== 'super_admin' && in_array('cashier', $assignedRoles, true)) {
             $token = bin2hex(random_bytes(32));
+            $pendingToken = $pending && $pending['user_id'] === (int)$user['user_id']
+                && $pending['version'] === (int)$user['session_version'] && $pending['until'] > time()
+                ? $pending['token'] : null;
             $state = (new App\Services\CashierLoginService($pdo))->request(
-                (int)$user['user_id'], (int)$user['session_version'], $token
+                (int)$user['user_id'], (int)$user['session_version'], $token, $pendingToken
             );
             if ($state !== 'ready') {
                 if ($state === 'waiting') {
@@ -299,10 +303,12 @@ function login_user(PDO $pdo, string $identifier, string $password): bool
                         'version' => (int)$user['session_version'], 'token' => $token,
                         'until' => time() + 300,
                     ];
+                } elseif ($state === 'resume') {
+                    $_SESSION['_cashier_login_pending'] = $pending;
                 }
-                $_SESSION['_login_error'] = $state === 'waiting'
-                    ? 'Confirm this login on your other device. This request expires in 5 minutes.'
-                    : 'Another login request is already waiting. Please try again shortly.';
+                $_SESSION['_login_error'] = $state === 'busy'
+                    ? 'Another browser already has approval. Finish signing in there or try again after the request expires.'
+                    : 'Confirm this login on your other device. This request expires in 5 minutes.';
                 return false;
             }
             $_SESSION['_cashier_login_token'] = $token;

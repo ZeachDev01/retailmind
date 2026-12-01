@@ -11,6 +11,7 @@
     async function confirmLogin(request) {
         if (prompting || !window.Swal || Swal.isVisible()) return;
         prompting = true;
+        let requestChanged = false;
         try {
             const result = await Swal.fire({
                 title: 'Is this you?',
@@ -18,12 +19,17 @@
                 icon: 'question', showCancelButton: true,
                 confirmButtonText: 'Continue on other device', cancelButtonText: 'Reject login',
                 allowOutsideClick: false, allowEscapeKey: false,
+                didClose: () => { if (requestChanged) void check(); },
                 preConfirm: async () => {
                     try {
                         const response = await fetch(config.transfer, {
                             method: 'POST', credentials: 'same-origin', cache: 'no-store',
                             body: new URLSearchParams({csrf_token: config.csrf, action: 'approve', request}),
                         });
+                        if (response.status === 409) {
+                            requestChanged = true;
+                            return true;
+                        }
                         if (!response.ok) throw new Error();
                         return true;
                     } catch (_) {
@@ -32,10 +38,10 @@
                     }
                 },
             });
-            if (result.isConfirmed) {
+            if (result.isConfirmed && !requestChanged) {
                 ended = true;
                 location.replace(config.login);
-            } else {
+            } else if (result.dismiss === Swal.DismissReason.cancel) {
                 await fetch(config.transfer, {
                     method: 'POST', credentials: 'same-origin', cache: 'no-store',
                     body: new URLSearchParams({csrf_token: config.csrf, action: 'reject', request}),
