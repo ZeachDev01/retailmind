@@ -122,7 +122,7 @@ section('Update Store Settings', 'Administrator > Store Administration > Store S
 'Select Save settings and confirm success. Change thresholds deliberately because they affect which operational exceptions need attention.']),
 section('Manage Fiscal Periods', 'Administrator > Store Administration > Fiscal Periods', [
 'Enter a period name, start date, and end date, then select Create period.',
-'Review the period and unresolved operational responsibilities before selecting Close period or Lock period.',
+'Review the period and resolve unfinished work before selecting Close period.',
 'Treat closure and locking as controlled accounting actions. Resolve blocking shifts, custody issues, or other messages before continuing.']))
 
 page('Administrator oversight and reporting',

@@ -35,6 +35,7 @@ const ui = fs.readFileSync('src/frontend/assets/js/ui.js', 'utf8');
         for (const width of [375, 1440]) {
             await page.setViewportSize({width, height: 900});
             await page.setContent(rendered.stdout.replace('</head>', `<style>${css}</style><script>${ui}</script></head>`));
+            assert.equal(await page.getByText('Calendar dates and weekly operating schedules provide trading availability context').count(), 0, 'Store Calendar must omit the Demand Forecast note');
             const editor = page.locator('#calendar-editor');
             assert.equal(await editor.isVisible(), false);
             for (const [day, status] of [['06', 'open'], ['07', 'closed'], ['08', 'holiday'], ['09', 'exceptional_closure'], ['10', 'open']]) {

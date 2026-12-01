@@ -55,7 +55,7 @@ final class OperationalDataResetService
             $blockers[] = 'Close all cashier shifts before resetting data.';
         }
         if ((int)($row['protected_periods'] ?? 0) > 0) {
-            $blockers[] = 'Fiscal records are protected. Reopen and unlock fiscal periods before resetting data.';
+            $blockers[] = 'Operational data cannot be reset while finalized fiscal periods exist.';
         }
         return $blockers;
     }

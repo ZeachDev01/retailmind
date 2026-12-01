@@ -41,6 +41,10 @@ function fixture(action) {
         await Promise.all([page.waitForURL(url => url.pathname.includes('/components/')), page.getByRole('button', {name: 'Log in', exact: true}).click()]);
         await page.goto('/components/system_administrator/fiscal_periods.php');
         await expect(page.getByRole('heading', {name: 'Fiscal Periods', exact: true})).toBeVisible();
+        const legacyPeriod = page.getByRole('article', {name: 'Report February'});
+        await expect(legacyPeriod.locator('.fiscal-status-badge.closed')).toHaveText('Closed');
+        await expect(page.locator('.fiscal-summary-item.is-closed strong')).toHaveText('2');
+        await expect(page.getByText('Locked', {exact: true})).toHaveCount(0);
         await page.screenshot({path: path.join(output, 'current.png'), fullPage: true});
         await expect(page.getByRole('navigation', {name: 'Store configuration sections'})).toHaveCount(0);
         for (const theme of ['light', 'dark']) {
@@ -61,6 +65,7 @@ function fixture(action) {
         }
         await page.getByRole('link', {name: 'View records for Report January', exact: true}).click();
         await expect(page.locator('#fiscal_period_id')).toHaveValue('101');
+        await expect(page.locator('#fiscal_period_id option[value="102"]')).toHaveText('Report February · Closed');
         await expect(page.locator('#from')).toHaveValue('2020-01-01');
         await expect(page.locator('#to')).toHaveValue('2020-01-31');
         await expect(page.locator('#from')).toHaveAttribute('readonly', '');

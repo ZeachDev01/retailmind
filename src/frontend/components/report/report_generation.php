@@ -1211,8 +1211,10 @@ $reportScopeLabel = $hasSpecificShift ? 'Shift #' . $cashierShiftId : $printRang
                         <label for="fiscal_period_id">Fiscal period</label>
                         <select id="fiscal_period_id" name="fiscal_period_id">
                             <option value="">Custom dates</option>
-                            <?php foreach ($fiscalPeriods as $fiscalPeriod): ?>
-                                <option value="<?= (int)$fiscalPeriod['period_id'] ?>" <?= $fiscalPeriodRequest === (string)$fiscalPeriod['period_id'] ? 'selected' : '' ?>><?= htmlspecialchars($fiscalPeriod['period_name'] . ' · ' . ucfirst($fiscalPeriod['status'])) ?></option>
+                            <?php foreach ($fiscalPeriods as $fiscalPeriod):
+                                $status = $fiscalPeriod['status'] === 'locked' ? 'closed' : $fiscalPeriod['status'];
+                            ?>
+                                <option value="<?= (int)$fiscalPeriod['period_id'] ?>" <?= $fiscalPeriodRequest === (string)$fiscalPeriod['period_id'] ? 'selected' : '' ?>><?= htmlspecialchars($fiscalPeriod['period_name'] . ' · ' . ucfirst($status)) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>

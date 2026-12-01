@@ -311,7 +311,6 @@ $auditCases = [
     'Scheduled creation' => ['open', fn() => $guard->createPeriod('December', '2026-12-01', '2026-12-31', 7, '2026-11-10')],
     'Fiscal period schedule generated' => [null, fn() => $guard->generatePeriodSchedule(4, '', 7, '2026-11-10')],
     'Fiscal-period closing' => ['open', fn() => $guard->closePeriod(1, 7, '2026-12-01')],
-    'Fiscal period locked' => ['closed', fn() => $guard->lockPeriod(1, 7)],
     'Fiscal period end-date amended' => ['open', fn() => $guard->amendOpenEndDate(1, '2026-11-29', 7)],
     'Scheduled fiscal period end date amended' => ['scheduled', fn() => $guard->amendScheduledEndDate(1, '2026-11-29', 7)],
     'Fiscal period opened' => ['scheduled', fn() => $guard->openScheduledPeriod(1, 7, '2026-11-10')],
@@ -345,7 +344,7 @@ foreach ($auditCases as $action => [$status, $change]) {
         $assert($after['status'] === 'scheduled', 'Creation audit records the actual scheduled status');
     } elseif ($action === 'Fiscal period schedule generated') {
         $assert(count($after) === 4 && (int)$log['record_id'] === (int)$after[3]['period_id'], 'One schedule audit contains all periods and references the last');
-    } elseif ($action === 'Fiscal-period closing' || $action === 'Fiscal period locked') {
+    } elseif ($action === 'Fiscal-period closing') {
         $saved = $pdo->query('SELECT * FROM fiscal_periods WHERE period_id = 1')->fetch(PDO::FETCH_ASSOC);
         $assert($after === $saved && json_decode($log['previous_value'], true) === $before[0], "$action records actual before and after state");
     } elseif (str_contains($action, 'amended')) {

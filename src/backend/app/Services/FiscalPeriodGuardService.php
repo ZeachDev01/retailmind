@@ -371,29 +371,6 @@ class FiscalPeriodGuardService
         $this->notifyClosedManually($period);
     }
 
-    public function lockPeriod(int $periodId, int $actorId): void
-    {
-        \App\Store\StoreWriteGate::begin($this->pdo);
-        try {
-            $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $stmt = $this->pdo->prepare('SELECT * FROM fiscal_periods WHERE period_id = ?' . $lock);
-            $stmt->execute([$periodId]);
-            $period = $stmt->fetch(PDO::FETCH_ASSOC);
-            $update = $this->pdo->prepare("UPDATE fiscal_periods SET status = 'locked' WHERE period_id = ? AND status = 'closed'");
-            $update->execute([$periodId]);
-            if ($update->rowCount() !== 1) {
-                throw new RuntimeException('Only a closed fiscal period can be locked.');
-            }
-            $this->record('Fiscal period locked', $actorId, $periodId, $period, array_replace($period, ['status' => 'locked']));
-            $this->pdo->commit();
-        } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
-    }
-
     /**
      * Open a scheduled period that has reached its start date.
      */

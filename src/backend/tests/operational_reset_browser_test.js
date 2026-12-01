@@ -142,7 +142,7 @@ const fixture = action => {
         assert.deepEqual(JSON.parse(fixture('reset_state')), before, 'Wrong confirmation must preserve all data');
         fixture('reset_fiscal_block');
         response = await submit(data.password);
-        assert.match(await response.text(), /Reopen and unlock fiscal periods/);
+        assert.match(await response.text(), /Operational data cannot be reset while finalized fiscal periods exist/);
         assert.deepEqual(JSON.parse(fixture('reset_state')), before, 'Closed fiscal records must prevent reset');
         fixture('reset_fiscal_open');
         const training = spawn(php, ['src/backend/tests/support/theme_fixture.php', 'reset_forecast_lock', database], { env });

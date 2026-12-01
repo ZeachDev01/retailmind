@@ -49,20 +49,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = $e->getMessage();
             }
         }
-    } elseif ($_POST['action'] === 'lock') {
-        verify_csrf_token($_POST['csrf_token'] ?? '');
-
-        $period_id = (int)($_POST['period_id'] ?? 0);
-        if ($period_id <= 0) {
-            $error = 'Invalid period';
-        } else {
-            try {
-                (new FiscalPeriodGuardService($pdo))->lockPeriod($period_id, (int)$_SESSION['user_id']);
-                $message = "Fiscal period locked successfully";
-            } catch (Throwable $e) {
-                $error = $e->getMessage();
-            }
-        }
     } elseif ($_POST['action'] === 'amend_end') {
         verify_csrf_token($_POST['csrf_token'] ?? '');
         $period_id = (int)($_POST['period_id'] ?? 0);
@@ -181,10 +167,6 @@ $periods = $periods_stmt->fetchAll();
             background: #fff3cd;
             color: #856404;
         }
-        .status-badge.locked {
-            background: #f8d7da;
-            color: #721c24;
-        }
         .period-details {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -221,18 +203,6 @@ $periods = $periods_stmt->fetchAll();
         }
         .btn-close:hover {
             background: #e0a800;
-        }
-        .btn-lock {
-            background: #dc3545;
-            color: white;
-        }
-        .btn-lock:hover {
-            background: #c82333;
-        }
-        .btn-close:disabled,
-        .btn-lock:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
         }
     </style>
 </head>
@@ -280,12 +250,14 @@ $periods = $periods_stmt->fetchAll();
         <?php if (empty($periods)): ?>
             <p>No fiscal periods created yet.</p>
         <?php else: ?>
-            <?php foreach ($periods as $period): ?>
+            <?php foreach ($periods as $period):
+                $status = $period['status'] === 'locked' ? 'closed' : $period['status'];
+            ?>
                 <div class="period-card">
                     <div class="period-header">
                         <div class="period-name"><?= htmlspecialchars($period['period_name']) ?></div>
-                        <span class="status-badge <?= htmlspecialchars(strtolower($period['status'])) ?>">
-                            <?= htmlspecialchars(ucfirst($period['status'])) ?>
+                        <span class="status-badge <?= htmlspecialchars($status) ?>">
+                            <?= htmlspecialchars(ucfirst($status)) ?>
                         </span>
                     </div>
 
@@ -302,7 +274,7 @@ $periods = $periods_stmt->fetchAll();
                             <span class="detail-label">Created At</span>
                             <span><?= htmlspecialchars($period['created_at']) ?></span>
                         </div>
-                        <?php if ($period['status'] === 'closed' || $period['status'] === 'locked'): ?>
+                        <?php if ($status === 'closed'): ?>
                             <div class="detail-item">
                                 <span class="detail-label">Closed By</span>
                                 <span><?= htmlspecialchars($period['closed_by_name'] ?? 'Unknown') ?></span>
@@ -315,26 +287,13 @@ $periods = $periods_stmt->fetchAll();
                     </div>
 
                     <div class="period-actions">
-                        <?php if ($period['status'] === 'open'): ?>
+                        <?php if ($status === 'open'): ?>
                             <form method="POST" style="display: inline;">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token()) ?>">
                                 <input type="hidden" name="action" value="close">
                                 <input type="hidden" name="period_id" value="<?= $period['period_id'] ?>">
                                 <button type="submit" class="btn-action btn-close" onclick="return confirm('Close this fiscal period? This prevents new entries but allows viewing.')">Close Period</button>
                             </form>
-                        <?php endif; ?>
-
-                        <?php if ($period['status'] === 'closed'): ?>
-                            <form method="POST" style="display: inline;">
-                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token()) ?>">
-                                <input type="hidden" name="action" value="lock">
-                                <input type="hidden" name="period_id" value="<?= $period['period_id'] ?>">
-                                <button type="submit" class="btn-action btn-lock" onclick="return confirm('Lock this fiscal period? This makes all records read-only for compliance.')">Lock Period (Read-only)</button>
-                            </form>
-                        <?php endif; ?>
-
-                        <?php if ($period['status'] === 'locked'): ?>
-                            <button class="btn-action btn-lock" disabled>Period Locked</button>
                         <?php endif; ?>
                     </div>
                 </div>

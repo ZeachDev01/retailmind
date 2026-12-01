@@ -461,19 +461,6 @@ $monthTitle = date('F Y', strtotime($firstOfMonth));
             gap: 0.3rem;
         }
         .calendar-scroll { overflow-x: auto; max-width: 100%; }
-        .calendar-context-note {
-            margin-top: 1rem;
-            font-size: 0.85rem;
-            display: flex;
-            align-items: center;
-            gap: 0.4rem;
-        }
-        .calendar-context-note a {
-            color: var(--primary-color, #2563eb);
-            font-weight: 500;
-            text-decoration: underline;
-            text-underline-offset: 2px;
-        }
         .schedule-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
@@ -645,9 +632,6 @@ $monthTitle = date('F Y', strtotime($firstOfMonth));
                 <?php endfor; ?>
             </div>
             </div>
-            <p class="calendar-context-note muted">
-                <i class="bi bi-info-circle" aria-hidden="true"></i> Calendar dates and weekly operating schedules provide trading availability context for store operations and <a href="<?= htmlspecialchars(theme_url('components/report/predictions.php')) ?>">Demand Forecast</a>.
-            </p>
         </section>
 
     </main>

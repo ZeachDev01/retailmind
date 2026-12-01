@@ -201,7 +201,7 @@
 /* ---------- Status summary ---------- */
 .fiscal-summary {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     margin-bottom: 1.25rem;
     padding: 0.3rem;
     border: 1px solid var(--border);
@@ -266,11 +266,6 @@
 .fiscal-summary-item.is-closed .fiscal-summary-icon {
     background: rgba(245, 158, 11, 0.16);
     color: var(--theme-warning-text, #d97706);
-}
-
-.fiscal-summary-item.is-locked .fiscal-summary-icon {
-    background: rgba(220, 38, 38, 0.11);
-    color: var(--danger);
 }
 
 /* ---------- Create + generate ---------- */
@@ -544,11 +539,6 @@
     color: var(--theme-warning-text, #92400e);
 }
 
-.fiscal-status-badge.locked {
-    background: var(--theme-surface-soft, #fee2e2);
-    color: var(--theme-danger-text, #991b1b);
-}
-
 /* ---------- Hidden-by-default metadata ---------- */
 .fiscal-period-more {
     padding-top: 0.7rem;
@@ -711,16 +701,6 @@
     background: var(--theme-warning-surface, #fef3c7);
 }
 
-.fiscal-action-lock {
-    border: 1px solid #fca5a5;
-    background: var(--theme-surface-soft, #fef2f2);
-    color: var(--theme-danger-text, #991b1b);
-}
-
-.fiscal-action-lock:hover {
-    background: var(--theme-surface-soft, #fee2e2);
-}
-
 /* ---------- Empty state ---------- */
 .fiscal-period-empty {
     display: grid;
@@ -754,18 +734,6 @@
 }
 
 @media (max-width: 900px) {
-    .fiscal-summary {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .fiscal-summary-item:nth-child(2) {
-        border-right: 0;
-    }
-
-    .fiscal-summary-item:nth-child(-n + 2) {
-        border-bottom: 1px solid var(--border);
-    }
-
     .fiscal-period-form-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -866,14 +834,4 @@ html[data-theme="dark"] .fiscal-period-page .fiscal-action-close {
 
 html[data-theme="dark"] .fiscal-period-page .fiscal-action-close:hover {
     background: color-mix(in srgb, var(--theme-warning-text, #fde68a) 16%, var(--theme-warning-surface, #453619));
-}
-
-html[data-theme="dark"] .fiscal-period-page .fiscal-action-lock {
-    border-color: color-mix(in srgb, var(--theme-danger-text, #fca5a5) 45%, transparent);
-    background: var(--theme-danger-surface, #482431);
-    color: var(--theme-danger-text, #fca5a5);
-}
-
-html[data-theme="dark"] .fiscal-period-page .fiscal-action-lock:hover {
-    background: color-mix(in srgb, var(--theme-danger-text, #fca5a5) 16%, var(--theme-danger-surface, #482431));
 }

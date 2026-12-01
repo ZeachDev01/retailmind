@@ -94,19 +94,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $error = $exception->getMessage();
             }
         }
-    } elseif ($action === 'lock') {
-        verify_csrf_token($_POST['csrf_token'] ?? '');
-
-        if ($periodId <= 0) {
-            $error = 'Invalid period';
-        } else {
-            try {
-                $guard->lockPeriod($periodId, $actorId);
-                $message = 'Fiscal period locked successfully';
-            } catch (Throwable $exception) {
-                $error = $exception->getMessage();
-            }
-        }
     } elseif ($action === 'amend_end') {
         verify_csrf_token($_POST['csrf_token'] ?? '');
 
@@ -193,9 +180,13 @@ $periodsStatement = $pdo->query("SELECT fp.*, u.display_name AS created_by_name,
                                  LEFT JOIN users cu ON fp.closed_by = cu.user_id
                                  ORDER BY fp.start_date DESC");
 $periods = $periodsStatement->fetchAll();
-$statusCounts = ['scheduled' => 0, 'open' => 0, 'closed' => 0, 'locked' => 0];
-foreach ($periods as $period) {
+$statusCounts = ['scheduled' => 0, 'open' => 0, 'closed' => 0];
+foreach ($periods as $index => $period) {
     $status = strtolower((string)$period['status']);
+    if ($status === 'locked') {
+        $status = 'closed';
+        $periods[$index]['status'] = $status;
+    }
     if (isset($statusCounts[$status])) {
         $statusCounts[$status]++;
     }
@@ -299,10 +290,6 @@ $scheduledHint = static function (array $period) use ($statusCounts, $today, $op
                 <div class="fiscal-summary-item is-closed">
                     <span class="fiscal-summary-icon"><i class="bi bi-calendar2-minus" aria-hidden="true"></i></span>
                     <span class="fiscal-summary-copy"><strong><?= $statusCounts['closed'] ?></strong><span>Closed</span></span>
-                </div>
-                <div class="fiscal-summary-item is-locked">
-                    <span class="fiscal-summary-icon"><i class="bi bi-lock" aria-hidden="true"></i></span>
-                    <span class="fiscal-summary-copy"><strong><?= $statusCounts['locked'] ?></strong><span>Locked</span></span>
                 </div>
             </section>
 
@@ -432,7 +419,7 @@ $scheduledHint = static function (array $period) use ($statusCounts, $today, $op
                                             <dt>Created at</dt>
                                             <dd><?= htmlspecialchars(format_display_datetime($period['created_at'])) ?></dd>
                                         </div>
-                                        <?php if (in_array($periodStatus, ['closed', 'locked'], true)): ?>
+                                        <?php if ($periodStatus === 'closed'): ?>
                                             <div>
                                                 <dt>Closed by</dt>
                                                 <dd><?= htmlspecialchars($period['closed_by_name'] ?? ($period['closed_by'] === null && $period['closed_at'] ? 'Automatic rollover' : 'Unknown')) ?></dd>
@@ -454,15 +441,6 @@ $scheduledHint = static function (array $period) use ($statusCounts, $today, $op
                                             <input type="hidden" name="action" value="close">
                                             <input type="hidden" name="period_id" value="<?= (int)$period['period_id'] ?>">
                                             <button type="submit" class="btn btn-quiet fiscal-action-close" aria-label="Close fiscal period <?= htmlspecialchars($period['period_name']) ?>"><i class="bi bi-calendar2-minus" aria-hidden="true"></i> Close period</button>
-                                        </form>
-                                    </div>
-                                <?php elseif ($periodStatus === 'closed'): ?>
-                                    <div class="fiscal-period-actions">
-                                        <form method="POST" data-confirm="Locking makes all period records read-only for compliance." data-confirm-title="Lock fiscal period" data-confirm-button="Lock period" data-confirm-danger="1">
-                                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token()) ?>">
-                                            <input type="hidden" name="action" value="lock">
-                                            <input type="hidden" name="period_id" value="<?= (int)$period['period_id'] ?>">
-                                            <button type="submit" class="btn btn-quiet fiscal-action-lock" aria-label="Lock fiscal period <?= htmlspecialchars($period['period_name']) ?>"><i class="bi bi-lock" aria-hidden="true"></i> Lock period</button>
                                         </form>
                                     </div>
                                 <?php elseif ($periodStatus === 'scheduled'): ?>
