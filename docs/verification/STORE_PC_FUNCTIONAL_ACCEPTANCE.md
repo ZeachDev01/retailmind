@@ -133,7 +133,7 @@ Gamita ang bulag nga browser profile/session sa matag account. Irekord ang role 
 | [ ] | ADM-15 | GCash Overview: live custody ug filtered historical activity. | Date filter dili mousab sa kasamtangang live cash/wallet balance. |
 | [ ] | ADM-16 | GCash closing difference review: cash ug wallet differences, explanation ug finish. | Kinahanglan mareview ang duha; original variance/history magpabilin; review dili mag-imbento og returned funds. |
 | [ ] | ADM-17 | Stock Issue Oversight: filters, detail ug correction trail. | Store-wide read-only view; dili adunay inventory posting action. |
-| [ ] | ADM-18 | Refund Correction Reviews: assign cash ug stock correction sa angay nga staff. | Klarong linked work; original sale ug refund dili mausab; completed review dili pasabot nga executed na tanan. |
+| [ ] | ADM-18 | Ablihi ang refund nga adunay daang correction gikan sa Receipt History. | Makita ang daang correction sa katugbang nga refund. Ang Cashier mosulat sa Closing notes kung kulang o sobra ang kuwarta sa kaha. |
 | [ ] | ADM-19 | Manual backup/recovery-key actions ug schedule visibility. | Backup ug key tests sa seksiyon 12 pasar; schedule controls protected. |
 | [ ] | ADM-20 | Operational Audit: filter ug tan-awa ang sample saves/actions. | Sakto ang actor, module, time ug result; platform-protected details dili mo-leak. |
 | [ ] | ADM-21 | Receiving History ug Receipt History: lookup, filters, detail ug print. | Sakto ang records ug totals; reprint dili maghimo og bag-ong transaction. |

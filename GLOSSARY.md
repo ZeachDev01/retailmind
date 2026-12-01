@@ -168,7 +168,7 @@ A Cashier's accepted responsibility to follow up a specific unfinished GCash exc
 _Avoid_: Transfer of blame, completed exchange, current fund custody
 
 **Refund Correction Review**:
-The Administrator's investigation of a mistake in a completed Cash Refund, with linked correction work assigned to the proper roles. Finishing the investigation does not mean outstanding money or stock corrections are complete, and the original Sale Receipt and refund remain unchanged.
+An earlier record of an Administrator's investigation of a mistake in a completed Cash Refund, including findings and any assigned work. An assigned Inventory Manager can still finish an outstanding stock task.
 _Avoid_: Refund deletion, edited original receipt, automatic repayment
 
 **Recorded Stock Value**:

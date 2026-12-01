@@ -49,7 +49,7 @@ $stale=$managerPost;$stale['request_token']=str_repeat('c2',16);$stale['new_cond
 $assert(str_contains($status,'422') && str_contains($error,'condition changed') && !str_contains($error,'Correction saved') && $snapshot()===$saved,'Store stale preview fails without completion claim');
 [$status,$adminHistory]=$storeRequest(['sale_id'=>102],2,'admin');
 $assert(str_contains($status,'200') && str_contains($adminHistory,'Inventory Manager') && str_contains($adminHistory,'Manager inspection found damage') && str_contains($adminHistory,'Stock movement #') && str_contains($adminHistory,'2 piece') && !str_contains($adminHistory,'refund-condition-form'),'Administrator sees actor reason quantity and stock evidence without routine action');
-$assert(str_contains($adminHistory,'View linked Refund Correction Reviews'),'Legacy correction review entry stays visible');
+$assert(!str_contains($adminHistory,'refund_corrections.php'),'No earlier-correction link appears without a saved review for this refund');
 if (getenv('RUN_REFUND_MANAGER_BROWSER')==='1') {
     $process=proc_open(['node',__DIR__.'/../refund_return_condition_manager_browser_test.js','--browser','http://'.$address], [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$browserPipes);
     $assert(is_resource($process),'Store return browser starts');fclose($browserPipes[0]);
@@ -68,5 +68,38 @@ $pdo->exec('UPDATE product_batches SET sealed_quantity=3,loose_quantity=2 WHERE 
 $assert(str_contains($status,'200') && str_contains($packStoreAfter,'Correction saved. 3 packs of Barnats Sales Pack removed from available stock.') && (int)$pdo->query('SELECT quantity_on_hand FROM inventory WHERE product_id=110')->fetchColumn()===24,'Manager Store pack save removes eighteen Base Units with explicit form confirmation');
 $assert($conditionService->details(6,'inventory_manager',$packRefund)[1]['effective_condition']==='damaged','Manager pack save leaves sibling returned piece unchanged');
 $pdo->exec("UPDATE cashier_shifts SET status='open' WHERE shift_id=1");
+$legacyService = new \App\Services\RefundCorrectionReviewService($pdo);
+$legacyId = $legacyService->createReview(2, 'admin', $otherSplit, 'combined', 1, 6, 'Earlier cash and stock review', [
+    'cash_amount' => 5, 'product_id' => 102, 'quantity' => 1,
+]);
+$legacyPath = '/components/cashier/refund_corrections.php?refund_id=' . $otherSplit;
+$legacyRequest = static function (int $user, string $role, array $form = []) use ($address, $legacyPath): array {
+    $options = ['method' => $form ? 'POST' : 'GET', 'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 10,
+        'header' => "Content-Type: application/x-www-form-urlencoded\r\nX-Fixture-User: {$user}\r\nX-Fixture-Workspace: {$role}\r\n",
+        'content' => http_build_query($form)];
+    $body = file_get_contents('http://' . $address . $legacyPath, false, stream_context_create(['http' => $options]));
+    $headers = function_exists('http_get_last_response_headers') ? http_get_last_response_headers() : ($http_response_header ?? []);
+    return [$headers, (string)$body];
+};
+[$status, $managerDetailsWithReview] = $storeRequest(['sale_id' => 102]);
+$assert(str_contains($status, '200') && str_contains($managerDetailsWithReview, $legacyPath) &&
+    !str_contains($managerDetailsWithReview, 'refund_corrections.php?refund_id=' . $splitRefund . '"'), 'Only the matching refund links to earlier corrections');
+[$headers, $legacyPage] = $legacyRequest(2, 'admin');
+$assert(str_contains($headers[0], '200') && !str_contains($legacyPage, 'Approve correction'), 'Administrator sees earlier history without a new review form');
+[$headers, $legacyPage] = $legacyRequest(5, 'inventory_manager');
+$assert(str_contains($headers[0], '200') && !str_contains($legacyPage, 'Earlier cash and stock review'), 'Unassigned Inventory Manager cannot see the earlier review');
+[$headers] = $legacyRequest(1, 'cashier');
+$assert(str_contains(implode("\n", $headers), 'cashier/shifts.php'), 'Old Cashier bookmarks lead to Cashier Shift');
+$drawerCount = $pdo->query('SELECT COUNT(*) FROM cash_drawer_movements')->fetchColumn();
+$legacyForm = ['csrf_token' => 'fixture-csrf', 'review_id' => $legacyId, 'note' => 'Verified existing stock task'];
+foreach (['cash' => [1, 'cashier'], 'approve' => [2, 'admin']] as $legacyAction => [$user, $role]) {
+    [$headers, $body] = $legacyRequest($user, $role, $legacyForm + ['action' => $legacyAction]);
+    $assert(str_contains($headers[0], '422') && str_contains($body, 'Closing notes'), 'Retired refund action is refused: ' . $legacyAction);
+}
+$assert($pdo->query('SELECT COUNT(*) FROM cash_drawer_movements')->fetchColumn() === $drawerCount &&
+    $legacyService->getReview($legacyId)['cash_status'] === 'pending', 'Retired cash action leaves drawer and historical review intact');
+[$headers] = $legacyRequest(6, 'inventory_manager', $legacyForm + ['action' => 'stock']);
+$assert(str_contains($headers[0], '302') && $legacyService->getReview($legacyId)['stock_status'] === 'completed',
+    'Assigned Inventory Manager can finish the earlier stock task');
 if($fixturePath=getenv('RETURN_CONDITION_MANAGER_BROWSER_FIXTURE'))file_put_contents($fixturePath,json_encode(['before'=>$managerDetails,'after'=>$managerAfter,'admin'=>$adminHistory,'cashier'=>$own],JSON_THROW_ON_ERROR));
 echo "Return condition Store roles persisted/HTTP checks: passed\n";

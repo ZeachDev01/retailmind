@@ -226,8 +226,14 @@ class RefundCorrectionReviewService
         return $row ?: null;
     }
 
-    public function listReviews(): array
+    public function listReviews(?int $refundId = null, ?int $inventoryManagerId = null): array
     {
+        if ($refundId !== null) {
+            $scope = $inventoryManagerId === null ? '' : ' AND responsible_inventory_manager_id = ?';
+            $stmt = $this->pdo->prepare("SELECT * FROM refund_correction_reviews WHERE refund_id = ?{$scope} ORDER BY review_id DESC");
+            $stmt->execute($inventoryManagerId === null ? [$refundId] : [$refundId, $inventoryManagerId]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
         $stmt = $this->pdo->query("SELECT * FROM refund_correction_reviews ORDER BY review_id DESC");
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }

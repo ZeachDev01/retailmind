@@ -7,11 +7,12 @@ try {
     $bootstrap=var_export(realpath(__DIR__.'/../../bootstrap/app.php'),true);
     $endpoint=var_export(realpath(__DIR__.'/../../../frontend/components/cashier/refunds.php'),true);
     $storeEndpoint=var_export(realpath(__DIR__.'/../../../frontend/components/invoice/sales.php'),true);
+    $legacyEndpoint=var_export(realpath(__DIR__.'/../../../frontend/components/cashier/refund_corrections.php'),true);
     $fixtureDatabase=var_export($database,true);
     $login = $pdo->prepare('INSERT INTO cashier_login_sessions (user_id,owner_hash,session_version,authenticated_at,last_activity)
         SELECT user_id, ?, session_version, ?, ? FROM users WHERE user_id IN (1,5)');
     $login->execute([hash('sha256', 'fixture-owner-token'), time(), time()]);
-    file_put_contents($router,'<?php require '.$bootstrap.'; $_ENV["DB_NAME"]='.$fixtureDatabase.'; App\Core\Session::start(); $_SESSION=["user_id"=>(int)($_SERVER["HTTP_X_FIXTURE_USER"]??1),"role"=>($_SERVER["HTTP_X_FIXTURE_WORKSPACE"]??"cashier"),"session_version"=>1,"csrf_token"=>"fixture-csrf","_cashier_login_token"=>"fixture-owner-token","_authenticated_at"=>time(),"_last_activity"=>time(),"_restore_epoch"=>App\Backup\RecoveryStore::epoch()]; require str_contains($_SERVER["REQUEST_URI"],"/invoice") ? '.$storeEndpoint.' : '.$endpoint.';');
+    file_put_contents($router,'<?php require '.$bootstrap.'; $_ENV["DB_NAME"]='.$fixtureDatabase.'; App\Core\Session::start(); $_SESSION=["user_id"=>(int)($_SERVER["HTTP_X_FIXTURE_USER"]??1),"role"=>($_SERVER["HTTP_X_FIXTURE_WORKSPACE"]??"cashier"),"session_version"=>1,"csrf_token"=>"fixture-csrf","_cashier_login_token"=>"fixture-owner-token","_authenticated_at"=>time(),"_last_activity"=>time(),"_restore_epoch"=>App\Backup\RecoveryStore::epoch()]; require match (parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH)) {"/invoice", "/components/invoice/sales.php" => '.$storeEndpoint.', "/components/cashier/refund_corrections.php" => '.$legacyEndpoint.', default => '.$endpoint.'};');
     $socket=stream_socket_server('tcp://127.0.0.1:0',$errno,$error);
     $assert(is_resource($socket),'Reserve refund HTTP fixture port');
     $address=stream_socket_get_name($socket,false);fclose($socket);

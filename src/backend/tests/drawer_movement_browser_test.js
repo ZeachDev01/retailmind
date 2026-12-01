@@ -69,6 +69,18 @@ const { chromium } = require('playwright');
         assert.equal(await emptyState.locator('h3').textContent(), 'No drawer movements yet');
         assert.equal(await emptyState.locator('a').getAttribute('href'), '/components/cashier/shifts.php?tab=record');
         await refundPage.close();
+        const closingHtml = execFileSync(process.env.PHP_BINARY || 'php', [path.join(__dirname, 'support/drawer_movement_fixture.php'), '--shortage', 'close'], {encoding:'utf8'});
+        for (const width of [1440, 390]) {
+            await page.setViewportSize({width, height: 900});
+            await page.setContent(closingHtml);
+            const notes = page.getByLabel('Closing notes (optional)');
+            assert.equal(await notes.isVisible(), true);
+            assert.match(await page.locator('#closing-notes-hint').innerText(), /Include the refund number/);
+            assert.equal(await notes.getAttribute('aria-describedby'), 'closing-notes-hint');
+            await notes.fill('Refund #50: gave the customer ₱20 too much.');
+            assert.equal(await notes.evaluate(el => el.form.querySelector('input[type="password"]')), null);
+            assert(await notes.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth), 'Closing notes fit the viewport');
+        }
         console.log('Drawer movement browser: passed (reasons, authorization fields and bound form)');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

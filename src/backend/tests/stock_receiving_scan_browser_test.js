@@ -177,9 +177,8 @@ async function main() {
         await page.goto('/components/inventory_management/inventory_overview.php');
         const primaryNavigation = page.locator('.sidebar-section').first();
         const navItems = await primaryNavigation.locator(':scope > a > span, :scope > .dropdown > .dropbtn > span').allTextContents();
-        const expectedSix = ['Stock Overview', 'Products', 'Replenishment Recommendations', 'Stock Receiving', 'Receiving History', 'Inventory Control'];
-        const expectedSeven = [...expectedSix, 'Refund Correction Reviews'];
-        check(JSON.stringify(navItems) === JSON.stringify(expectedSix) || JSON.stringify(navItems) === JSON.stringify(expectedSeven),
+        const expected = ['Stock Overview', 'Products', 'Replenishment Recommendations', 'Stock Receiving', 'Receiving History', 'Inventory Control'];
+        check(JSON.stringify(navItems) === JSON.stringify(expected),
             'Inventory Manager has primary destinations in daily-work order');
         check(await page.getByRole('heading', {name: 'Stock Overview', exact: true}).count() === 1 || await page.locator('.overview-tab.is-active', {hasText: 'Stock Overview'}).count() === 1,
             'stock page uses the destination name');

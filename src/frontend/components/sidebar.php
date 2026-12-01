@@ -240,7 +240,6 @@ $administratorSystemItems = [
     ['path' => 'components/user_manager/user_manager.php', 'icon' => 'conference_call', 'label' => 'User Manager'],
     ['path' => 'components/administrator/store_settings.php', 'icon' => 'settings', 'label' => 'Store Configuration'],
     ['path' => 'components/administrator/stock_issues.php', 'icon' => 'high_priority', 'label' => 'Stock Issue Oversight'],
-    ['path' => 'components/cashier/refund_corrections.php', 'icon' => 'money_transfer', 'label' => 'Refund Correction Reviews'],
 ];
 
 $managerInventoryItems = [];
@@ -339,10 +338,6 @@ $roleSections = [
         ],
     ],
 ];
-
-if (in_array($role, ['cashier', 'inventory_manager'], true)) {
-    $roleSections[$role][0]['items'][] = ['path' => 'components/cashier/refund_corrections.php', 'icon' => 'money_transfer', 'label' => 'Refund Correction Reviews'];
-}
 
 $sections = $roleSections[$role] ?? [];
 $GLOBALS['rm_navigation_flash'] = $flashMessages;

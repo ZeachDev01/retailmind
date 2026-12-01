@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../backend/includes/csrf.php';
 
 use App\Authorization\RoleCapabilityPolicy;
 use App\Receipts\ReceiptTableService;
+use App\Services\RefundCorrectionReviewService;
 
 require_capability(RoleCapabilityPolicy::VIEW_SALES_HISTORY);
 
@@ -37,6 +38,9 @@ if ($action === 'refund_conditions') {
         foreach ($refundRows as $refundRow) $returnedRefunds[(int)$refundRow['refund_id']] = $conditionService->details($actorId, $actorRole, (int)$refundRow['refund_id']);
         $receiptEngine = new \App\Receipts\ReceiptEngine($pdo);
         $paperWidthMm = $receiptEngine->resolvePaperWidth($actorId, $actorRole);
+        $legacyCorrections = $refundRows && in_array($actorRole, ['admin', 'inventory_manager'], true)
+            ? new RefundCorrectionReviewService($pdo)
+            : null;
         if (isset($conditionConfirmation)) echo '<p role="status">' . htmlspecialchars($conditionConfirmation) . '</p>';
         foreach ($refundRows as $refundRow) {
             $refundId = (int)$refundRow['refund_id'];
@@ -53,8 +57,10 @@ if ($action === 'refund_conditions') {
                 echo '<p>Saved refund receipt is unavailable.</p>';
             }
             require __DIR__ . '/../../../backend/app/Views/refund_return_conditions.php';
+            if ($legacyCorrections?->listReviews($refundId, $actorRole === 'inventory_manager' ? $actorId : null)) {
+                echo '<p><a href="' . htmlspecialchars(app_url('components/cashier/refund_corrections.php?refund_id=' . $refundId)) . '">View earlier corrections for refund #' . $refundId . '</a></p>';
+            }
         }
-        if ($refundRows) echo '<p><a href="' . htmlspecialchars(app_url('components/cashier/refund_corrections.php')) . '">View linked Refund Correction Reviews</a></p>';
     } catch (DomainException | InvalidArgumentException $e) {
         http_response_code($_SERVER['REQUEST_METHOD']==='POST'?422:403);
         echo '<p role="alert">' . htmlspecialchars($e->getMessage()) . '</p>';

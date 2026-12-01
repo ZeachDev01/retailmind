@@ -434,7 +434,10 @@ $shiftTasksUrl = app_url('components/cashier/shifts.php?' . http_build_query(['t
                                 <input type="hidden" name="action" value="close">
                                 <input type="hidden" name="shift_id" value="<?= (int)$openShift['shift_id'] ?>">
                                 <label for="closing-notes">Closing notes<?= $countPreview['variance_review_required'] ? ' (required)' : ' (optional)' ?></label>
-                                <textarea id="closing-notes" name="closing_notes" <?= $countPreview['variance_review_required'] ? 'required' : '' ?> placeholder="Notes or variance explanation…"></textarea>
+                                <textarea id="closing-notes" name="closing_notes" <?= $countPreview['variance_review_required'] ? 'required' : '' ?> <?= (float)$countPreview['cash_variance'] !== 0.0 ? 'aria-describedby="closing-notes-hint"' : '' ?>></textarea>
+                                <?php if ((float)$countPreview['cash_variance'] !== 0.0): ?>
+                                    <p class="shift-help" id="closing-notes-hint">Explain why the drawer is short or over. Include the refund number if it was a refund mistake.</p>
+                                <?php endif; ?>
                                 <?php if (!$isCashier): ?><label for="intervention-reason">Intervention reason (required)</label><textarea id="intervention-reason" name="intervention_reason" required placeholder="Reason for closing another cashier's shift…"></textarea>
                                 <?php if ($unresolvedHeldSales): ?><label for="cancel-held-sales-reason">Reason to cancel unpaid held sales (required)</label><textarea id="cancel-held-sales-reason" name="cancel_held_sales_reason" required></textarea><?php endif; ?><?php endif; ?>
                                 <button class="btn" type="submit">Close shift</button>

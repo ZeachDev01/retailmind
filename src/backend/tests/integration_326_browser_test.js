@@ -50,46 +50,6 @@ const fixture = action => run('src/backend/tests/support/integration_326_fixture
             await target.locator('#landing-login-password').fill(data.password);
             await Promise.all([target.waitForURL(url => !url.search.includes('login=1')), target.getByRole('button', {name: 'Log in', exact: true}).click()]).catch(async error => { throw new Error(error.message + '\n' + await target.locator('body').innerText() + '\n' + logs.slice(-3000)); });
         };
-        await login(page, 'admin');
-        await page.goto(origin + '/components/cashier/refund_corrections.php');
-        await page.getByLabel('Refund ID', {exact: true}).fill('50');
-        await page.locator('[name="correction_type"]').selectOption('combined');
-        await page.locator('[name="inventory_manager_id"]').selectOption('3');
-        await page.locator('[name="product_id"]').selectOption('1');
-        await page.locator('[name="quantity"]').fill('1');
-        await page.locator('[name="cashier_id"]').selectOption('4');
-        await page.getByLabel('Cash correction (PHP)', {exact: true}).fill('10');
-        await page.getByLabel('Investigation and approved correction').fill('Incorrect refund amount; customer returned PHP 10 in actual cash');
-        await page.getByLabel('I approve these exact changes and the responsible people.').check();
-        await Promise.all([page.waitForNavigation(), page.getByRole('button', {name: 'Approve correction', exact: true}).click()]);
-        assert.match(await page.locator('main').innerText(), /Reviewed—correction outstanding/);
-        for (const width of [1440, 390]) {
-            await page.setViewportSize({width, height: 900});
-            assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Refund correction page fits viewport');
-            await page.screenshot({path: path.join(output, `refund-corrections-${width}.png`), fullPage: true});
-        }
-        await page.setViewportSize({width: 1440, height: 900});
-        // Administrator can approve but cannot execute the Cashier's exact task.
-        const rejected = await page.evaluate(async () => {
-            const csrf = document.querySelector('[name="csrf_token"]').value;
-            const res = await fetch(location.href, {method: 'POST', body: new URLSearchParams({csrf_token: csrf, action: 'cash', review_id: '1', note: 'Attempt forbidden execution'})});
-            return res.text();
-        });
-        assert.match(rejected, /Only the Cashier workspace/);
-        await login(page, 'cashier');
-        await page.goto(origin + '/components/cashier/refund_corrections.php');
-        await page.locator('main details summary').click();
-        await page.getByLabel('Actual movement evidence and reason').fill('Customer returned PHP 10 to the open drawer');
-        await page.getByLabel('I confirm the exact approved money movement occurred in my open drawer.').check();
-        await Promise.all([page.waitForNavigation(), page.getByRole('button', {name: 'Record drawer correction', exact: true}).click()]);
-        assert.match(await page.locator('main').innerText(), /No correction tasks found/);
-        await login(page, 'inventory_manager');
-        await page.goto(origin + '/components/cashier/refund_corrections.php');
-        await page.locator('main details summary').click();
-        await page.getByLabel('Actual movement evidence and reason').fill('Physically checked returned Product; add one unit');
-        await page.getByLabel('I confirm the exact approved stock change was physically checked.').check();
-        await Promise.all([page.waitForNavigation(), page.getByRole('button', {name: 'Record stock correction', exact: true}).click()]);
-        assert.match(await page.locator('main').innerText(), /No correction tasks found/);
         await login(page, 'cashier');
         await page.goto(origin + '/components/cashier/gcash.php');
         await page.getByRole('button', {name: 'Review / record return'}).waitFor();

@@ -39,7 +39,7 @@ Defined in [`RoleWorkspaceRouter.php`](../src/backend/app/Authorization/RoleWork
   - The default page shows the shift summary and an Open shift workspace link. The separate `shifts.php?tab=…` workspace puts tabs below its header with Back to Cashier Shifts navigation: Record movement, Current movements, Close shift, Recent shifts. Tabs preserve drafts, support keyboard navigation and URL selection, and retain native links without JavaScript. Back to Cashier Shifts carries the selected tab in `return_tab`, so reopening the workspace restores it even after a summary reload. Successful movement recording opens Current movements; submitted counts open Close shift; completed closure opens Recent shifts. Inactive panels do not contribute scroll height. Recent shifts always shows numbered pagination and a rows selector (default 15) when records exist.
   - Header money flow: Starting cash + Money in (cash sales/additions) − Money out (cash removals/refunds) = Expected drawer. Sales, Refunds and Drawer movements counts are separate; sales/refunds include all payment methods, while the money flow includes only drawer cash.
   - Verification: `drawer_movement_contract.php`, `drawer_movement_browser_test.js`, `shifts_layout_browser_test.js`; disposable-database HTTP checks: `RUN_CHECKOUT_DB_TESTS=1 php src/backend/tests/cashier_operation_serialization_integration.php --drawer-only`.
-- **Refunds & Corrections**: `components/cashier/refunds.php`, `refund_corrections.php`
+- **Cash Refunds**: `components/cashier/refunds.php`. Use **Closing notes** in Cashier Shift to explain a drawer difference.
   - Partials: `src/backend/app/Views/refund_receipt.php`
   - Backend Services: `App\Services\CashRefundService`, `RefundCorrectionReviewService`, `SaleReversalService`
 - **Dashboard & History**: `components/cashier/dashboard.php`, `history.php`, `findProduct.php`
@@ -98,7 +98,7 @@ Defined in [`RoleWorkspaceRouter.php`](../src/backend/app/Authorization/RoleWork
   - Shift reminders: `store_settings.php?section=shift-reminders`, directly below Attention thresholds; `App\Services\ShiftReminder` and shell `shift-reminder.js` remind Cashiers through SweetAlert at the configured Philippine time. Later snoozes for ten minutes. Verification: `shift_reminder_test.php`, `shift_reminder_browser_test.js`, `session_activity_http_test.js`; scope: `docs/discussions/store-overview-open-shifts.md`.
   - Fiscal Periods: `components/system_administrator/fiscal_periods.php` (Modal: `components/modals/fiscal_periods.php`, `App\Services\FiscalPeriodGuardService`)
   - Stock Issue Oversight: `components/administrator/stock_issues.php` (read-only)
-  - Refund Correction Reviews: `components/cashier/refund_corrections.php`
+  - Earlier refund corrections are linked from the matching refund in Receipt History. Assigned Inventory Managers can finish outstanding stock tasks.
   - Operational Audit: `components/system_administrator/audit_logs.php`
   - Shared audit history uses Category (Super Administrator), Module, and Action selectors. Choices respect audit permissions; changing Category narrows Modules, and changing Module narrows Actions.
   - Verification: `audit_modules_test.php`, `audit_history_filters_browser_test.js`

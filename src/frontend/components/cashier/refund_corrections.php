@@ -1,70 +1,59 @@
 <?php
 require_once __DIR__ . '/../../../backend/includes/auth.php';
 require_once __DIR__ . '/../../../backend/includes/functions.php';
-require_once __DIR__ . '/../../../backend/app/Services/ProductService.php';
 
 use App\Services\RefundCorrectionReviewService;
 
 require_role(['admin', 'cashier', 'inventory_manager']);
 $role = (string)current_role();
 $actorId = (int)$_SESSION['user_id'];
+if ($role === 'cashier' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    header('Location: ' . app_url('components/cashier/shifts.php?tab=close'));
+    exit;
+}
+
 $service = new RefundCorrectionReviewService($pdo);
 $error = '';
 $remote = is_remote_request();
+$refundId = filter_var($_GET['refund_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+$path = 'components/cashier/refund_corrections.php';
+$filters = $refundId === null ? [] : ['refund_id' => $refundId];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf_token($_POST['csrf_token'] ?? '');
     try {
-        if ($remote) throw new DomainException('Refund corrections are unavailable during remote monitoring.');
-        $action = (string)($_POST['action'] ?? '');
-        if ($action === 'approve') {
-            $cashAmount = filter_var($_POST['cash_amount'] ?? '', FILTER_VALIDATE_FLOAT);
-            $productId = filter_var($_POST['product_id'] ?? '', FILTER_VALIDATE_INT);
-            $quantity = filter_var($_POST['quantity'] ?? '', FILTER_VALIDATE_INT);
-            $type = (string)($_POST['correction_type'] ?? '');
-            if ($type !== 'stock_only' && ($cashAmount === false || !is_finite($cashAmount) || $cashAmount == 0 || round($cashAmount, 2) !== $cashAmount)) {
-                throw new DomainException('Enter the signed cash correction in pesos and centavos.');
-            }
-            if ($type !== 'cash_drawer' && (!$productId || !$quantity)) {
-                throw new DomainException('Choose the Product and a nonzero signed stock quantity.');
-            }
-            $service->createReview(
-                $actorId,
-                $role,
-                (int)($_POST['refund_id'] ?? 0),
-                $type,
-                (int)($_POST['cashier_id'] ?? 0) ?: null,
-                (int)($_POST['inventory_manager_id'] ?? 0) ?: null,
-                (string)($_POST['explanation'] ?? ''),
-                ['cash_amount' => $cashAmount ?: 0, 'product_id' => $productId ?: 0, 'quantity' => $quantity ?: 0]
-            );
-        } else {
-            $id = (int)($_POST['review_id'] ?? 0);
-            $review = $service->getReview($id);
-            if (!$review) throw new DomainException('Refund correction review not found.');
-            $proposal = json_decode((string)$review['proposed_correction'], true) ?: [];
-            if ($action === 'cash' && isset($proposal['cash_amount'])) {
-                $service->executeCashCorrection($id, $actorId, $role, (float)$proposal['cash_amount'], (string)($_POST['note'] ?? ''));
-            } elseif ($action === 'stock' && isset($proposal['product_id'], $proposal['quantity'])) {
-                $service->executeStockCorrection($id, $actorId, $role, (int)$proposal['product_id'], (int)$proposal['quantity'], (string)($_POST['note'] ?? ''));
-            } else {
-                throw new DomainException('This review needs a complete approved correction before execution.');
-            }
+        if ($role !== 'inventory_manager' || ($_POST['action'] ?? '') !== 'stock') {
+            throw new DomainException('Only earlier stock tasks can be completed here. Use Closing notes in Cashier Shift to explain a cash difference.');
         }
-        $_SESSION['_flash_success'] = 'Refund correction recorded. Original sale and refund remain unchanged.';
-        header('Location: ' . app_url('components/cashier/refund_corrections.php'));
+        if ($remote) throw new DomainException('Stock corrections are unavailable during remote monitoring.');
+        $id = (int)($_POST['review_id'] ?? 0);
+        $review = $service->getReview($id);
+        if (!$review || ($refundId !== null && (int)$review['refund_id'] !== $refundId)) {
+            throw new DomainException('Stock correction not found.');
+        }
+        $proposal = json_decode((string)$review['proposed_correction'], true) ?: [];
+        if (!isset($proposal['product_id'], $proposal['quantity'])) {
+            throw new DomainException('This review needs a complete approved stock correction before execution.');
+        }
+        $service->executeStockCorrection($id, $actorId, $role, (int)$proposal['product_id'], (int)$proposal['quantity'], (string)($_POST['note'] ?? ''));
+        $_SESSION['_flash_success'] = 'Stock correction recorded.';
+        header('Location: ' . app_url($path . ($filters ? '?' . http_build_query($filters) : '')));
         exit;
     } catch (DomainException | InvalidArgumentException $e) {
+        http_response_code(422);
         $error = $e->getMessage();
     } catch (Throwable $e) {
+        http_response_code(500);
         $error = \App\Support\OperatorAlert::message($e, 'The correction could not be saved. Refresh the review before trying again.');
     }
 }
 
 $reviews = match ($role) {
-    'admin' => $service->listReviews(),
-    'cashier' => $service->getPendingReviewsForCashier($actorId),
-    'inventory_manager' => $service->getPendingReviewsForInventoryManager($actorId),
+    'admin' => $service->listReviews($refundId),
+    'inventory_manager' => $refundId === null
+        ? $service->getPendingReviewsForInventoryManager($actorId)
+        : $service->listReviews($refundId, $actorId),
+    'cashier' => [],
 };
 $totalRows = count($reviews);
 $pageSize = filter_var($_GET['length'] ?? 15, FILTER_VALIDATE_INT);
@@ -74,17 +63,8 @@ $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT);
 $page = is_int($page) ? min(max(1, $page), $totalPages) : 1;
 $hasNext = $page < $totalPages;
 $reviews = array_slice($reviews, ($page - 1) * $pageSize, $pageSize);
-$paginationFilters = [];
-$url = static fn(array $params): string => app_url('components/cashier/refund_corrections.php?' . http_build_query($params + ['length' => $pageSize]));
-
-$staff = [];
-if ($role === 'admin') {
-    try {
-        $staff = $pdo->query("SELECT u.user_id, u.display_name, r.role_name FROM users u JOIN roles r ON r.role_id=u.role_id WHERE u.status='active' UNION SELECT u.user_id,u.display_name,r.role_name FROM users u JOIN user_roles ur ON ur.user_id=u.user_id JOIN roles r ON r.role_id=ur.role_id WHERE u.status='active'")->fetchAll(PDO::FETCH_ASSOC);
-    } catch (Throwable) {
-        $staff = [];
-    }
-}
+$paginationFilters = $filters;
+$url = static fn(array $params): string => app_url($path . '?' . http_build_query($params + $filters + ['length' => $pageSize]));
 
 $products = [];
 try {
@@ -128,7 +108,7 @@ function correction_e(mixed $value): string {
 <main class="main-content" id="refund-corrections-main">
     <header class="correction-header">
         <div class="correction-title-row">
-            <h1 class="correction-title">Refund corrections</h1>
+            <h1 class="correction-title">Earlier refund corrections<?= $refundId === null ? '' : ' · Refund #' . $refundId ?></h1>
             <div class="correction-badges">
                 <span class="role-pill role-<?= correction_e($role) ?>">
                     <span class="role-dot"></span>
@@ -146,7 +126,7 @@ function correction_e(mixed $value): string {
         </div>
         <div class="correction-header-stats">
             <div class="stat-card">
-                <span class="stat-label"><?= $role === 'admin' ? 'Total' : 'Pending' ?></span>
+                <span class="stat-label"><?= $refundId === null && $role === 'inventory_manager' ? 'Pending' : 'Total' ?></span>
                 <span class="stat-value"><?= $totalRows ?></span>
             </div>
         </div>
@@ -161,106 +141,9 @@ function correction_e(mixed $value): string {
         </div>
     <?php endif; ?>
 
-    <?php if ($role === 'admin' && !$remote): ?>
-    <section class="pos-panel" aria-labelledby="approve-correction-title">
-        <div class="panel-header-block">
-            <h2 id="approve-correction-title">Approve a correction</h2>
-        </div>
-
-        <form method="post" class="correction-form" id="create-correction-form">
-            <input type="hidden" name="csrf_token" value="<?= correction_e(generate_csrf_token()) ?>">
-            <input type="hidden" name="action" value="approve">
-
-            <div class="form-grid-2">
-                <div class="form-group">
-                    <label for="refund_id">Refund ID</label>
-                    <div class="input-with-affix">
-                        <span class="input-affix" aria-hidden="true">#</span>
-                        <input id="refund_id" class="pos-input" name="refund_id" type="number" min="1" placeholder="e.g. 1042 from Cash Refunds" autocomplete="off" inputmode="numeric" required>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label for="correction_type">Correction type</label>
-                    <select id="correction_type" class="pos-input" name="correction_type">
-                        <option value="cash_drawer">Cash drawer</option>
-                        <option value="stock_only">Stock only</option>
-                        <option value="combined" selected>Cash drawer and stock</option>
-                    </select>
-                </div>
-            </div>
-
-            <fieldset id="fieldset-cash" class="correction-fieldset">
-                <legend class="fieldset-legend">Cash drawer</legend>
-                <div class="fieldset-grid-cash">
-                    <div class="form-group">
-                        <label for="cashier_id">Cashier</label>
-                        <select id="cashier_id" class="pos-input" name="cashier_id">
-                            <option value="">No cash task</option>
-                            <?php foreach ($staff as $person): if ($person['role_name'] !== 'cashier') continue; ?>
-                                <option value="<?= (int)$person['user_id'] ?>"><?= correction_e($person['display_name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="cash_amount">Amount (PHP)</label>
-                        <div class="input-with-affix">
-                            <span class="input-affix" aria-hidden="true">₱</span>
-                            <input id="cash_amount" class="pos-input" name="cash_amount" type="number" step="0.01" placeholder="e.g. -20.00" autocomplete="off" inputmode="decimal" aria-describedby="cash-amount-hint">
-                        </div>
-                        <small id="cash-amount-hint">Use a positive amount for cash in and a negative amount for cash out.</small>
-                    </div>
-                </div>
-            </fieldset>
-
-            <fieldset id="fieldset-stock" class="correction-fieldset">
-                <legend class="fieldset-legend">Stock</legend>
-                <div class="fieldset-grid-stock">
-                    <div class="form-group">
-                        <label for="inventory_manager_id">Inventory Manager</label>
-                        <select id="inventory_manager_id" class="pos-input" name="inventory_manager_id">
-                            <option value="">No stock task</option>
-                            <?php foreach ($staff as $person): if ($person['role_name'] !== 'inventory_manager') continue; ?>
-                                <option value="<?= (int)$person['user_id'] ?>"><?= correction_e($person['display_name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="product_id">Product</label>
-                        <select id="product_id" class="pos-input" name="product_id">
-                            <option value="">No stock task</option>
-                            <?php foreach ($products as $product): ?>
-                                <option value="<?= (int)$product['product_id'] ?>"><?= correction_e($product['product_name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="quantity">Units</label>
-                        <input id="quantity" class="pos-input" name="quantity" type="number" step="1" placeholder="0" autocomplete="off" inputmode="numeric">
-                    </div>
-                </div>
-            </fieldset>
-
-            <div class="form-group">
-                <label for="explanation">Reason and approved changes</label>
-                <textarea id="explanation" class="pos-input" name="explanation" required minlength="8" maxlength="2000" rows="3" placeholder="e.g. The customer received PHP 20 more than recorded. Record a PHP 20 cash-out adjustment."></textarea>
-            </div>
-
-            <label class="correction-confirm-box" for="approve-confirm-check">
-                <input id="approve-confirm-check" type="checkbox" required>
-                <span class="confirmation-label">I approve these exact changes and assigned staff.</span>
-            </label>
-
-            <div class="form-actions-row">
-                <button class="btn-primary-action" type="submit">Approve correction</button>
-            </div>
-        </form>
-    </section>
-    <?php endif; ?>
-
     <section class="pos-panel correction-panel" aria-labelledby="correction-tasks-title">
         <div class="panel-header-block">
-            <h2 id="correction-tasks-title"><?= $role === 'admin' ? 'Correction history' : 'Pending corrections' ?></h2>
+            <h2 id="correction-tasks-title"><?= $refundId === null && $role === 'inventory_manager' ? 'Pending stock corrections' : 'Correction history' ?></h2>
             <span class="stat-card" style="padding: 0.35rem 0.75rem;">
                 <span class="stat-label">Records</span>
                 <span class="stat-value" style="font-size: 1.15rem;"><?= $totalRows ?></span>
@@ -302,23 +185,18 @@ function correction_e(mixed $value): string {
                 <div class="empty-content">
                     <h3 class="empty-title">
                         <?= match($role) {
-                            'cashier' => 'No pending drawer corrections',
+                            'cashier' => 'Cash differences go in Closing notes',
                             'inventory_manager' => 'No pending stock corrections',
                             default => 'No corrections recorded'
                         } ?>
                     </h3>
                     <p class="empty-text">
                         <?= match($role) {
-                            'cashier' => 'All drawer tasks for your register are complete.',
+                            'cashier' => 'Open Cashier Shift to record your closing count.',
                             'inventory_manager' => 'All physical inventory tasks are complete.',
                             default => 'No post-refund corrections have been recorded.'
                         } ?>
                     </p>
-                    <?php if ($role === 'admin' && !$remote): ?>
-                        <div class="empty-footer">
-                            <a href="#approve-correction-title" class="btn btn-secondary btn-sm empty-action-btn">Approve a correction</a>
-                        </div>
-                    <?php endif; ?>
                 </div>
             </div>
         <?php else: ?>
@@ -357,7 +235,7 @@ function correction_e(mixed $value): string {
                                 <td>
                                     <span class="status-badge-modern <?= $badgeClass ?>">
                                         <span class="badge-dot"></span>
-                                        <?= correction_e($review['status']) ?>
+                                        <?= correction_e($review['cash_status'] === 'pending' && $review['stock_status'] !== 'pending' ? 'Cash task retired' : $review['status']) ?>
                                     </span>
                                 </td>
                                 <td>
@@ -381,7 +259,7 @@ function correction_e(mixed $value): string {
                                 <td><span class="table-time"><?= correction_e($review['reviewed_at']) ?></span></td>
                                 <td style="text-align: right;">
                                     <button type="button" class="btn-table-action correction-open-drawer" data-review='<?= htmlspecialchars(json_encode($review), ENT_QUOTES, 'UTF-8') ?>'>
-                                        <?= (!$remote && in_array($role, ['cashier', 'inventory_manager'], true)) ? 'Review' : 'Details' ?>
+                                        <?= (!$remote && $role === 'inventory_manager') ? 'Review' : 'Details' ?>
                                     </button>
                                 </td>
                             </tr>
@@ -456,13 +334,13 @@ function correction_e(mixed $value): string {
                     </div>
                 </div>
 
-                <?php if (!$remote && in_array($role, ['cashier', 'inventory_manager'], true)): ?>
+                <?php if (!$remote && $role === 'inventory_manager'): ?>
                 <div class="drawer-action-card" id="drawer-action-section">
                     <h3>Execute task</h3>
                     <form method="post" class="correction-form" id="correction-drawer-form">
                         <input type="hidden" name="csrf_token" value="<?= correction_e(generate_csrf_token()) ?>">
                         <input type="hidden" name="review_id" id="correction-drawer-review-id" value="">
-                        <input type="hidden" name="action" value="<?= $role === 'cashier' ? 'cash' : 'stock' ?>">
+                        <input type="hidden" name="action" value="stock">
                         
                         <div class="form-group">
                             <label for="drawer-task-note">Evidence and reason</label>
@@ -471,11 +349,11 @@ function correction_e(mixed $value): string {
 
                         <label class="correction-confirm-box" for="record-task-check">
                             <input id="record-task-check" type="checkbox" required>
-                            <span class="confirmation-label">I confirm the exact approved <?= $role === 'cashier' ? 'money movement occurred in my open drawer' : 'stock change was physically checked' ?>.</span>
+                            <span class="confirmation-label">I confirm the exact approved stock change was physically checked.</span>
                         </label>
 
                         <button class="btn-primary-action" type="submit" style="width: 100%;">
-                            Record <?= $role === 'cashier' ? 'drawer' : 'stock' ?> correction
+                            Record stock correction
                         </button>
                     </form>
                 </div>
@@ -498,35 +376,6 @@ window.refundContext = {
 };
 
 (() => {
-    // Dynamic fieldset switcher
-    const typeSelect = document.getElementById('correction_type');
-    const cashFieldset = document.getElementById('fieldset-cash');
-    const stockFieldset = document.getElementById('fieldset-stock');
-
-    if (typeSelect && cashFieldset && stockFieldset) {
-        const updateFieldsets = () => {
-            const val = typeSelect.value;
-            if (val === 'cash_drawer') {
-                cashFieldset.classList.remove('fieldset-muted');
-                stockFieldset.classList.add('fieldset-muted');
-                stockFieldset.querySelectorAll('input, select').forEach(el => el.disabled = true);
-                cashFieldset.querySelectorAll('input, select').forEach(el => el.disabled = false);
-            } else if (val === 'stock_only') {
-                cashFieldset.classList.add('fieldset-muted');
-                stockFieldset.classList.remove('fieldset-muted');
-                cashFieldset.querySelectorAll('input, select').forEach(el => el.disabled = true);
-                stockFieldset.querySelectorAll('input, select').forEach(el => el.disabled = false);
-            } else {
-                cashFieldset.classList.remove('fieldset-muted');
-                stockFieldset.classList.remove('fieldset-muted');
-                cashFieldset.querySelectorAll('input, select').forEach(el => el.disabled = false);
-                stockFieldset.querySelectorAll('input, select').forEach(el => el.disabled = false);
-            }
-        };
-        typeSelect.addEventListener('change', updateFieldsets);
-        updateFieldsets();
-    }
-
     // Drawer Modal Controller
     const drawer = document.getElementById('correction-details-drawer');
     if (!drawer) return;
@@ -568,7 +417,8 @@ window.refundContext = {
         if (reviewIdInput) reviewIdInput.value = review.review_id;
         if (expEl) expEl.textContent = review.explanation || '';
 
-        if (statusValEl) statusValEl.textContent = review.status || 'Unknown';
+        if (statusValEl) statusValEl.textContent = review.cash_status === 'pending' && review.stock_status !== 'pending'
+            ? 'Cash task retired' : (review.status || 'Unknown');
         if (reviewerValEl) {
             const reviewerName = users[review.reviewed_by] || `User #${review.reviewed_by}`;
             reviewerValEl.textContent = `${reviewerName} · ${review.reviewed_at || ''}`;
@@ -584,7 +434,7 @@ window.refundContext = {
             } else {
                 cashCard.style.display = '';
                 if (cashStatusBadge) {
-                    cashStatusBadge.textContent = review.cash_status || '';
+                    cashStatusBadge.textContent = review.cash_status === 'pending' ? 'Use Shift Closing notes' : (review.cash_status || '');
                     cashStatusBadge.className = `status-badge-modern ${review.cash_status === 'completed' ? 'badge-completed' : 'badge-outstanding'}`;
                 }
                 if (cashierValEl) {
@@ -624,8 +474,7 @@ window.refundContext = {
 
         if (actionSection) {
             const role = window.refundContext?.currentRole;
-            const needsAction = (role === 'cashier' && review.cash_status === 'pending') ||
-                                (role === 'inventory_manager' && review.stock_status === 'pending');
+            const needsAction = role === 'inventory_manager' && review.stock_status === 'pending';
             actionSection.style.display = needsAction ? '' : 'none';
         }
 

@@ -361,7 +361,8 @@ $checks = [
     ],
     'Administrator navigation offers stock-issue oversight' => [
         'file' => 'src/frontend/components/sidebar.php',
-        'needles' => ["'path' => 'components/administrator/stock_issues.php'", "'label' => 'Stock Issue Oversight'", "'path' => 'components/cashier/refund_corrections.php'", "'label' => 'Refund Correction Reviews'", "if (in_array(\$role, ['cashier', 'inventory_manager'], true))"],
+        'needles' => ["'path' => 'components/administrator/stock_issues.php'", "'label' => 'Stock Issue Oversight'"],
+        'forbidden' => ['refund_corrections.php'],
     ],
     'Legacy damage report page hands administrators to read-only oversight' => [
         'file' => 'src/frontend/components/report/inventory_adjustments.php',

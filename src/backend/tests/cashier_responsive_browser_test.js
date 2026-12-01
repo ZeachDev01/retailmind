@@ -48,7 +48,7 @@ const fixture = action => {
         const routes = ['dashboard.php', 'pos.php', 'gcash.php', 'gcash.php?tab=history', 'gcash.php?tab=funds',
             'shifts.php', 'shifts.php?tab=current', 'shifts.php?tab=close', 'shifts.php?tab=recent', 'history.php', 'history.php?type=refunds',
             'history.php?type=movements', 'history.php?type=shifts', 'refunds.php', 'stock_issues.php', 'findProduct.php',
-            'refund_corrections.php', 'refunds.php?sale_id=1', '../invoice/sales.php', '../auth/user_info.php', '../auth/preferences.php', '../notification/notifications.php'];
+            'refunds.php?sale_id=1', '../invoice/sales.php', '../auth/user_info.php', '../auth/preferences.php', '../notification/notifications.php'];
         const findings = [];
         for (const route of routes) {
             const response = await page.goto(origin + '/components/cashier/' + route);
