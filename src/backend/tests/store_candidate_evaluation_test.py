@@ -47,6 +47,7 @@ class SQLiteCursor:
         self.cursor.close()
 
     def execute(self, sql, params=()):
+        sql = sql.replace("DATE_ADD(NOW(), INTERVAL 30 MINUTE)", "datetime('now', '+30 minutes')")
         self.cursor.execute(sql.replace("%s", "?").replace("NOW()", "CURRENT_TIMESTAMP"), params)
         return self
 
@@ -67,8 +68,9 @@ class SQLiteConnection:
             CREATE TABLE platform_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT);
             CREATE TABLE products (product_id INTEGER PRIMARY KEY, sku TEXT, status TEXT);
             CREATE TABLE ml_jobs (job_id INTEGER PRIMARY KEY, trigger_type TEXT, status TEXT,
-                completed_at TEXT, operator_message TEXT, diagnostic_reference TEXT, attempts INTEGER DEFAULT 0);
-            INSERT INTO ml_jobs VALUES (1, 'model_retraining', 'running', NULL, NULL, NULL, 1);
+                completed_at TEXT, operator_message TEXT, diagnostic_reference TEXT, attempts INTEGER DEFAULT 0,
+                lease_expires_at TEXT);
+            INSERT INTO ml_jobs (job_id, trigger_type, status, attempts) VALUES (1, 'model_retraining', 'running', 1);
             CREATE TABLE ml_model_evaluations (
                 evaluation_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 model_version TEXT, horizon_days INTEGER,
@@ -191,11 +193,7 @@ class StoreCandidateEvaluationTests(unittest.TestCase):
             self.assertIn("baseline_mae_fractional", h_eval)
             self.assertIn("baseline_wape_fractional", h_eval)
 
-    def test_missing_threshold_or_undefined_wape_cannot_pass_gate(self):
-        """
-        Missing configured threshold or undefined error (e.g. zero actual demand)
-        must result in 'incomplete' gate outcome and cannot pass.
-        """
+    def test_unset_limit_defaults_and_weekly_baseline_still_applies(self):
         conn = SQLiteConnection("retailmind")
         self.addCleanup(conn.db.close)
 
@@ -216,15 +214,16 @@ class StoreCandidateEvaluationTests(unittest.TestCase):
         evaluations = conn.db.execute("SELECT * FROM ml_model_evaluations ORDER BY horizon_days ASC").fetchall()
         self.assertEqual(len(evaluations), 3)
 
-        # 28d evaluation must be incomplete because threshold is missing
-        eval_28d = [e for e in evaluations if e["horizon_days"] == 28][0]
-        self.assertEqual(eval_28d["candidate_gate_outcome"], "incomplete")
-        self.assertIn("Missing configured threshold", eval_28d["missing_metric_reason"])
+        # Flat sales tie the weekly baseline even though WAPE is below the limit.
+        self.assertEqual(evaluations[2]["candidate_gate_outcome"], "failed")
 
         # Model training run overall outcome cannot be passed
         run = conn.db.execute("SELECT * FROM model_training_runs ORDER BY training_run_id DESC LIMIT 1").fetchone()
         metrics_payload = json.loads(run["metrics_json"])
-        self.assertNotEqual(metrics_payload["outcome"], "passed")
+        self.assertEqual(metrics_payload["outcome"], "failed")
+        self.assertEqual(metrics_payload["evaluations"]["7"]["effective_max_wape"], 0.5)
+        self.assertEqual(metrics_payload["evaluations"]["14"]["effective_max_wape"], 0.5)
+        self.assertEqual(metrics_payload["evaluations"]["28"]["effective_max_wape"], 0.35)
 
     def test_weekend_closures_alone_do_not_invalidate_holdouts(self):
         """

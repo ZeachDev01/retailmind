@@ -234,7 +234,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
             </form>
             </div>
         <?php if (!$isLocalDemo): ?>
-        <div class="ml-setting-block"><details class="forecast-details"<?= $fieldErrors ? ' open' : '' ?>><summary id="settings-heading">Candidate error limits</summary>
+        <div class="ml-setting-block"><details class="forecast-details" open><summary id="settings-heading">Candidate error limits</summary>
             <form id="model-quality-settings" method="post" novalidate>
                 <input type="hidden" name="action" value="save_model_quality">
                 <?= csrf_field() ?>

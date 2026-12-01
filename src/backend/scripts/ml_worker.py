@@ -435,7 +435,8 @@ def run_model_retraining(conn, cursor, job_id):
     version = f"{prefix}{timestamp}_{uuid.uuid4().hex[:6]}"
     model_name = 'random_forest_candidate'
     cursor.execute("SELECT setting_key, setting_value FROM platform_settings WHERE setting_key LIKE 'ml_max_wape_%'")
-    thresholds = {}
+    with (SCRIPTS_DIR.parent / "config" / "forecast_candidate_error_limits.json").open(encoding="utf-8") as handle:
+        thresholds = json.load(handle)
     for row in cursor.fetchall():
         key, value = (row['setting_key'], row['setting_value']) if isinstance(row, dict) else row
         threshold = float(value)

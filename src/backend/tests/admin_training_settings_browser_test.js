@@ -142,6 +142,13 @@ const state = () => JSON.parse(fixture('state', true));
             assert.equal(await page.locator('.forecast-studio-nav a[href*="ml_settings.php"]').getAttribute('aria-current'), 'page');
             assert.match(await page.locator('#effective-training-schedule').innerText(), /Asia\/Manila/);
             const before = state();
+            const limits = Object.fromEntries(before.platform_settings.map(row => [row.setting_key, row.setting_value]));
+            for (const horizon of [7, 14, 28]) {
+                const key = `ml_max_wape_${horizon}d`;
+                const field = page.locator(`#${key}`);
+                assert.equal(await field.isVisible(), true, `${horizon}-day limit is visible on load`);
+                assert.equal(await field.inputValue(), limits[key] === undefined ? '35' : String(Number(limits[key]) * 100));
+            }
             await page.locator('#schedule_weekly_retrain_day').selectOption('Tuesday');
             await page.locator('#schedule_hour').selectOption('12');
             await page.locator('#schedule_minute').selectOption('30');
@@ -151,7 +158,6 @@ const state = () => JSON.parse(fixture('state', true));
             await page.reload();
             assert.match(await page.locator('#effective-training-schedule').innerText(), /Tuesday at 12:30 AM/);
             const schedule = await page.locator('form:has([name="action"][value="save_schedule"])').evaluate(form => Object.fromEntries(new FormData(form)));
-            await page.locator('#settings-heading').click();
             await page.locator('#ml_max_wape_7d').fill('21.5');
             await page.locator('#ml_max_wape_14d').fill('27');
             await page.locator('#ml_max_wape_28d').fill('35');

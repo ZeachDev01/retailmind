@@ -305,12 +305,14 @@ class StoreModelGovernanceService
 
     public function getThresholds(): array
     {
-        $rows = $this->getSettings(['ml_max_wape_7d', 'ml_max_wape_14d', 'ml_max_wape_28d']);
-        return [
-            '7' => isset($rows['ml_max_wape_7d']) && is_numeric($rows['ml_max_wape_7d']) ? (float)$rows['ml_max_wape_7d'] : null,
-            '14' => isset($rows['ml_max_wape_14d']) && is_numeric($rows['ml_max_wape_14d']) ? (float)$rows['ml_max_wape_14d'] : null,
-            '28' => isset($rows['ml_max_wape_28d']) && is_numeric($rows['ml_max_wape_28d']) ? (float)$rows['ml_max_wape_28d'] : null,
-        ];
+        $defaults = json_decode(file_get_contents(dirname(__DIR__, 2) . '/config/forecast_candidate_error_limits.json'), true, 512, JSON_THROW_ON_ERROR);
+        $values = $this->getSettings(array_keys($defaults)) + $defaults;
+        $thresholds = [];
+        foreach ([7, 14, 28] as $horizon) {
+            $value = $values["ml_max_wape_{$horizon}d"];
+            $thresholds[$horizon] = is_numeric($value) ? (float)$value : null;
+        }
+        return $thresholds;
     }
 
     public function setThresholds(array $thresholds, int $updatedBy): void

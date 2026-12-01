@@ -156,13 +156,11 @@ try {
     $assert(count($evals) === 3, "Retrieved 3 horizon evaluations for store candidate");
 
     // -------------------------------------------------------------
-    // Test 2: Quality Gates Configuration & Missing Threshold Blocking
+    // Test 2: Default and Saved Quality Gates
     // -------------------------------------------------------------
-    echo "\n--- Test 2: Quality Gates Configuration & Missing Threshold Blocking ---\n";
-    // Gate evaluation fails when thresholds are missing
-    $gateMissing = $evalService->evaluateCandidateQuality($storeModelVersion);
-    $assert(!$gateMissing['passed'], "Candidate blocked when per-horizon quality thresholds are missing");
-    $assert(str_contains($gateMissing['reason'], 'Missing quality threshold'), "Failure message specifies missing threshold");
+    echo "\n--- Test 2: Default and Saved Quality Gates ---\n";
+    $assert($promotionService->getThresholds() === [7 => 0.35, 14 => 0.35, 28 => 0.35], "Unset limits default to 35% at every horizon");
+    $assert($evalService->evaluateCandidateQuality($storeModelVersion)['passed'], "Candidate can qualify against default limits");
 
     // Super Administrator configures numerical thresholds
     $superAdminId = 1;
