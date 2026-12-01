@@ -977,6 +977,7 @@ CREATE TABLE `product_batches` (
   `loose_quantity` int(11) NOT NULL DEFAULT 0,
   `expiration_date` date DEFAULT NULL,
   `cost_price` decimal(10,2) DEFAULT NULL,
+  `cost_known` tinyint(1) DEFAULT NULL,
   `date_received` timestamp NOT NULL DEFAULT current_timestamp(),
   `supplier` varchar(150) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -1012,6 +1013,7 @@ CREATE TABLE `products` (
   `category_id` int(11) DEFAULT NULL,
   `unit_price` decimal(10,2) NOT NULL,
   `cost_price` decimal(10,2) NOT NULL,
+  `cost_known` tinyint(1) NOT NULL DEFAULT 0,
   `quantity_purchased` int(11) NOT NULL DEFAULT 0,
   `quantity_sold` int(11) NOT NULL DEFAULT 0,
   `reorder_level` int(11) DEFAULT 10,
@@ -2174,9 +2176,11 @@ INSERT INTO schema_migrations (migration_key,description) VALUES ('202611090001_
 INSERT INTO schema_migrations (migration_key,description) VALUES ('202611100001_fiscal_period_scheduling','Allow scheduled future Fiscal Periods and opt-in automatic rollover') ON DUPLICATE KEY UPDATE description=VALUES(description);
 
 INSERT INTO schema_migrations (migration_key,description) VALUES ('202611120001_supplier_pullout_eligibility','Explicit Product eligibility for Supplier Pullouts, default off') ON DUPLICATE KEY UPDATE description=VALUES(description);
+INSERT INTO schema_migrations (migration_key,description) VALUES ('202611170001_known_product_costs','Distinguish future intentional zero costs from missing and legacy costs') ON DUPLICATE KEY UPDATE description=VALUES(description);
 INSERT INTO schema_migrations (migration_key,description) VALUES ('202611180001_receiving_allocations','Preserve receiving allocation modes, cost provenance and current-cost choices') ON DUPLICATE KEY UPDATE description=VALUES(description);
 INSERT INTO schema_migrations (migration_key,description) VALUES ('202611180002_receiving_cost_basis','Preserve the entered purchase amount and its receiving cost conversion') ON DUPLICATE KEY UPDATE description=VALUES(description);
 INSERT INTO schema_migrations (migration_key,description) VALUES ('202611180003_product_sku_provenance','Record whether a Product SKU follows its Individual Item barcode') ON DUPLICATE KEY UPDATE description=VALUES(description);
+INSERT INTO schema_migrations (migration_key,description) VALUES ('202611180004_product_declared_size','Store the size printed on the Individual Item separately from operational units') ON DUPLICATE KEY UPDATE description=VALUES(description);
 INSERT INTO schema_migrations (migration_key,description) VALUES ('202611180005_product_image_source','Keep attribution for saved Open Food Facts Product photos') ON DUPLICATE KEY UPDATE description=VALUES(description);
 
 CREATE TABLE `cashier_login_sessions` (
@@ -2220,3 +2224,8 @@ CREATE TABLE `shift_email_deliveries` (
   PRIMARY KEY (`shift_id`,`user_id`),
   UNIQUE KEY `shift_email_address` (`shift_id`,`address`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO schema_migrations (migration_key,description) VALUES ('202611240001_refund_return_conditions','Append-only Cash Refund return condition correction history') ON DUPLICATE KEY UPDATE description=VALUES(description);
+INSERT INTO schema_migrations (migration_key,description) VALUES ('202611260001_cashier_login_sessions','Track one active cashier login and device transfer approval') ON DUPLICATE KEY UPDATE description=VALUES(description);
+INSERT INTO schema_migrations (migration_key,description) VALUES ('202611300001_shift_email_deliveries','Durable bounded shift reminder dispatch and provider evidence') ON DUPLICATE KEY UPDATE description=VALUES(description);
+INSERT INTO schema_migrations (migration_key,description) VALUES ('202612010001_resolve_legacy_training_readiness','Resolve obsolete forecasting history notifications') ON DUPLICATE KEY UPDATE description=VALUES(description);
