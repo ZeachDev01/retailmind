@@ -16,11 +16,15 @@ $dateFrom = trim((string)($_GET['date_from'] ?? ''));
 $dateTo = trim((string)($_GET['date_to'] ?? ''));
 $isTableRequest = ($_GET['table'] ?? '') === '1';
 $tableRequest = $isTableRequest ? $_GET : [];
-$isExport = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST'
-    && ($_POST['action'] ?? '') === 'export_csv';
+$exportAction = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? ($_POST['action'] ?? '') : '';
+$isPdfExport = $exportAction === 'export_pdf';
+$isExport = $exportAction === 'export_csv' || $isPdfExport;
 
 if ($isExport) {
     require_local_request('Bulk exports are not available during remote monitoring.');
+    if ($isPdfExport) {
+        require_role(['admin']);
+    }
     verify_csrf_token($_POST['csrf_token'] ?? '');
     $userFilter = trim((string)($_POST['user_id'] ?? ''));
     $actionFilter = trim((string)($_POST['action_filter'] ?? ''));
@@ -254,7 +258,6 @@ if ($isTableRequest) {
 $logs = $isExport ? $protectedAuditRecords->exportRows($actorRole, $auditFilters) : [];
 
 if ($isExport) {
-    require_local_request('Bulk exports are not available during remote monitoring.');
     $rows = array_map(static function (array $log): array {
         return [
             format_display_datetime($log['created_at']),
@@ -270,6 +273,23 @@ if ($isExport) {
             $log['action'] === \App\Attention\ApplicationLogReviewService::ACTION ? (json_decode((string)($log['metadata'] ?? ''), true)['excerpt'] ?? '-') : '-',
         ];
     }, $logs);
+    if ($isPdfExport) {
+        $storeSettings = get_store_settings($pdo);
+        $generatedAt = new DateTimeImmutable('now', new DateTimeZone(\App\Services\PhilippineTime::ZONE));
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode([
+            'filename' => 'operational_audit_' . $generatedAt->format('Ymd_His') . '.pdf',
+            'storeName' => trim($storeSettings['store_name']) ?: 'Shalom Store',
+            'storeContact' => implode(' · ', array_filter(array_map('trim', [
+                $storeSettings['store_address'], $storeSettings['store_phone'], $storeSettings['store_email'],
+            ]))),
+            'generatedAt' => $generatedAt->format('M j, Y g:i A') . ' PHT',
+            'preparedBy' => trim((string)($_SESSION['display_name'] ?? '')),
+            'rows' => $rows,
+        ], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+        exit;
+    }
     audit_log_send_csv('audit_log_' . date('Ymd_His') . '.csv', $rows);
 }
 
@@ -333,12 +353,6 @@ if ($dateFrom !== '') {
 if ($dateTo !== '') {
     $activeFilters[] = ['label' => 'To', 'value' => $dateTo];
 }
-$hasStoreConfigurationNav = $actorRole === 'admin';
-if ($hasStoreConfigurationNav) {
-    require_once __DIR__ . '/../../../backend/app/Services/CloudflareTunnelService.php';
-    $activeStoreConfigurationSection = 'operational-audit';
-    $remoteAccessStatus = (string)((new \App\Services\CloudflareTunnelService())->getStatus()['status'] ?? 'offline');
-}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -352,16 +366,11 @@ if ($hasStoreConfigurationNav) {
     <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/vendor/datatables/columncontrol/columnControl.dataTables.min.css')) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/vendor/datatables/datetime/dataTables.dateTime.min.css')) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/css/audit-logs.css') . '?v=' . filemtime(__DIR__ . '/../../assets/css/audit-logs.css')) ?>">
-    <?php if ($hasStoreConfigurationNav): ?><link rel="stylesheet" href="<?= htmlspecialchars(theme_url('assets/css/store-settings.css')) ?>"><?php endif; ?>
 </head>
-<body class="audit-log-page<?= $hasStoreConfigurationNav ? ' store-configuration-nav' : '' ?>">
+<body class="audit-log-page">
     <div class="app-shell">
         <?php include __DIR__ . '/../sidebar.php'; ?>
         <main class="main-content">
-            <?php if ($hasStoreConfigurationNav): ?>
-                <?php require __DIR__ . '/../administrator/store_configuration_nav.php'; ?>
-                <div class="audit-page-content">
-            <?php endif; ?>
             <header class="page-heading topbar">
                 <div class="page-heading-title">
                     <h1><?= htmlspecialchars($pageTitle) ?></h1>
@@ -369,7 +378,6 @@ if ($hasStoreConfigurationNav) {
                 <?php if (!$canViewPlatformAudit): ?>
                 <form method="POST" class="audit-log-export-form" id="auditLogExportForm">
                     <?= csrf_field() ?>
-                    <input type="hidden" name="action" value="export_csv">
                     <input type="hidden" name="user_id" id="exportUserFilter" value="<?= htmlspecialchars($userFilter) ?>">
                     <input type="hidden" name="action_filter" id="exportActionFilter" value="<?= htmlspecialchars($actionFilter) ?>">
                     <input type="hidden" name="action_type" value="<?= htmlspecialchars($actionTypeFilter) ?>">
@@ -378,7 +386,14 @@ if ($hasStoreConfigurationNav) {
                     <input type="hidden" name="date_from" id="exportDateFrom" value="<?= htmlspecialchars($dateFrom) ?>">
                     <input type="hidden" name="date_to" id="exportDateTo" value="<?= htmlspecialchars($dateTo) ?>">
                     <input type="hidden" name="table_request" id="exportTableRequest" value="{}">
-                    <button type="submit" class="btn btn-quiet"><i class="bi bi-download" aria-hidden="true"></i> Export CSV</button>
+                    <button type="submit" name="action" value="export_csv" class="btn btn-secondary">
+                        <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9m0 0 3-3m-3 3L7 9"/><path d="M4 13v2a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-2"/></svg>
+                        <span>Export CSV</span>
+                    </button>
+                    <button type="submit" name="action" value="export_pdf" class="btn btn-secondary" disabled>
+                        <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5h6l4 4V10m-4-7.5v4h4M5 2.5v15h10V15m-5-6v6m-2-2 2 2 2-2"/></svg>
+                        <span>Export PDF</span>
+                    </button>
                 </form>
                 <?php endif; ?>
             </header>
@@ -536,7 +551,6 @@ if ($hasStoreConfigurationNav) {
                     </table>
                 </div>
             </section>
-            <?php if ($hasStoreConfigurationNav): ?></div><?php endif; ?>
         </main>
     </div>
     <div class="rm-drawer-overlay" id="auditDetailsDrawer" aria-hidden="true">
@@ -556,6 +570,10 @@ if ($hasStoreConfigurationNav) {
     <script defer src="<?= htmlspecialchars(app_url('assets/vendor/datatables/columncontrol/dataTables.columnControl.min.js')) ?>"></script>
     <script defer src="<?= htmlspecialchars(app_url('assets/vendor/datatables/datetime/dataTables.dateTime.min.js')) ?>"></script>
     <script defer src="<?= htmlspecialchars(app_url('assets/js/audit-log-drawer.js')) ?>"></script>
+    <?php if (!$canViewPlatformAudit): ?>
+    <script defer src="<?= htmlspecialchars(app_url('assets/js/jspdf.umd.min.js')) ?>"></script>
+    <script defer src="<?= htmlspecialchars(app_url('assets/js/operational-audit-pdf.js')) ?>"></script>
+    <?php endif; ?>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             var historyFilters = document.getElementById('auditHistoryFilters');
@@ -587,15 +605,21 @@ if ($hasStoreConfigurationNav) {
             var exportForm = document.getElementById('auditLogExportForm');
             var exportRequest = document.getElementById('exportTableRequest');
             var tableError = document.getElementById('audit-table-error');
-            var exportButton = exportForm ? exportForm.querySelector('button') : null;
+            var exportButtons = exportForm ? exportForm.querySelectorAll('button') : [];
             var lastRequest = {};
             var tableReady = false;
-            if (exportButton) exportButton.disabled = true;
+            var pdfPending = false;
+            function updateExports() {
+                exportButtons.forEach(function(button) {
+                    button.disabled = !tableReady || pdfPending;
+                });
+            }
+            updateExports();
 
             function showAuditLoadError() {
                 table.processing(false);
                 tableReady = false;
-                if (exportButton) exportButton.disabled = true;
+                updateExports();
                 matchingRecords.textContent = '-';
                 tableError.textContent = 'Records could not be loaded. Reload the page and try again.';
                 tableError.hidden = false;
@@ -689,11 +713,11 @@ if ($hasStoreConfigurationNav) {
 
             document.querySelector('#auditLogsTable_wrapper .dt-search input').addEventListener('input', function() {
                 tableReady = false;
-                if (exportButton) exportButton.disabled = true;
+                updateExports();
             });
             table.on('preXhr', function() {
                 tableReady = false;
-                if (exportButton) exportButton.disabled = true;
+                updateExports();
                 tableError.hidden = true;
             });
             table.on('draw', function() {
@@ -703,13 +727,34 @@ if ($hasStoreConfigurationNav) {
                 lastRequest = table.ajax.params();
                 if (exportRequest) exportRequest.value = JSON.stringify(lastRequest);
                 tableReady = true;
-                if (exportButton) exportButton.disabled = false;
+                updateExports();
             });
-            if (exportForm) exportForm.addEventListener('submit', function(event) {
+            if (exportForm) exportForm.addEventListener('submit', async function(event) {
                 if (!tableReady || table.search() !== lastRequest.search.value) {
                     event.preventDefault();
                     tableError.textContent = 'Wait for the search results before exporting.';
                     tableError.hidden = false;
+                    return;
+                }
+                if (event.submitter?.value !== 'export_pdf') return;
+                event.preventDefault();
+                if (pdfPending) return;
+                var body = new FormData(exportForm);
+                body.set('action', 'export_pdf');
+                pdfPending = true;
+                updateExports();
+                event.submitter.setAttribute('aria-busy', 'true');
+                try {
+                    var response = await fetch(window.location.pathname, {method: 'POST', body: body});
+                    if (!response.ok) throw new Error('Audit export failed (HTTP ' + response.status + ')');
+                    window.downloadOperationalAuditPdf(await response.json());
+                } catch (error) {
+                    console.error('Operational Audit PDF download failed', error);
+                    RetailMindUI.toast('Could not download the PDF. Reload the page and try again.', 'error');
+                } finally {
+                    event.submitter.removeAttribute('aria-busy');
+                    pdfPending = false;
+                    updateExports();
                 }
             });
         });

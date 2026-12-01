@@ -8,6 +8,18 @@ $config = require __DIR__ . '/../../config/database.php';
 $pdo = new PDO(sprintf('mysql:host=%s;port=%s;charset=utf8mb4', $config['host'], $config['port']),
     $config['username'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if ($argv[1] === 'cleanup') { $pdo->exec("DROP DATABASE IF EXISTS `{$database}`"); exit; }
+if ($argv[1] === 'operational_audit_export') {
+    $pdo->exec("USE `{$database}`");
+    $insert = $pdo->prepare("INSERT INTO activity_log (user_id,action,category,module,record_id,new_value)
+        VALUES (2, ?, ?, 'Inventory', ?, ?)");
+    for ($record = 2100; $record < 2117; $record++) {
+        $value = $record === 2116 ? str_repeat('Count variance reviewed. ', 80) . 'Final value ₱25' : 'Count recorded';
+        $insert->execute(['Audit export match', 'store_operation', $record, $value]);
+    }
+    $insert->execute(['Audit export match', 'security', 2117, 'Technical detail']);
+    $insert->execute(['Other action', 'store_operation', 2118, 'Unfiltered detail']);
+    exit;
+}
 if ($argv[1] === 'shift_report_previous_month') {
     $pdo->exec("USE `{$database}`");
     $openedAt = date('Y-m-d', strtotime('last day of previous month')) . ' 08:00:00';
@@ -248,7 +260,9 @@ if ($argv[1] === 'audit_payload') {
 }
 if ($argv[1] === 'audit') {
     $pdo->exec("USE `{$database}`");
-    $insert = $pdo->prepare("INSERT INTO activity_log (user_id,action,category,module,record_id,new_value,ip_address) VALUES (2,?,'security','Authentication',?,?,'127.0.0.1')");
+    // Keep global searches for a numbered action independent of today's date.
+    $insert = $pdo->prepare("INSERT INTO activity_log (user_id,action,category,module,record_id,new_value,ip_address,created_at)
+        VALUES (2,?,'security','Authentication',?,?,'127.0.0.1','2026-11-22 12:00:00')");
     foreach (range(1, 28) as $index) {
         $insert->execute(['Audit layout fixture ' . sprintf('%02d', $index), $index,
             json_encode(['review_note' => str_repeat('Long audit evidence remains readable. ', 12)])]);

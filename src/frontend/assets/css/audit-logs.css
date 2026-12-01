@@ -43,6 +43,9 @@
 
 .audit-log-page .audit-log-export-form {
   flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
 .audit-log-page .audit-log-export-form .btn {
@@ -992,7 +995,7 @@ html[data-theme="dark"] .audit-log-page .dt-datetime table td {
   }
 
   .audit-log-page .audit-log-export-form .btn {
-    width: 100%;
+    flex: 1 1 auto;
   }
 
   .audit-log-page .audit-log-stats {

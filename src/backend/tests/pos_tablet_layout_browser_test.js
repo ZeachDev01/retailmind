@@ -30,7 +30,9 @@ const { chromium } = require('playwright');
             const quickProductGrid = document.getElementById('quick-product-grid');
             const quickProducts = Array.from({length: 24}, (_, i) => ({product_id: i + 1, name: i ? 'Peanut Butter 340g' : 'Long Grain Rice 1kg', price: 125, quantity_on_hand: 50, sku: 'GROCERY-001', category_name: 'Grocery', ...(i === 0 ? {pack_size: 12, pack_price: 1400, sealed_packs: 4} : {})}));
             const quickProductById = new Map(quickProducts.map(p => [p.product_id, p]));
+            const checkoutForm = document.getElementById('checkout-form');
             const checkoutButton = document.getElementById('checkout-button'), holdSaleButton = document.getElementById('hold-sale-btn'), voidSaleButton = document.getElementById('void-sale-btn'), clearCartButton = document.getElementById('clear-cart-btn');
+            ${between('const checkoutFooter =', 'const confirmCheckoutButton =')}
             const closeShiftAction = document.getElementById('close-shift-action'), closeShiftReason = document.getElementById('close-shift-reason');
             function getLowStockThreshold() { return 0; }
             function getDiscountAmount() { return 0; }
@@ -106,6 +108,19 @@ const { chromium } = require('playwright');
                     assert.ok(checkout.y + checkout.height <= viewport.height, `${label}: checkout fits height`);
                     for (const selector of ['.pos-workspace', '.checkout-panel']) {
                         assert.equal(await page.locator(selector).evaluate(el => getComputedStyle(el).overflowY), 'auto', `${label}: ${selector} scrolls independently`);
+                    }
+                    if (viewport.width >= 768 && viewport.width <= 1180) {
+                        const panel = page.locator('.checkout-panel');
+                        const footer = page.locator('.checkout-footer');
+                        for (const atEnd of [false, true]) {
+                            await panel.evaluate((el, atEnd) => { el.scrollTop = atEnd ? el.scrollHeight : 0; }, atEnd);
+                            assert.ok(await footer.evaluate(el => {
+                                const pane = el.closest('.checkout-panel').getBoundingClientRect();
+                                const action = el.querySelector('#checkout-button').getBoundingClientRect();
+                                const total = el.querySelector('#cart-total').getBoundingClientRect();
+                                return [action, total].every(rect => rect.top >= pane.top && rect.bottom <= pane.bottom + 1);
+                            }), `${label}: total and checkout visible with checkout panel at ${atEnd ? 'end' : 'start'}`);
+                        }
                     }
                     await page.locator('#checkout-button').scrollIntoViewIfNeeded();
                     const button = await page.locator('#checkout-button').boundingBox();

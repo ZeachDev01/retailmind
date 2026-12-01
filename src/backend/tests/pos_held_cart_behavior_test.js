@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync('src/frontend/components/cashier/pos.php', 'utf8');
 const requests = [];
-const elements = {'held-count': {}, 'confirm-discard-sale': {focus() {}}};
+let keepWorkingFocused = false;
+const elements = {'held-count': {}, 'keep-working-sale': {focus() { keepWorkingFocused = true; }}};
 const context = {
     cart: {}, heldSales: [], resumedHeldSaleId: 0, discardingHeldSaleId: 0,
     resumedHeldSaleInput: {value: ''}, holdList: {}, discardModal: {},
@@ -34,6 +35,7 @@ context.apiHeldSale = async (action, payload) => {
     context.renderHeldSales();
     assert.equal(elements['held-count'].textContent, 1, 'refresh keeps the active cart out of held list');
     context.openDiscardModal(42);
+    assert.equal(keepWorkingFocused, true, 'Discard confirmation focuses the safe action');
     await context.confirmDiscardHeldSale();
     assert.equal(requests.at(-1).action, 'discard');
     assert.equal(requests.at(-1).discard_reason, undefined, 'discard needs no reason');

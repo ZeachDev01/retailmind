@@ -12,7 +12,9 @@ Status: behavior confirmed by the user; implemented and verified. See [verificat
 - Retain Administrator oversight and the previously accepted relevant-user scope. Give recipients their own pending actions and appropriate destinations.
 - Late completion is reconciliation-only: old shifts/sessions may close, including legacy open sessions from finalized periods. Record actual closing times, counts and variances; preserve original money/stock transactions. Later reconciliation can appear in historical session reports.
 - New sales, GCash money settlement/returns and stock-affecting count approvals retain fiscal checks and must wait for an eligible open period. A late session close does not reopen or change the period's status/dates.
-- SweetAlert appears once per day per user/Workspace in the browser while work remains, including a first return after the advance-warning date. Reading a notification does not resolve the work; completing it resolves the bell notice.
+- The daily SweetAlert remains available on the first return after expiry while work remains. Completing the work resolves the bell notice.
+- On an open Fiscal Period's last day, the Cashier Shift reminder says trading may continue while the period is open. It asks the cashier to count the drawer and close the shift at the end of their duty.
+- Before expiry, the Cashier Shift popup appears from 11:00 PM Philippine time on the end date while the period and shift are open. It can appear even if the cashier already dismissed a GCash popup that day. The shift task remains visible in Notifications before 11:00 PM. Once the shift closes, its reminder resolves without a follow-up popup.
 
 ## Source findings
 

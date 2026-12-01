@@ -1,6 +1,9 @@
 .table-wrap { max-width: 100%; overflow-x: auto; border-radius: 12px; border: 1px solid var(--border); -webkit-overflow-scrolling: touch; }
 table { width: 100%; border-collapse: collapse; background: var(--card-bg); }
 .table-wrap table { min-width: 640px; }
+@media (pointer: coarse) {
+    .inventory-table-pick { display: inline-grid; min-width: 44px; min-height: 44px; place-items: center; cursor: pointer; }
+}
 [style*="overflow-x:auto"],
 [style*="overflow-x: auto"] {
     max-width: 100%;

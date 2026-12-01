@@ -2196,6 +2196,41 @@ html[data-theme="dark"] .gcash-empty-state {
     }
 }
 
+@media (min-width: 768px) and (max-width: 1180px) {
+    #gcash-workspace :is(.gcash-session-panel, .gcash-tabs-nav-wrap, .gcash-workspace-balances) { margin-bottom: .75rem; }
+    #gcash-workspace :is(.gcash-session-header, .gcash-panel-header, .gcash-session-content, .gcash-entry-scroll) { padding: .65rem .875rem; }
+    #gcash-workspace .gcash-session-content { gap: .5rem; }
+
+    .gcash-workspace-balances {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+        gap: .5rem .875rem;
+        padding: .625rem .875rem;
+    }
+    .gcash-workspace-balances .gcash-balances-grid { gap: .625rem; }
+    .gcash-workspace-balances .gcash-card {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .25rem .625rem;
+        padding: .5rem .625rem;
+        border-radius: 10px;
+    }
+    .gcash-workspace-balances .gcash-balance-header { gap: .5rem; }
+    .gcash-workspace-balances .gcash-balance-icon-wrap { width: 32px; height: 32px; }
+    .gcash-workspace-balances .gcash-card-value { margin: 0; font-size: 1.25rem; }
+    .gcash-workspace-balances .gcash-balance-details { margin: 0; padding: 0; border: 0; max-width: 12rem; }
+    .gcash-workspace-balances .gcash-balance-details summary { min-height: 44px; padding-block: .625rem; }
+    .gcash-workspace-balances .gcash-help { grid-column: 1 / -1; margin: 0; }
+
+    #gcash-workspace .gcash-entry-panel { container-type: inline-size; }
+    @container (min-width: 460px) {
+        .gcash-entry-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .gcash-entry-fields > .gcash-entry-row { grid-column: 1 / -1; }
+    }
+}
+
 @media (max-width: 600px) {
     #gcash-workspace .gcash-session-header {
         flex-direction: column;

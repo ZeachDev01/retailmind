@@ -40,6 +40,7 @@ const html = execFileSync(php, [], {encoding: 'utf8', input: `<?php
             'reason' => 'adjustment', 'moved_by_name' => 'Inventory Manager', 'moved_at' => sprintf('2026-11-%02d 10:00:00', 11 - $i)];
     }
     $productCategories = ['Food'];
+    $topCategories = ['Food' => 30];
     $chartDataJson = '{"status":{"labels":["In stock"],"values":[3],"keys":["in-stock"]},"categories":{"labels":["Food"],"values":[30]}}';
     $_SESSION['display_name'] = 'Inventory Reviewer <test>';
     $movementPeriod = \\App\\Inventory\\StockMovementReader::period('2026-11-12');
@@ -161,9 +162,18 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
             assert(await page.locator('#movement-page-next').isDisabled(), 'Six movements fit the default fifteen rows');
             await page.locator('[data-movement-sort="1"]').click();
             assert.equal(await page.locator('#overview-panel-movements tbody tr:visible').first().locator('td').nth(1).innerText(), '+1,200', 'Grouped quantities still sort numerically');
-            assert.equal(await page.locator('#movement-page-status').innerText(), 'Page 1 of 1', 'Sorting resets pagination');
+            assert.equal(await page.locator('#movement-pagination').getByRole('status').innerText(), 'Page 1 of 1', 'Sorting resets the accessible page status');
             assert.equal(await page.locator('[data-movement-sort="1"]').evaluate(button => button.closest('th').getAttribute('aria-sort')), 'descending');
-            await page.locator('.overview-metric[data-overview-view="all"]').click();
+            const categoryTotals = page.locator('.overview-category-totals');
+            await categoryTotals.locator('summary').press('Enter');
+            assert.equal(await categoryTotals.locator('dt').innerText(), 'Food');
+            assert.equal(await categoryTotals.locator('dd').innerText(), '30 units');
+            await categoryTotals.locator('summary').press('Enter');
+            await page.locator('.overview-metric[data-overview-view="all"]').press('Enter');
+            assert.equal(await page.evaluate(() => document.activeElement.id), 'overview-back');
+            const productTable = page.locator('.overview-product-table');
+            assert.equal(await productTable.evaluate(table => getComputedStyle(table).display), 'table', 'The table wrapper owns horizontal scrolling');
+            assert.equal(await productTable.evaluate(table => getComputedStyle(table).overflowX), 'visible');
             assert.equal(await page.locator('[data-overview-product-row]:visible').count(), 4);
             const photo = page.locator('.overview-product-thumb img');
             await photo.first().scrollIntoViewIfNeeded();

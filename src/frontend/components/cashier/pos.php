@@ -760,7 +760,7 @@ $quickCategoryIcon = static function (string $categoryName): string {
                         <small id="promotion-status" class="muted" role="status" aria-live="polite"></small>
                     </div>
 
-                    <button class="btn btn-block checkout-primary" id="checkout-button" type="button" title="Checkout (Ctrl+Enter)" disabled>
+                    <button class="btn btn-block checkout-primary" id="checkout-button" type="button" form="checkout-form" title="Checkout (Ctrl+Enter)" disabled>
                         <i class="bi bi-check2-circle" aria-hidden="true"></i>Review checkout
                     </button>
                 </form>
@@ -787,6 +787,7 @@ $quickCategoryIcon = static function (string $categoryName): string {
                     <input type="hidden" name="action" value="void_cart">
                     <input type="hidden" name="void_reason" id="void-reason-input">
                 </form>
+                <div class="checkout-footer" hidden></div>
             </aside>
         </div>
     </main>
@@ -861,7 +862,7 @@ $quickCategoryIcon = static function (string $categoryName): string {
             <p>Discard this unfinished sale? This cannot be undone.</p>
         </div>
         <div class="checkout-dialog-actions">
-            <button type="button" class="btn btn-secondary" onclick="closeDiscardModal()">Keep working</button>
+            <button type="button" class="btn btn-secondary" id="keep-working-sale" onclick="closeDiscardModal()">Keep working</button>
             <button type="button" class="btn btn-danger" id="confirm-discard-sale"><i class="bi bi-trash3" aria-hidden="true"></i>Discard sale</button>
         </div>
     </div>
@@ -915,6 +916,22 @@ const discardModal = document.getElementById('discard-modal');
 const stockConflictModal = document.getElementById('stock-conflict-modal');
 let discardingHeldSaleId = 0;
 const checkoutButton = document.getElementById('checkout-button');
+const checkoutFooter = document.querySelector('.checkout-footer');
+const checkoutTotal = document.getElementById('cart-total').closest('.checkout-total');
+const paymentSummary = checkoutTotal.nextElementSibling;
+const tabletCheckoutLayout = window.matchMedia('(min-width: 768px) and (max-width: 1180px)');
+function placeCheckoutActions() {
+    const hadFocus = document.activeElement === checkoutButton;
+    checkoutFooter.hidden = !tabletCheckoutLayout.matches;
+    if (tabletCheckoutLayout.matches) checkoutFooter.append(checkoutTotal, checkoutButton);
+    else {
+        paymentSummary.before(checkoutTotal);
+        checkoutForm.append(checkoutButton);
+    }
+    if (hadFocus) checkoutButton.focus({preventScroll: true});
+}
+if (tabletCheckoutLayout.matches) placeCheckoutActions();
+tabletCheckoutLayout.addEventListener('change', placeCheckoutActions);
 const confirmCheckoutButton = document.getElementById('confirm-checkout-button');
 const holdSaleButton = document.getElementById('hold-sale-btn');
 const voidSaleButton = document.getElementById('void-sale-btn');
@@ -2241,7 +2258,7 @@ function openDiscardModal(id) {
     if (!cartChangesAllowed()) return;
     discardingHeldSaleId = Number(id) || 0;
     RetailMindUI.openOverlay(discardModal);
-    setTimeout(() => document.getElementById('confirm-discard-sale').focus(), 50);
+    document.getElementById('keep-working-sale').focus();
 }
 
 function closeDiscardModal() {
@@ -2454,9 +2471,10 @@ function resetKeyboardBarcode() {
     keyboardBarcode = '';
     keyboardBarcodeAt = 0;
 }
+const posOpenDialogSelector = 'dialog[open], .checkout-modal.open, [aria-modal="true"].open, .swal2-container';
 document.addEventListener('keydown', event => {
     const editing = event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]');
-    const dialogOpen = document.querySelector('dialog[open], .checkout-modal.open, [aria-modal="true"].open, .swal2-container');
+    const dialogOpen = document.querySelector(posOpenDialogSelector);
     if (event.defaultPrevented || event.isComposing || event.repeat || event.ctrlKey || event.metaKey || event.altKey
         || document.hidden || editing || dialogOpen) {
         resetKeyboardBarcode();
@@ -2504,6 +2522,7 @@ checkoutForm.addEventListener('submit', event => {
 
 document.addEventListener('keydown', event => {
     if (event.defaultPrevented) return;
+    if (event.key !== 'Escape' && document.querySelector(posOpenDialogSelector)) return;
     if (event.key === 'F2') {
         event.preventDefault();
         skuInput.focus();

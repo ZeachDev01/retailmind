@@ -210,8 +210,21 @@ try {
                     <h2><i class="bi bi-bar-chart overview-card-icon" aria-hidden="true"></i>Units on hand by category</h2>
                 </div>
                 <div class="overview-chart-body">
-                    <canvas id="overviewCategoryChart" aria-label="Units on hand by category" role="img"></canvas>
+                    <canvas id="overviewCategoryChart" aria-label="Units on hand by category. Exact values in View Category Totals." role="img"></canvas>
                 </div>
+                <details class="overview-category-totals">
+                    <summary>View Category Totals</summary>
+                    <?php if ($topCategories === []): ?>
+                        <p>No category stock totals yet.</p>
+                    <?php else: ?>
+                        <dl>
+                            <?php foreach ($topCategories as $category => $units): ?>
+                                <dt><?= htmlspecialchars((string)$category) ?></dt>
+                                <dd><?= number_format($units) ?> units</dd>
+                            <?php endforeach; ?>
+                        </dl>
+                    <?php endif; ?>
+                </details>
             </div>
         </section>
 
@@ -247,7 +260,7 @@ try {
                 <table class="overview-product-table">
                     <thead>
                         <tr>
-                            <th class="overview-select-cell"><input type="checkbox" id="overview-select-all" aria-label="Select all visible products"></th>
+                            <th class="overview-select-cell"><label class="inventory-table-pick"><input type="checkbox" id="overview-select-all" aria-label="Select all visible products"></label></th>
                             <th aria-sort="none"><button type="button" data-sort-column="1">Product <i class="bi bi-arrow-down-up" aria-hidden="true"></i></button></th>
                             <th aria-sort="none"><button type="button" data-sort-column="2">Status <i class="bi bi-arrow-down-up" aria-hidden="true"></i></button></th>
                             <th aria-sort="none"><button type="button" data-sort-column="3">SKU / Barcode <i class="bi bi-arrow-down-up" aria-hidden="true"></i></button></th>
@@ -285,7 +298,7 @@ try {
                         $productCategory = $productCategory === '' ? 'Uncategorized' : $productCategory;
                     ?>
                     <tr data-overview-product-row data-category="<?= htmlspecialchars($productCategory) ?>" data-search="<?= htmlspecialchars(implode(' ', [$product['product_name'], $product['brand'] ?? '', $product['sku'] ?? '', $product['barcode'] ?? ''])) ?>" data-stock-state="<?= $stockState ?>" data-low="<?= $isLowStock ? '1' : '0' ?>" data-expiring="<?= $isExpiring ? '1' : '0' ?>" data-expired="<?= $isExpired ? '1' : '0' ?>" data-missing-exp="<?= $hasMissingExp ? '1' : '0' ?>" data-unbatched="<?= $hasUnbatched ? '1' : '0' ?>">
-                        <td class="overview-select-cell"><input type="checkbox" class="overview-row-select" aria-label="Select <?= htmlspecialchars($product['product_name']) ?>"></td>
+                        <td class="overview-select-cell"><label class="inventory-table-pick"><input type="checkbox" class="overview-row-select" aria-label="Select <?= htmlspecialchars($product['product_name']) ?>"></label></td>
                         <td data-sort-value="<?= htmlspecialchars($product['product_name']) ?>"><div class="overview-product-name"><span class="overview-product-thumb"><?php if ($productImage !== ''): ?><img src="<?= htmlspecialchars($productImage) ?>" alt="" width="40" height="40" loading="lazy"><?php endif; ?><i class="bi bi-box-seam" aria-hidden="true"></i></span><span><strong><?= htmlspecialchars($product['product_name']) ?></strong><small><?= htmlspecialchars($product['brand'] ?: 'No brand') ?></small></span></div></td>
                         <td><span class="overview-stock-status overview-stock-status--<?= $statusClass ?>"><?= htmlspecialchars($statusLabel) ?></span></td>
                         <td data-sort-value="<?= htmlspecialchars(($product['sku'] ?? '') . ' ' . ($product['barcode'] ?? '')) ?>"><strong><?= htmlspecialchars($product['sku'] ?? '-') ?></strong><small><?= htmlspecialchars($product['barcode'] ?: 'Not assigned') ?></small></td>
@@ -378,7 +391,7 @@ try {
                 <span id="movement-page-summary">Showing 0 movements</span>
                 <div class="rm-page-buttons">
                     <button type="button" class="btn btn-quiet" id="movement-page-previous"><i class="bi bi-chevron-left" aria-hidden="true"></i>Previous</button>
-                    <span hidden id="movement-page-status" aria-live="polite">Page 1 of 1</span>
+                    <span class="sr-only" id="movement-page-status" role="status">Page 1 of 1</span>
                     <span id="movement-page-numbers" class="rm-page-buttons"></span>
                     <button type="button" class="btn btn-quiet" id="movement-page-next">Next<i class="bi bi-chevron-right" aria-hidden="true"></i></button>
                 </div>
@@ -425,7 +438,7 @@ try {
                 <span id="fefo-page-summary">Showing 0 recommendations</span>
                 <div class="rm-page-buttons">
                     <button type="button" class="btn btn-quiet" id="fefo-page-previous"><i class="bi bi-chevron-left" aria-hidden="true"></i>Previous</button>
-                    <span hidden id="fefo-page-status" aria-live="polite">Page 1 of 1</span>
+                    <span class="sr-only" id="fefo-page-status" role="status">Page 1 of 1</span>
                     <span id="fefo-page-numbers" class="rm-page-buttons"></span>
                     <button type="button" class="btn btn-quiet" id="fefo-page-next">Next<i class="bi bi-chevron-right" aria-hidden="true"></i></button>
                 </div>
@@ -975,6 +988,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('[data-overview-view]').forEach(function (button) {
         button.addEventListener('click', function () {
             showProductView(button.dataset.overviewView);
+            document.getElementById('overview-back').focus();
         });
     });
 

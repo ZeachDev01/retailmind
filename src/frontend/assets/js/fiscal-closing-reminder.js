@@ -4,7 +4,8 @@
     window.rmFiscalClosingReminder = true;
     const key = 'retailmind.fiscal-closing.' + user + '.' + workspace;
     let loading = false;
-    let shownDay = '';
+    const shownDays = new Map();
+    const popupKey = reminder => reminder.shift_cutoff ? key + '.shift-cutoff' : key;
     function refreshWork(work, html) {
         const template = document.createElement('template');
         template.innerHTML = html;
@@ -60,12 +61,19 @@
                     bell.querySelector('strong')?.remove();
                 }
             }
-            if (!status.reminders.length || unsafe(status) || !window.Swal || shownDay === status.day) return;
-            try { if (localStorage.getItem(key) === status.day) return; } catch (_) {}
-            shownDay = status.day;
-            try { localStorage.setItem(key, status.day); } catch (_) {}
-            const [reminder] = status.reminders;
-            const remaining = status.reminders.length - 1;
+            if (!status.reminders.length || unsafe(status) || !window.Swal) return;
+            const reminders = status.reminders.filter(reminder => {
+                const storageKey = popupKey(reminder);
+                if (shownDays.get(storageKey) === status.day) return false;
+                try { return localStorage.getItem(storageKey) !== status.day; } catch (_) { return true; }
+            });
+            if (!reminders.length) return;
+            const reminder = reminders.find(item => item.shift_cutoff) ?? reminders[0];
+            for (const storageKey of new Set(reminders.map(popupKey))) {
+                shownDays.set(storageKey, status.day);
+                try { localStorage.setItem(storageKey, status.day); } catch (_) {}
+            }
+            const remaining = reminders.length - 1;
             const choice = await Swal.fire({
                 icon: 'warning',
                 iconHtml: '<i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>',

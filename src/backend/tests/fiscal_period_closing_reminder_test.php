@@ -43,8 +43,8 @@ $clock->time = '2026-11-25 16:00:00 UTC';
 $own = $reminders->synchronize(1, 'cashier');
 $assert(count($own) === 2, 'At Philippine midnight, own open shift and GCash session need closing');
 $snapshot = $actionNeeded->current(1, 'cashier');
-$assert($snapshot['count'] === 2 && count($snapshot['groups']['tomorrow']) === 2 && count($snapshot['reminders']) === 2,
-    'The bell, list and popup use the same two distinct actions at the Manila day boundary');
+$assert($snapshot['count'] === 2 && count($snapshot['groups']['tomorrow']) === 2 && count($snapshot['reminders']) === 1,
+    'Tomorrow both tasks appear in the list, while only GCash opens a popup');
 $assert($actionNeeded->current(2, 'cashier')['count'] === 1 && $actionNeeded->current(5, 'admin')['count'] === 0
     && $actionNeeded->current(6, 'cashier')['count'] === 0, 'Action needed is scoped to the active assigned Workspace');
 $assert(count($reminders->synchronize(2, 'cashier')) === 1, 'Cashier sees only own work');
@@ -68,7 +68,29 @@ $pdo->exec('UPDATE notifications SET is_read = 1 WHERE user_id = 1');
 $assert(count($reminders->synchronize(1, 'cashier')) === 2, 'Reading does not resolve work or suppress daily popup');
 $assert($actionNeeded->current(1, 'cashier')['count'] === 2, 'Acknowledgement leaves live work pending');
 $clock->time = '2026-11-26 16:00:00 UTC';
-$assert(isset($actionNeeded->current(1, 'cashier')['groups']['today']), 'Due today starts at Manila midnight');
+$dueToday = $actionNeeded->current(1, 'cashier');
+$shiftTask = array_column($dueToday['groups']['today'] ?? [], null, 'id')['fiscal-shift:1'] ?? [];
+$shiftMessage = $shiftTask['message'] ?? '';
+$assert(str_contains($shiftMessage, 'At the end of your shift') && str_contains($shiftMessage, 'while this fiscal period is open'),
+    'The shift task explains when to close and when trading can continue on the last day');
+$clock->time = '2026-11-27 14:59:59 UTC';
+$assert($actionNeeded->current(2, 'cashier')['reminders'] === [], 'No shift popup at 10:59 PM Manila time');
+$clock->time = '2026-11-27 15:00:00 UTC';
+$cutoff = $actionNeeded->current(1, 'cashier')['reminders'];
+$shiftPopup = array_column($cutoff, null, 'key')['cashier.fiscal-closing.1.shift.1'] ?? [];
+$assert(count($cutoff) === 2 && ($shiftPopup['shift_cutoff'] ?? false)
+    && $shiftPopup['title'] === 'Fiscal period ends within an hour'
+    && str_contains($shiftPopup['explanation'], 'At the end of your shift'),
+    'At 11:00 PM Manila time the cutoff popup joins the normal GCash reminder');
+$pdo->exec("UPDATE cashier_shifts SET status = 'closed' WHERE shift_id = 2");
+$closedShift = $actionNeeded->current(2, 'cashier');
+$assert($closedShift['reminders'] === [] && $closedShift['count'] === 0,
+    'A shift closed by the cutoff has no popup or pending task');
+$pdo->exec("UPDATE cashier_shifts SET status = 'open' WHERE shift_id = 2");
+$clock->time = '2026-11-27 16:00:00 UTC';
+$afterMidnight = $actionNeeded->current(2, 'cashier')['reminders'][0] ?? [];
+$assert(!isset($afterMidnight['shift_cutoff']) && ($afterMidnight['title'] ?? '') === 'Fiscal period has ended',
+    'Midnight replaces the cutoff popup with the overdue reminder');
 $clock->time = '2026-11-28 04:00:00 UTC';
 $overdue = $reminders->synchronize(1, 'cashier');
 $assert(count($overdue) === 2 && $overdue[0]->severity === 'critical', 'First return after end still warns about unfinished work');

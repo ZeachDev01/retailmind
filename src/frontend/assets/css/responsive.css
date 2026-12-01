@@ -198,7 +198,7 @@
         min-width: 0;
     }
 
-    body.inventory-overview-page table {
+    body.inventory-overview-page table:not(.overview-product-table) {
         display: block;
         max-width: 100%;
         overflow-x: auto;

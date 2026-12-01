@@ -23,6 +23,7 @@ const fixture = action => {
     let server, browser;
     try {
         const data = JSON.parse(fixture('create'));
+        fixture('operational_audit_export');
         const listener = net.createServer();
         await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
         const port = listener.address().port;
@@ -101,10 +102,7 @@ const fixture = action => {
                 await page.waitForURL('**/database_backup.php');
                 await page.waitForFunction(() => document.querySelector('.main-content')?.getAttribute('aria-busy') !== 'true');
                 await collapseSidebar('Database Backup');
-                await page.locator('.settings-sidebar a[href*="audit_logs.php"]').click();
-                await page.waitForURL('**/audit_logs.php');
-                await page.waitForFunction(() => document.querySelector('.main-content')?.getAttribute('aria-busy') !== 'true');
-                await collapseSidebar('Operational Audit');
+                assert.equal(await page.locator('.settings-sidebar a[href*="audit_logs.php"]').count(), 0);
                 await page.locator('.settings-sidebar a[href*="registers.php"]').click();
                 await page.waitForURL('**/registers.php');
                 await page.waitForFunction(() => document.querySelector('.main-content')?.getAttribute('aria-busy') !== 'true');
@@ -115,6 +113,62 @@ const fixture = action => {
                 await page.waitForURL('**/fiscal_periods.php');
                 await page.waitForFunction(() => document.querySelector('.main-content')?.getAttribute('aria-busy') !== 'true');
                 await collapseSidebar('Fiscal Periods');
+
+                const reports = page.getByRole('button', {name: 'Store Reports', exact: true});
+                await reports.click();
+                await reports.locator('..').getByRole('link', {name: 'Operational Audit', exact: true}).click();
+                await page.waitForURL('**/audit_logs.php');
+                await page.getByRole('heading', {name: 'Operational Audit', exact: true}).waitFor();
+                assert.equal(await page.locator('.settings-sidebar').count(), 0);
+                const pdfButton = page.getByRole('button', {name: 'Export PDF', exact: true});
+                await page.locator('#auditLogsTable_wrapper .dt-search input').fill('Audit export match');
+                await page.waitForFunction(() => document.getElementById('matchingRecordsCount')?.textContent === '17');
+                assert.equal(await page.locator('#auditLogsTable tbody tr').count(), 15);
+                await page.evaluate(() => {
+                    const original = HTMLCanvasElement.prototype.toDataURL;
+                    HTMLCanvasElement.prototype.toDataURL = function (...args) {
+                        const result = original.apply(this, args);
+                        if (this.width === 1684 && this.height === 1190) (window.auditPdfPreviews ??= []).push(result);
+                        return result;
+                    };
+                });
+                const pdfDownload = page.waitForEvent('download');
+                pdfDownload.catch(() => {});
+                const [payloadResponse] = await Promise.all([
+                    page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/audit_logs.php')),
+                    pdfButton.click(),
+                ]);
+                assert.equal(payloadResponse.status(), 200, await payloadResponse.text().then(body => body.slice(0, 500)));
+                const payload = await payloadResponse.json();
+                assert.equal(payload.rows.length, 17, 'PDF includes matches across table pages within the Store scope');
+                assert(payload.rows.some(row => row[7].endsWith('Final value ₱25')), 'PDF payload preserves long Unicode values');
+                const download = await pdfDownload;
+                assert.match(download.suggestedFilename(), /^operational_audit_\d{8}_\d{6}\.pdf$/);
+                const pdf = fs.readFileSync(await download.path()).toString('latin1');
+                assert(pdf.startsWith('%PDF-'));
+                assert.match(pdf, /\/Count [2-9]\d*\b/, 'PDF repeats the table on multiple pages');
+                const previews = await page.evaluate(() => window.auditPdfPreviews);
+                previews.forEach((preview, index) => fs.writeFileSync(
+                    path.join(shots, `operational-audit-pdf-${index + 1}.png`),
+                    Buffer.from(preview.split(',')[1], 'base64')
+                ));
+                const [csv] = await Promise.all([
+                    page.waitForEvent('download'),
+                    page.getByRole('button', {name: 'Export CSV', exact: true}).click(),
+                ]);
+                const csvText = fs.readFileSync(await csv.path(), 'utf8');
+                assert.equal(csvText.match(/Audit export match/g)?.length, 17);
+                assert(!/Technical detail|Unfiltered detail/.test(csvText));
+                await collapseSidebar('Operational Audit');
+                await page.reload();
+                await page.locator('#auditLogsTable_wrapper').waitFor();
+                await page.setViewportSize({width: 390, height: 900});
+                for (const button of await page.locator('#auditLogExportForm button').all()) {
+                    const box = await button.boundingBox();
+                    assert(box.x >= 0 && box.x + box.width <= 390, 'Audit export buttons fit on mobile');
+                }
+                await page.screenshot({path: path.join(shots, 'operational-audit-mobile.png')});
+                await page.setViewportSize({width: 1440, height: 1000});
             }
 
             const firstLink = page.locator('.sidebar-nav a[href]').first();

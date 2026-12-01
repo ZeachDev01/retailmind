@@ -3227,6 +3227,28 @@ body.pos-fullscreen .pos-panel { border-radius: 12px; }
 
 }
 
+@media (min-width: 768px) and (max-width: 1180px) {
+    .cashier-pos-page .checkout-panel { scroll-padding-block-end: 7rem; }
+
+    .cashier-pos-page .checkout-footer {
+        position: sticky;
+        bottom: 0;
+        z-index: 3;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .5rem .75rem;
+        margin-top: .75rem;
+        padding: .5rem 0;
+        border-top: 1px solid var(--pos-line);
+        background: var(--pos-surface);
+    }
+
+    .cashier-pos-page .checkout-footer .checkout-total { flex: 1 1 auto; margin: 0; padding: 0; border: 0; gap: .35rem .65rem; }
+    .cashier-pos-page .checkout-footer .checkout-primary { flex: 1 0 auto; width: auto; }
+}
+
 @media (max-width: 560px) {
     .cashier-pos-page .quick-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -258,6 +258,7 @@ $administratorReportItems = [
     ['path' => 'components/administrator/shift_report.php', 'icon' => 'overtime', 'label' => 'Cashier Shifts'],
     ['path' => 'components/report/receiving_history.php', 'icon' => 'filing_cabinet', 'label' => 'Receiving History'],
     ['path' => 'components/invoice/sales.php', 'icon' => 'document', 'label' => 'Receipt History'],
+    ['path' => 'components/system_administrator/audit_logs.php', 'icon' => 'inspection', 'label' => 'Operational Audit'],
     ['path' => 'components/report/report_generation.php', 'icon' => 'statistics', 'label' => 'Generate Report'],
 ];
 
@@ -349,6 +350,7 @@ $GLOBALS['rm_navigation_shell'] = [
 ];
 ?>
 <!--rm-shell-start-->
+<a class="skip-link" id="workspace-skip-link" href="#page-content" hidden>Skip to main content</a>
 <link rel="stylesheet" href="<?= sidebar_e(app_url('assets/css/page-navigation.css') . '?v=' . filemtime(__DIR__ . '/../assets/css/page-navigation.css')) ?>">
 <script src="<?= sidebar_e(app_url('assets/js/page-navigation.js') . '?v=' . filemtime(__DIR__ . '/../assets/js/page-navigation.js')) ?>" data-workspace="<?= sidebar_e((string)$role) ?>"></script>
 <link rel="stylesheet" href="<?= sidebar_e($avatarStylesheetUrl) ?>" data-avatar-styles>
@@ -560,16 +562,25 @@ cartWorkspace.bindNavigation();
         var sidebar = document.getElementById('appSidebar');
         var overlay = document.getElementById('sidebarOverlay');
         var collapseStorageKey = 'retailmind_sidebar_collapsed';
+        var storedCollapse = null;
+        var tabletRail = window.matchMedia('(min-width: 901px) and (max-width: 1180px) and (pointer: coarse)');
+        var tabletRole = <?= json_encode(in_array($role, ['cashier', 'inventory_manager'], true)) ?>;
 
         try {
-            if (window.innerWidth > 900 && localStorage.getItem(collapseStorageKey) === '1') {
-                document.body.classList.add('sidebar-collapsed');
-            }
+            storedCollapse = localStorage.getItem(collapseStorageKey);
         } catch (_) { /* Navigation remains usable when browser storage is blocked. */ }
 
         function isMobileDrawer() {
             return window.innerWidth <= 900;
         }
+
+        function applySidebarPreference() {
+            var useTabletRail = storedCollapse === null && tabletRole && tabletRail.matches;
+            var collapsed = !isMobileDrawer() && (storedCollapse === '1' || useTabletRail);
+            document.body.classList.toggle('sidebar-collapsed', collapsed);
+        }
+
+        applySidebarPreference();
 
         function updateBrandState() {
             var isOpen = sidebar && sidebar.classList.contains('open');
@@ -632,8 +643,9 @@ cartWorkspace.bindNavigation();
         }
 
         function setSidebarCollapsed(isCollapsed) {
+            storedCollapse = isCollapsed ? '1' : '0';
             document.body.classList.toggle('sidebar-collapsed', isCollapsed);
-            try { localStorage.setItem(collapseStorageKey, isCollapsed ? '1' : '0'); }
+            try { localStorage.setItem(collapseStorageKey, storedCollapse); }
             catch (_) { /* Navigation still works without browser storage. */ }
             updateBrandState();
             closeSidebarDropdowns();
@@ -666,6 +678,9 @@ cartWorkspace.bindNavigation();
                 setSidebarOpen(false);
             });
             window.addEventListener('resize', function() {
+                var wasCollapsed = document.body.classList.contains('sidebar-collapsed');
+                applySidebarPreference();
+                if (!wasCollapsed && document.body.classList.contains('sidebar-collapsed')) closeSidebarDropdowns();
                 if (window.innerWidth > 900) {
                     setSidebarOpen(false);
                 }

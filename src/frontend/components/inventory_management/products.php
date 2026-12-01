@@ -1229,6 +1229,17 @@ foreach ($products as $product) {
             min-width: 130px;
         }
 
+        @media (min-width: 901px) and (max-width: 1180px) and (pointer: coarse) {
+            #products-table :is(th, td):last-child {
+                position: sticky;
+                right: 0;
+                border-inline-start: 1px solid var(--border);
+                background: var(--theme-surface, #fff);
+            }
+            #products-table td:last-child { z-index: 1; }
+            #products-table th:last-child { z-index: 3; background: var(--theme-surface-soft, #f8fafc); }
+        }
+
         .product-table-shell .btn {
             white-space: nowrap;
         }
@@ -1576,7 +1587,7 @@ foreach ($products as $product) {
                         <table class="data-table" id="products-table">
                             <thead>
                                 <tr>
-                                    <th class="u-col-select"><input type="checkbox" id="select-all" aria-label="Select all visible products"></th>
+                                    <th class="u-col-select"><label class="inventory-table-pick"><input type="checkbox" id="select-all" aria-label="Select all visible products"></label></th>
                                     <th class="sortable" data-sort="name">Product <i class="bi bi-arrow-down-up"></i></th>
                                     <th class="column-cost sortable" data-sort="cost">Cost Price <i class="bi bi-arrow-down-up"></i></th>
                                     <th class="column-price sortable" data-sort="price">Selling Price <i class="bi bi-arrow-down-up"></i></th>
@@ -1608,7 +1619,7 @@ foreach ($products as $product) {
                                         data-price="<?= (float)($product['unit_price'] ?? 0) ?>"
                                         data-cost="<?= (float)($product['cost_price'] ?? 0) ?>"
                                         data-expiring="<?= $expiring ? '1' : '0' ?>">
-                                        <td><input type="checkbox" class="row-select" value="<?= (int)$product['product_id'] ?>" aria-label="Select <?= htmlspecialchars($product['product_name']) ?>"></td>
+                                        <td><label class="inventory-table-pick"><input type="checkbox" class="row-select" value="<?= (int)$product['product_id'] ?>" aria-label="Select <?= htmlspecialchars($product['product_name']) ?>"></label></td>
                                         <td class="product-cell">
                                             <div class="product-name-line">
                                                 <span class="product-thumb">

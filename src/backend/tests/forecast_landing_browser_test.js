@@ -354,10 +354,10 @@ const fixture = action => {
         await page.goto(origin + '/components/report/predictions.php');
         await page.waitForLoadState('domcontentloaded');
 
-        const managerStudioNav = page.locator('.forecast-studio-nav');
-        assert.equal(await managerStudioNav.locator('a').count(), 2, 'Inventory Manager sees demand forecast and buying suggestions');
-        assert.equal(await managerStudioNav.locator('a[aria-current="page"]').innerText(), 'Demand forecast', 'Demand Forecast is the active Inventory Manager destination');
-        assert.equal(await managerStudioNav.locator('a[href$="replenishment_queue.php"]').count(), 1, 'Inventory Manager navigation links to buying suggestions');
+        assert.equal(await page.locator('.forecast-studio-nav').count(), 0, 'Inventory Manager sees no forecast tabs on Demand Forecast');
+        const managerSidebar = page.getByRole('navigation', {name: 'Main navigation'});
+        assert.equal(await managerSidebar.getByRole('link', {name: 'Demand Forecast', exact: true}).count(), 1);
+        assert.equal(await managerSidebar.getByRole('link', {name: 'Replenishment Recommendations', exact: true}).count(), 1);
 
         // Usability and sections visible
         await checkWorkflow('inventory_manager', 'Inventory Manager');

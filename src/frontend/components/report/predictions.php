@@ -145,7 +145,7 @@ if ($metaStmt && ($demoJson = $metaStmt->fetchColumn())) {
                 <h1>Demand Forecast</h1>
             </div>
         </header>
-        <?php forecast_workflow('forecast'); ?>
+        <?php if ($userRole !== 'inventory_manager') forecast_workflow('forecast'); ?>
         <?php if ($isDemoMode): ?>
             <div class="forecast-notice" role="status"><strong>Historical demo · <?= htmlspecialchars($demoSource) ?></strong> — not current Store forecasts.</div>
         <?php endif; ?>

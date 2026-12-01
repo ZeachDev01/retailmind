@@ -19,6 +19,9 @@ _Avoid_: Admin user, store manager, super admin
 **Audit Action Type**:
 The kind of event an Administrator can select in Operational Audit, such as Stock received or Cash refund issued. Several records may share an action type while retaining their own details.
 
+**Operational Audit**:
+The Administrator's read-only history of recorded Store activity, including operational changes and staff account events.
+
 **Staff Account**:
 A login for a person who works in the Store, holding one or more Workspaces and created by an Administrator.
 _Avoid_: User account, employee login, cashier account

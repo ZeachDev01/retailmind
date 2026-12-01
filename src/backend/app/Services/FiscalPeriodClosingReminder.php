@@ -81,9 +81,15 @@ final class FiscalPeriodClosingReminder
                     : 'Review open Cashier Shifts, GCash sessions and pending Inventory Counts.', 'components/system_administrator/fiscal_periods.php'],
                 default => ['Ask the Administrator', 'Ask the Administrator to open a fiscal period so work can continue.', 'components/notification/notifications.php?category=fiscal_period'],
             };
+            $transactionNote = 'New transactions need an open fiscal period.';
+            $lastOpenShiftDay = $kind === 'shift' && $work['end_date'] === $today && $work['status'] === 'open';
+            if ($lastOpenShiftDay) {
+                $action = 'At the end of your shift, count your drawer and close your Cashier Shift.';
+                $transactionNote = 'You can continue trading while this fiscal period is open.';
+            }
             $period = '“' . $work['period_name'] . '” · ' . $work['end_date'];
             $message = ($kind === 'count' ? 'Review pending Inventory Count #' . $work['record_id'] . '.' : $action)
-                . ' New transactions need an open fiscal period.';
+                . ' ' . $transactionNote;
             $reminder = new AttentionItem(
                 $key, $ended ? 'critical' : 'warning', 'fiscal',
                 match ($work['end_date']) {
@@ -91,7 +97,7 @@ final class FiscalPeriodClosingReminder
                     $tomorrow => 'Fiscal period ends tomorrow',
                     default => $ended ? 'Fiscal period has ended' : 'Fiscal period ends soon',
                 },
-                $action . "\nNew transactions need an open fiscal period.\n\n" . $period,
+                $action . "\n" . $transactionNote . "\n\n" . $period,
                 $now, $destination, null, true, 'fiscal_period', (int)$work['period_id'], 'fiscal_period', $work['end_date']
             );
             $items[$key] = [
@@ -111,6 +117,11 @@ final class FiscalPeriodClosingReminder
                 'due' => $work['end_date'],
                 'severity' => $reminder->severity,
                 'reminder' => $reminder,
+                'popup' => match (true) {
+                    $lastOpenShiftDay && $now->format('H') === '23' => 'shift_cutoff',
+                    $kind === 'shift' && !$ended => null,
+                    default => 'daily',
+                },
             ];
         }
         (new AttentionNotificationService($this->pdo, $this->clock))->synchronize($userId, array_column($items, 'reminder'), true, $scope, false);

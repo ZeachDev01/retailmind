@@ -99,9 +99,6 @@ Defined in [`RoleWorkspaceRouter.php`](../src/backend/app/Authorization/RoleWork
   - Fiscal Periods: `components/system_administrator/fiscal_periods.php` (Modal: `components/modals/fiscal_periods.php`, `App\Services\FiscalPeriodGuardService`)
   - Stock Issue Oversight: `components/administrator/stock_issues.php` (read-only)
   - Earlier refund corrections are linked from the matching refund in Receipt History. Assigned Inventory Managers can finish outstanding stock tasks.
-  - Operational Audit: `components/system_administrator/audit_logs.php`
-  - Shared audit history uses Category (Super Administrator), Module, and Action selectors. Choices respect audit permissions; changing Category narrows Modules, and changing Module narrows Actions.
-  - Verification: `audit_modules_test.php`, `audit_history_filters_browser_test.js`
 - **Forecasting & Approvals**: `components/administrator/model_review.php`, `components/report/forecast_analytics.php`, `components/report/predictions.php`, `forecast_exceptions.php`
   - Backing JS: `forecast-notices.js`
   - Backend Services: `App\Forecasting\StoreModelGovernanceService`, `CandidateEvaluationService`
@@ -110,6 +107,9 @@ Defined in [`RoleWorkspaceRouter.php`](../src/backend/app/Authorization/RoleWork
   - Setup state: `App\Forecasting\ForecastSetupStatus` (`collecting` / `ready` / `active`)
   - Contract Tests: `forecasting_notices_contract.php`, `store_forecasting_operational_workflow_test.php`
 - **Reports**: `components/administrator/shift_report.php`, `receiving_history.php`, `sales.php`, `report_generation.php`
+  - Operational Audit: `components/system_administrator/audit_logs.php` (Store Reports, CSV and PDF exports)
+  - Shared audit history uses Category (Super Administrator), Module, and Action selectors. Choices respect audit permissions; changing Category narrows Modules, and changing Module narrows Actions.
+  - Audit verification: `audit_modules_test.php`, `audit_history_filters_browser_test.js`, `sidebar_rail_labels_browser_test.js`
   - Backend Services: `App\Services\StoreShiftReportService`, `ReportAccessService`, `GrossProfitService`
   - **GCash Transactions** in Generate Report: Administrator-only preview/CSV with date, Cashier, search and exchange-type filters; equivalent local/tunnel access. Reuses `App\GCash\GCashActivityScopeReport`. GCash Overview retains monitoring/reviews without Record Exchange or Export Report header actions. Verification: `gcash_report_browser_test.js`, `gcash_admin_overview_browser_test.js`, `inventory_manager_report_access_contract.php`.
 - **Promotions**: `components/inventory_management/promotions.php`

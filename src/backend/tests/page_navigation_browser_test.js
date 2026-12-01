@@ -30,11 +30,13 @@ const render = (html, partial) => {
         const partial = req.headers['x-retailmind-navigation'] === '1';
         const contentTag = req.url.startsWith('/second.php') ? 'div' : 'main';
         const html = `<!doctype html><html><head><title>${req.url}</title><script data-rm-persistent>document.documentElement.dataset.theme = 'light';</script><link rel="stylesheet" href="/shared.css"><style>${css}</style><script src="/deferred.js" defer></script></head>
-            <body class="page-${req.url.split('.')[0].slice(1)}"><div class="app-shell">
+            <body class="page-${req.url.split('.')[0].slice(1)}">
+            ${contentTag === 'div' ? '<a class="skip-link" href="#page-content">Skip to main content</a>' : ''}<div class="app-shell">
             <!--rm-shell-start--><script src="/navigation.js" data-workspace="admin"></script>
+            <a id="workspace-skip-link" class="skip-link" href="#page-content" hidden>Skip to main content</a>
             <aside id="appSidebar" class="open"><a id="first" href="/first.php">First</a><a id="second" href="/second.php">Second</a><a id="slow" href="/slow.php">Slow</a><a id="error" href="/error.php">Error</a><a id="expired" href="/expired.php">Expired</a><a id="download" href="/download.php">Download</a></aside>
             <header id="navbar"><button data-fullscreen-toggle><i></i><span>Full Screen</span></button></header><script>${ui}</script><!--rm-shell-end-->
-            <${contentTag} class="main-content" ${req.url.startsWith('/first.php') ? 'id="first-content"' : ''}><h1>${req.url}</h1><span id="deferred"></span><button id="control" onclick="changeControl()">Control</button>
+            <${contentTag} class="main-content" ${req.url.startsWith('/first.php') ? 'id="first-content"' : contentTag === 'div' ? 'id="page-content"' : ''}><h1>${req.url}</h1><span id="deferred"></span><button id="control" onclick="changeControl()">Control</button>
             <form method="post" enctype="multipart/form-data"><input name="csrf" value="token"><input type="file" name="photo"><button name="action" value="save">Save</button></form>
             <form id="get-form" method="get"><input name="search" value="needle"><button>Search</button></form>
             <form id="ajax-form" method="post"><button>Existing AJAX</button></form></${contentTag}>
@@ -86,6 +88,10 @@ const render = (html, partial) => {
                     await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
                     page.on('pageerror', error => errors.push(error.message));
                     await page.goto(origin + '/first.php');
+                    await page.keyboard.press('Tab');
+                    assert.equal(await page.evaluate(() => document.activeElement.id), 'workspace-skip-link');
+                    await page.keyboard.press('Enter');
+                    assert.equal(await page.evaluate(() => document.activeElement.id), 'first-content');
                     let releaseRefresh;
                     const refreshPending = new Promise(resolve => { releaseRefresh = resolve; });
                     await page.route('**/deferred.js', async route => { await refreshPending; await route.continue(); });
@@ -170,7 +176,15 @@ const render = (html, partial) => {
                         assert.equal(await page.locator('.rm-toast').count(), 0, 'Navigation removes outgoing toasts whose timers and dismiss handlers were cancelled');
                         assert(await page.evaluate(() => navigationFrames.length > 0 && navigationFrames.every(frame => frame.opacity === '1' && frame.transform === 'none')), 'Sidebar navigation keeps outgoing and incoming content opaque and stationary');
                         assert.equal(await page.locator('html').getAttribute('data-theme'), theme, 'Sidebar navigation preserves the active theme');
-                        assert.equal(await page.locator('.main-content').getAttribute('id'), id === 'first' ? 'first-content' : 'page-content', 'Page switching preserves authored IDs and supplies a fallback');
+                        const contentId = id === 'first' ? 'first-content' : 'page-content';
+                        assert.equal(await page.locator('.main-content').getAttribute('id'), contentId, 'Page switching preserves authored IDs and supplies a fallback');
+                        const skipLink = page.getByRole('link', {name: 'Skip to main content'});
+                        assert.equal(await skipLink.count(), 1, 'Each page has one available skip link');
+                        assert.equal(await skipLink.getAttribute('href'), '#' + contentId);
+                        assert(await skipLink.evaluate(link => Boolean(link.compareDocumentPosition(document.querySelector('#appSidebar')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+                        await skipLink.press('Enter');
+                        assert.equal(await page.evaluate(() => document.activeElement.id), contentId);
+                        assert.equal(new URL(page.url()).hash, '', 'Skipping content does not trigger route navigation');
                         assert(await page.evaluate(() => document === originalDocument && document.querySelector('#appSidebar') === originalSidebar && document.querySelector('#navbar') === originalNavbar));
                         assert(await page.evaluate(() => !!document.fullscreenElement || document.documentElement.classList.contains('rm-app-fullscreen')));
                         assert.equal(await page.locator('body').evaluate(node => node.classList.contains('no-scroll')), false, 'Navigation releases removed modal scroll lock');

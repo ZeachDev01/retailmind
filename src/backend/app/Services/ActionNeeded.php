@@ -94,10 +94,16 @@ final class ActionNeeded
                 continue;
             }
             $seen[$item['id']] = true;
-            if (isset($item['reminder']) && $item['owner'] === $workspace) {
-                $result['reminders'][] = $item['reminder']->toArray();
+            if (isset($item['reminder'], $item['popup']) && $item['owner'] === $workspace) {
+                $popup = $item['reminder']->toArray();
+                if ($item['popup'] === 'shift_cutoff') {
+                    $popup['shift_cutoff'] = true;
+                    $popup['title'] = 'Fiscal period ends within an hour';
+                    $popup['explanation'] = "The cutoff is 12:00 AM Philippine time.\n" . $popup['explanation'];
+                }
+                $result['reminders'][] = $popup;
             }
-            unset($item['reminder']);
+            unset($item['reminder'], $item['popup']);
             $result['groups'][$item['group']][] = $item;
         }
         $result['count'] = count($seen);

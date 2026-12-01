@@ -16,6 +16,25 @@
     const loaded = new Set(Array.from(document.scripts, script => script.src).filter(Boolean));
     const pageNodes = [];
     const pageAssets = [];
+    const skipLinkSelector = 'a.skip-link, a.receiving-skip-link, a.history-skip-link';
+
+    function prepareContent(content) {
+        if (!content) return;
+        if (!content.id) content.id = 'page-content';
+        const sharedLink = document.getElementById('workspace-skip-link');
+        if (!sharedLink) return;
+
+        const href = '#' + content.id;
+        const pageLink = Array.from(document.querySelectorAll(skipLinkSelector))
+            .find(link => link !== sharedLink && link.getAttribute('href') === href);
+        if (pageLink && (sharedLink.compareDocumentPosition(pageLink) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+            sharedLink.before(pageLink);
+            if (!pageNodes.includes(pageLink)) pageNodes.push(pageLink);
+        }
+        sharedLink.hidden = Boolean(pageLink);
+        sharedLink.setAttribute('href', href);
+        if (!content.hasAttribute('tabindex')) content.tabIndex = -1;
+    }
 
     function startProgress() {
         const previous = document.getElementById('rm-nav-progress');
@@ -316,7 +335,6 @@
                 }
                 for (const attr of incoming.body.attributes) if (attr.name.startsWith('data-')) document.body.setAttribute(attr.name, attr.value);
                 const replacement = document.importNode(main, true);
-                if (!replacement.id) replacement.id = 'page-content';
                 content.replaceWith(replacement);
                 // Reveal the committed page before optional page scripts run. A slow
                 // or failed receipt script must not leave a completed result above
@@ -336,6 +354,7 @@
                     document.body.append(node);
                     pageNodes.push(node);
                 }
+                prepareContent(replacement);
                 document.title = incoming.title;
                 if (options.history === 'none') history.replaceState({}, '', finalURL.href);
                 else history.pushState({}, '', finalURL.href);
@@ -442,6 +461,16 @@
         if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         const link = event.target.closest('a[href]');
         if (!link || link.hasAttribute('download') || link.hasAttribute('data-no-navigation') || (link.target && link.target !== '_self')) return;
+        if (link.matches(skipLinkSelector)) {
+            const content = document.querySelector('.main-content');
+            if (content?.id && link.hash === '#' + content.id) {
+                event.preventDefault();
+                content.scrollTop = 0;
+                content.focus({preventScroll: true});
+                content.scrollIntoView({block: 'start'});
+                return;
+            }
+        }
         const url = new URL(link.href);
         if (!eligible(url) || !url.pathname.endsWith('.php')) return;
         if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
@@ -455,7 +484,6 @@
     window.addEventListener('popstate', () => navigate(location.href, {history: 'none'}));
     document.addEventListener('DOMContentLoaded', () => {
         const content = document.querySelector('.main-content');
-        if (content && !content.id) content.id = 'page-content';
         document.querySelectorAll('script[src]').forEach(script => loaded.add(script.src));
         pageAssets.push(...document.querySelectorAll('style[data-rm-page-asset], link[data-rm-page-asset][rel="stylesheet"]'));
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT);
@@ -465,6 +493,7 @@
             for (let node = end.nextSibling; node; node = node.nextSibling) if (node !== content) pageNodes.push(node);
             for (const node of document.body.childNodes) if (!node.contains(end) && node !== content && !node.matches?.('.theme-save-alert, #rm-toast-stack, #rm-nav-progress')) pageNodes.push(node);
         }
+        prepareContent(content);
         history.replaceState({}, '', location.href);
         activeMenu(new URL(location.href));
     });

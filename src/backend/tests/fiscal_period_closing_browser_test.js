@@ -53,7 +53,7 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await expect(alert).toContainText('Fiscal period ends tomorrow');
         await expect(alert).toContainText('GCash session');
         const own = await (await context.request.get(statusURL)).json();
-        assert.equal(own.reminders.length, 2);
+        assert.equal(own.reminders.length, 1);
         for (const bell of await page.locator('.global-notification-button').all()) await expect(bell).toHaveAttribute('aria-label', 'Notifications: 2 pending');
         for (const theme of ['light', 'dark']) {
             await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
@@ -67,6 +67,17 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await page.getByRole('button', {name: 'Later', exact: true}).click();
         await page.reload();
         await expect(alert).toBeHidden();
+        const cutoffRoute = '**' + statusURL;
+        await page.route(cutoffRoute, route => route.fulfill({json: {
+            ...own,
+            reminders: [own.reminders[0], {shift_cutoff: true, title: 'Fiscal period ends within an hour', explanation: 'Close your shift.'}],
+        }}));
+        await page.reload();
+        await expect(alert).toContainText('Fiscal period ends within an hour');
+        await page.getByRole('button', {name: 'Later', exact: true}).click();
+        await Promise.all([page.waitForResponse(response => response.url().endsWith(statusURL)), page.reload()]);
+        await expect(alert).toBeHidden();
+        await page.unroute(cutoffRoute);
         await page.goto('/components/cashier/gcash.php');
         await expect(alert).toBeHidden();
         const key = 'retailmind.fiscal-closing.4.cashier';
