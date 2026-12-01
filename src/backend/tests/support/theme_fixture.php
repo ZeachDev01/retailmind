@@ -8,6 +8,13 @@ $config = require __DIR__ . '/../../config/database.php';
 $pdo = new PDO(sprintf('mysql:host=%s;port=%s;charset=utf8mb4', $config['host'], $config['port']),
     $config['username'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if ($argv[1] === 'cleanup') { $pdo->exec("DROP DATABASE IF EXISTS `{$database}`"); exit; }
+if ($argv[1] === 'shift_report_previous_month') {
+    $pdo->exec("USE `{$database}`");
+    $openedAt = date('Y-m-d', strtotime('last day of previous month')) . ' 08:00:00';
+    $pdo->prepare("INSERT INTO cashier_shifts (shift_id,cashier_id,register_id,status,opening_cash,opened_at,closed_at)
+        VALUES (2,4,1,'closed',100,?,?)")->execute([$openedAt, $openedAt]);
+    exit;
+}
 if ($argv[1] === 'fiscal_report_setup') {
     $pdo->exec("USE `{$database}`");
     $pdo->exec("INSERT INTO fiscal_periods (period_id,period_name,start_date,end_date,status,created_by) VALUES

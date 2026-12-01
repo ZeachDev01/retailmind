@@ -255,6 +255,8 @@
 .report-generation-page .report-records-table tbody tr:nth-child(even) { background: var(--theme-surface-soft, #f8fafc); }
 .report-generation-page .report-records-table tbody tr:hover { background: color-mix(in srgb, var(--primary, #2563eb) 5%, var(--theme-surface, #fff)); }
 .report-generation-page .report-records-table :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.report-generation-page .cashier-shift-records-table :is(th, td):nth-child(-n+3) { text-align: left; }
+.report-generation-page .cashier-shift-records-table tbody td:nth-child(2) { white-space: pre-line; }
 .report-generation-page .report-results .table-wrap {
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -746,6 +748,11 @@
         overflow-wrap: anywhere;
     }
     .report-generation-page .report-records-table tbody tr:nth-child(even) td { background: #f8fafc !important; }
+    .report-generation-page .cashier-shift-records-table { font-size: 8pt; table-layout: auto; }
+    .report-generation-page .cashier-shift-records-table :is(th, td) { padding-inline: 4px; }
+    .report-generation-page .cashier-shift-records-table :is(th, td):nth-child(n+3) { overflow-wrap: normal; }
+    .report-generation-page .cashier-shift-records-table tbody td:nth-child(2) { white-space: pre-line !important; }
+    .report-generation-page .cashier-shift-records-table tbody td:nth-child(n+4) { white-space: nowrap !important; }
     .report-generation-page .report-empty-state {
         color: #475569 !important;
         border: 1px dashed #cbd5e1 !important;

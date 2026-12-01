@@ -79,6 +79,7 @@ $excludedReports = [
     'refunds',
     'gross_profit',
     'gcash_transactions',
+    'cashier_shifts',
 ];
 
 foreach ($excludedReports as $reportKey) {

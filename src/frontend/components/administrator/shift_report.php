@@ -10,8 +10,10 @@ use App\Support\OperatorAlert;
 
 require_capability(RoleCapabilityPolicy::STORE_OPERATIONS);
 
-$defaultFrom = date('Y-m-01');
-$defaultTo = date('Y-m-d');
+$today = new DateTimeImmutable('today');
+$previousMonthEnd = $today->modify('last day of previous month');
+$defaultFrom = sprintf('%s-%02d', $previousMonthEnd->format('Y-m'), min((int)$today->format('j'), (int)$previousMonthEnd->format('j')));
+$defaultTo = $today->format('Y-m-d');
 $input = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' ? $_POST + $_GET : $_GET;
 $filters = [
     'from' => (string)($input['from'] ?? $defaultFrom),
@@ -30,15 +32,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     csrf_verify();
     $action = (string)($_POST['action'] ?? '');
     try {
-        if ($action === 'export_csv') {
-            require_local_request('Bulk exports are not available during remote monitoring.');
-            $report = $service->report((string)current_role(), $filters);
-            header('Content-Type: text/csv; charset=utf-8');
-            header('Content-Disposition: attachment; filename="cashier_shifts_' . date('Ymd_His') . '.csv"');
-            header('X-Content-Type-Options: nosniff');
-            StoreShiftReportService::csv(fopen('php://output', 'w'), $report);
-            exit;
-        } elseif ($action === 'save_draft') {
+        if ($action === 'save_draft') {
             $shiftId = (int)($_POST['shift_id'] ?? 0);
             $draftNotes = (string)($_POST['draft_notes'] ?? '');
             $shiftService->saveReviewDraft($shiftId, (int)$_SESSION['user_id'], (string)current_role(), $draftNotes);
@@ -120,8 +114,7 @@ if ($filters['shift_id'] !== '' && $filters['shift_id'] !== 'legacy') {
     }
 }
 
-$cashiers = $pdo->query('SELECT u.user_id, u.display_name FROM users u WHERE EXISTS (SELECT 1 FROM cashier_shifts cs WHERE cs.cashier_id=u.user_id) OR EXISTS (SELECT 1 FROM sales s WHERE s.cashier_id=u.user_id) OR EXISTS (SELECT 1 FROM sale_reversals sr WHERE sr.requested_by=u.user_id) ORDER BY u.display_name, u.user_id')->fetchAll(PDO::FETCH_ASSOC);
-$registers = $pdo->query('SELECT register_id, name FROM registers ORDER BY name, register_id')->fetchAll(PDO::FETCH_ASSOC);
+[$cashiers, $registers] = $service->filterOptions();
 $shifts = [];
 foreach ($report['rows'] as $row) {
     if ($row['Shift ID'] !== '') $shifts[] = ['shift_id' => $row['Shift ID'], 'opened_at' => $row['Opened At']];
@@ -363,13 +356,13 @@ $totalRefundsAmount = (float)($report['totals']['Total Refunds'] ?? 0);
             <div>
                 <h2 id="shift-records-heading">Shift records <span class="shift-count"><?= $reportLoaded ? count($report['rows']) : '—' ?></span></h2>
             </div>
-            <form method="post" class="report-actions shift-export-form">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="export_csv">
+            <form method="get" action="<?= shift_report_e(app_url('components/report/report_generation.php')) ?>" class="report-actions shift-export-form">
+                <input type="hidden" name="report" value="cashier_shifts">
+                <input type="hidden" name="print" value="1">
                 <?php foreach ($filters as $name => $value): ?>
                     <input type="hidden" name="<?= shift_report_e($name) ?>" value="<?= shift_report_e($value) ?>">
                 <?php endforeach; ?>
-                <button class="btn btn-secondary" type="submit" <?= $error !== '' ? 'disabled' : '' ?>><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Export CSV</button>
+                <button class="btn btn-secondary" type="submit" <?= !$reportLoaded ? 'disabled' : '' ?>><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M6 7V3h8v4"/><rect x="3" y="7" width="14" height="7" rx="2"/><path d="M6 12h8v5H6z"/></svg>Print / Save as PDF</button>
             </form>
         </div>
 

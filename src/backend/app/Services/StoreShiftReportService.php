@@ -33,6 +33,14 @@ final class StoreShiftReportService
         $this->calculator = $calculator ?? new ShiftReconciliationCalculator($pdo);
     }
 
+    public function filterOptions(): array
+    {
+        return [
+            $this->pdo->query('SELECT u.user_id, u.display_name FROM users u WHERE EXISTS (SELECT 1 FROM cashier_shifts cs WHERE cs.cashier_id=u.user_id) OR EXISTS (SELECT 1 FROM sales s WHERE s.cashier_id=u.user_id) OR EXISTS (SELECT 1 FROM sale_reversals sr WHERE sr.requested_by=u.user_id) ORDER BY u.display_name, u.user_id')->fetchAll(PDO::FETCH_ASSOC),
+            $this->pdo->query('SELECT register_id, name FROM registers ORDER BY name, register_id')->fetchAll(PDO::FETCH_ASSOC),
+        ];
+    }
+
     public function report(string $role, array $filters): array
     {
         if (!$this->policy->allows($role, RoleCapabilityPolicy::STORE_OPERATIONS)) {

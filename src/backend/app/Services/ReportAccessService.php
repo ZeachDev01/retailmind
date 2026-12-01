@@ -20,6 +20,7 @@ final class ReportAccessService
         'refunds',
         'gross_profit',
         'gcash_transactions',
+        'cashier_shifts',
     ];
 
     /** Standard store reporting catalog. */
@@ -53,6 +54,7 @@ final class ReportAccessService
         if ($activeRole === 'admin') {
             $catalog['gross_profit'] = 'Gross Profit Report';
             $catalog['gcash_transactions'] = 'GCash Transactions';
+            $catalog['cashier_shifts'] = 'Cashier Shift Report';
         }
 
         if ($activeRole === 'inventory_manager') {

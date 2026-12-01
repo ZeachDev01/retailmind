@@ -152,7 +152,11 @@ function render(variant) {
                 if (variant === 'review') await page.screenshot({path: path.join(output, `review-${theme}-text-200.png`), fullPage: true});
                 await page.evaluate(() => document.documentElement.style.fontSize = '');
             }
-            assert.equal(await page.locator('form input[name="action"][value="export_csv"]').count(), 1, 'CSV action preserved');
+            const printForm = page.locator('form[action="/components/report/report_generation.php"]');
+            assert.equal(await printForm.locator('input[name="report"]').inputValue(), 'cashier_shifts');
+            assert.equal(await printForm.locator('input[name="print"]').inputValue(), '1');
+            assert.equal(await printForm.locator('input[name="shift_id"]').inputValue(), ['review', 'reviewed'].includes(variant) ? '42' : variant === 'open' ? '43' : '');
+            assert.equal(await page.getByRole('button', {name: 'Export CSV'}).count(), 0);
             await page.emulateMedia({media: 'print'});
             assert.equal(await page.locator('#shift-filters').isVisible(), false, 'Print hides filters');
             assert(await page.locator('.shift-summary-table').isVisible(), 'Print preserves records');
@@ -161,7 +165,7 @@ function render(variant) {
             if (variant === 'error') {
                 assert(await page.getByRole('heading', {name: 'Report unavailable', exact: true}).isVisible());
                 assert.deepEqual(await page.locator('.shift-kpi-value').allTextContents(), ['—', '—', '—', '—']);
-                assert(await page.getByRole('button', {name: 'Export CSV'}).isDisabled());
+                assert(await page.getByRole('button', {name: 'Print / Save as PDF'}).isDisabled());
                 assert.equal(await page.getByText('No shifts to show', {exact: true}).count(), 0);
             }
             if (variant === 'action-error') assert.equal(await page.locator('.shift-kpi-value').nth(2).textContent(), '₱24,750.00', 'Action error preserves loaded figures');

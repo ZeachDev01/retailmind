@@ -14,6 +14,7 @@ use App\Forecasting\ForecastMetrics;
 use App\Services\GrossProfitService;
 use App\Services\PhilippineTime;
 use App\Services\ReportAccessService;
+use App\Services\StoreShiftReportService;
 
 require_once __DIR__ . '/../../../backend/app/Services/ReportAccessService.php';
 
@@ -97,6 +98,38 @@ function run_report(PDO $pdo, string $report, array $filters): array
 {
     if (class_exists(\App\Services\ReportAccessService::class)) {
         \App\Services\ReportAccessService::enforceAccess(function_exists('current_role') ? current_role() : null, $report);
+    }
+    if ($report === 'cashier_shifts') {
+        $shiftReport = (new StoreShiftReportService($pdo))->report((string)current_role(), $filters);
+        $money = static fn($amount): string => '₱' . number_format((float)$amount, 2);
+        $headers = ['Shift / Date', 'Cashier / Register', 'Status', 'Sales', 'Refunds', 'Expected Cash', 'Counted Cash', 'Variance'];
+        $rows = [];
+        foreach ($shiftReport['rows'] as $shift) {
+            $legacy = $shift['Shift ID'] === '';
+            $pending = $shift['Status'] === 'open' ? 'Pending' : '—';
+            $status = match (true) {
+                $legacy => 'Legacy',
+                !empty($shift['reviewed_at']) => 'Reviewed',
+                !empty($shift['variance_review_required']) => 'Needs review',
+                default => ucfirst($shift['Status']),
+            };
+            $rows[] = array_combine($headers, [
+                $legacy ? $shift['Record'] . ' · ' . $shift['Date'] : '#' . $shift['Shift ID'] . ' · ' . $shift['Opened At'],
+                $shift['Cashier'] . "\n" . $shift['Register'], $status,
+                $money($shift['Total Sales']), $money($shift['Total Refunds']),
+                $shift['Expected Cash'] === '' ? '—' : $money($shift['Expected Cash']),
+                $shift['Counted Cash'] === '' ? $pending : $money($shift['Counted Cash']),
+                $shift['Variance'] === '' ? $pending : $money($shift['Variance']),
+            ]);
+        }
+        $totals = $shiftReport['totals'];
+        $metrics = $rows ? [
+            'Transactions' => number_format((int)$totals['Sale Count']),
+            'Total Sales' => $money($totals['Total Sales']), 'Total Refunds' => $money($totals['Total Refunds']),
+            'Cash In' => $money($totals['Cash In']), 'Cash Out' => $money($totals['Cash Out']),
+            'Safe Drops' => $money($totals['Safe Drops']),
+        ] : [];
+        return ['headers' => $headers, 'rows' => $rows, 'metrics' => $metrics];
     }
     if ($report === 'gcash_transactions') {
         $headers = ['Date / Time', 'Reference No.', 'Type', 'Principal', 'Fee', 'Fee Location', 'Status', 'Cashier', 'Shift', 'Service Cash Movement', 'Wallet Movement', 'Record Basis', 'Legacy Reference Amount'];
@@ -851,7 +884,15 @@ if ($selectedReport !== '') {
 if (!array_key_exists($selectedReport, $reportCatalog)) {
     $selectedReport = array_key_first($reportCatalog) ?? 'sales_period';
 }
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'export_csv') {
+$isCashierShiftReport = $selectedReport === 'cashier_shifts';
+$cashierShiftId = $isCashierShiftReport ? request_value('shift_id') : '';
+$hasSpecificShift = $cashierShiftId !== '' && $cashierShiftId !== 'legacy';
+$exportCsv = $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'export_csv';
+if ($exportCsv) {
+    if ($isCashierShiftReport) {
+        http_response_code(400);
+        exit('Use Print / Save as PDF for this report.');
+    }
     require_local_request('Bulk exports are not available during remote monitoring.');
     verify_csrf_token($_POST['csrf_token'] ?? '');
 }
@@ -922,10 +963,10 @@ $validationError = null;
 $fromDateObj = DateTimeImmutable::createFromFormat('!Y-m-d', $fromVal, $tz);
 $toDateObj = DateTimeImmutable::createFromFormat('!Y-m-d', $toVal, $tz);
 
-if ($fromDateObj === false || $fromDateObj->format('Y-m-d') !== $fromVal
-    || $toDateObj === false || $toDateObj->format('Y-m-d') !== $toVal) {
+if (!$hasSpecificShift && ($fromDateObj === false || $fromDateObj->format('Y-m-d') !== $fromVal
+    || $toDateObj === false || $toDateObj->format('Y-m-d') !== $toVal)) {
     $validationError = 'Choose a valid Philippine calendar date.';
-} elseif (strcmp($fromVal, $toVal) > 0) {
+} elseif (!$hasSpecificShift && strcmp($fromVal, $toVal) > 0) {
     $validationError = 'Start date must not be after end date.';
 }
 if ($fiscalPeriodRequest !== '' && $selectedFiscalPeriod === null) {
@@ -948,8 +989,14 @@ if ($selectedReport === 'gcash_transactions') {
 }
 
 $cashiers = [];
+$registers = [];
 if ($selectedReport === 'gcash_transactions') {
     $cashiers = $pdo->query('SELECT DISTINCT u.user_id, u.display_name, u.username FROM gcash_transactions t JOIN users u ON u.user_id = t.cashier_id ORDER BY u.display_name, u.username')->fetchAll();
+} elseif ($isCashierShiftReport) {
+    $filters['cashier_id'] = request_value('cashier_id');
+    $filters['register_id'] = request_value('register_id');
+    $filters['shift_id'] = $cashierShiftId;
+    [$cashiers, $registers] = (new StoreShiftReportService($pdo))->filterOptions();
 }
 
 $productStatement = $pdo->prepare(
@@ -981,7 +1028,7 @@ if ($validationError === null) {
     }
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'export_csv') {
+if ($exportCsv) {
     if ($selectedReport === 'gcash_transactions' && ($validationError !== null || $loadError !== null)) {
         http_response_code($validationError !== null ? 400 : 503);
         exit($validationError !== null ? 'Unable to export. Check the filters and try again.' : 'Unable to export the complete report. Try again.');
@@ -1048,7 +1095,17 @@ $printRoleLabel = function_exists('current_role') ? ucwords(str_replace('_', ' '
 $printCashierLabel = 'All Cashiers';
 foreach ($cashiers ?? [] as $printCashier) {
     if ((string)$printCashier['user_id'] === ($filters['cashier_id'] ?? '')) {
-        $printCashierLabel = $printCashier['display_name'] ?: $printCashier['username'];
+        $printCashierLabel = $printCashier['display_name'] ?: ($printCashier['username'] ?? 'Cashier #' . $printCashier['user_id']);
+        break;
+    }
+}
+$printRegisterLabel = 'All Registers';
+if ($isCashierShiftReport && $filters['register_id'] === 'legacy') {
+    $printRegisterLabel = StoreShiftReportService::UNASSIGNED;
+}
+foreach ($registers as $register) {
+    if ((string)$register['register_id'] === ($filters['register_id'] ?? '')) {
+        $printRegisterLabel = $register['name'];
         break;
     }
 }
@@ -1080,6 +1137,7 @@ $printGeneratedLabel = $printGeneratedAt->format('M j, Y · g:i A');
 if ($selectedFiscalPeriod !== null) {
     $printRangeLabel = $selectedFiscalPeriod['period_name'] . ' · ' . $printRangeLabel;
 }
+$reportScopeLabel = $hasSpecificShift ? 'Shift #' . $cashierShiftId : $printRangeLabel;
 ?>
 <div class="app-shell">
     <?php include __DIR__ . '/../sidebar.php'; ?>
@@ -1107,6 +1165,7 @@ if ($selectedFiscalPeriod !== null) {
                 </div>
                 <?php if ($validationError === null && $loadError === null): ?>
                     <div class="report-actions report-filter-actions" aria-label="Report actions">
+                        <?php if (!$isCashierShiftReport): ?>
                         <form method="POST">
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="export_csv">
@@ -1130,6 +1189,7 @@ if ($selectedFiscalPeriod !== null) {
                                 <span>Export CSV</span>
                             </button>
                         </form>
+                        <?php endif; ?>
                         <button type="button" class="btn btn-secondary" onclick="window.print()" aria-label="Print or save as PDF">
                             <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7V3h8v4"/><rect x="3" y="7" width="14" height="7" rx="2"/><path d="M6 12h8v5H6z"/></svg>
                             <span>Print / Save as PDF</span>
@@ -1194,16 +1254,34 @@ if ($selectedFiscalPeriod !== null) {
                     <label for="to">End date</label>
                     <input type="date" id="to" name="to" autocomplete="off" value="<?= htmlspecialchars($filters['to']) ?>" <?= $selectedFiscalPeriod !== null ? 'readonly' : '' ?>>
                 </div>
-                <?php if ($selectedReport === 'gcash_transactions'): ?>
+                <?php if ($selectedReport === 'gcash_transactions' || $isCashierShiftReport): ?>
                     <div class="form-group">
                         <label for="cashier_id">Cashier</label>
                         <select id="cashier_id" name="cashier_id">
                             <option value="">All Cashiers</option>
                             <?php foreach ($cashiers as $cashier): ?>
-                                <option value="<?= (int)$cashier['user_id'] ?>" <?= (string)$cashier['user_id'] === $filters['cashier_id'] ? 'selected' : '' ?>><?= htmlspecialchars($cashier['display_name'] ?: $cashier['username']) ?></option>
+                                <option value="<?= (int)$cashier['user_id'] ?>" <?= (string)$cashier['user_id'] === $filters['cashier_id'] ? 'selected' : '' ?>><?= htmlspecialchars($cashier['display_name'] ?: ($cashier['username'] ?? 'Cashier #' . $cashier['user_id'])) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
+                <?php endif; ?>
+                <?php if ($isCashierShiftReport): ?>
+                    <div class="form-group">
+                        <label for="register_id">Register</label>
+                        <select id="register_id" name="register_id">
+                            <option value="">All Registers</option>
+                            <option value="legacy" <?= $filters['register_id'] === 'legacy' ? 'selected' : '' ?>>Legacy / Unassigned</option>
+                            <?php foreach ($registers as $register): ?>
+                                <option value="<?= (int)$register['register_id'] ?>" <?= (string)$register['register_id'] === $filters['register_id'] ? 'selected' : '' ?>><?= htmlspecialchars($register['name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="shift_id">Shift ID</label>
+                        <input id="shift_id" name="shift_id" type="text" value="<?= htmlspecialchars($cashierShiftId) ?>" autocomplete="off" pattern="[1-9][0-9]*|legacy" placeholder="All shifts" aria-describedby="report-shift-help">
+                        <small id="report-shift-help">A specific Shift ID overrides the dates.</small>
+                    </div>
+                <?php elseif ($selectedReport === 'gcash_transactions'): ?>
                     <div class="form-group">
                         <label for="gcash-type">Exchange type</label>
                         <select id="gcash-type" name="type">
@@ -1480,12 +1558,17 @@ if ($selectedFiscalPeriod !== null) {
                         <p class="print-report-eyebrow">RetailMind &middot; Store report</p>
                         <h1><?= htmlspecialchars($reportCatalog[$selectedReport]) ?></h1>
                         <p class="print-report-scope">
-                            <strong><?php if (in_array($selectedReport, ['low_stock', 'inventory_valuation'], true)): ?>Current stock<?php elseif ($selectedReport === 'expiration'): ?>As of <?= htmlspecialchars(date('M j, Y', strtotime($todayPh))) ?><?php else: ?><?= htmlspecialchars($printRangeLabel) ?><?php endif; ?></strong>
+                            <strong><?php if (in_array($selectedReport, ['low_stock', 'inventory_valuation'], true)): ?>Current stock<?php elseif ($selectedReport === 'expiration'): ?>As of <?= htmlspecialchars(date('M j, Y', strtotime($todayPh))) ?><?php else: ?><?= htmlspecialchars($reportScopeLabel) ?><?php endif; ?></strong>
                             &middot; <?= number_format($totalRows) ?> row<?= $totalRows === 1 ? '' : 's' ?>
                             <?php if ($selectedReport === 'sales_period'): ?>&middot; <?= htmlspecialchars(ucfirst($filters['granularity'])) ?> totals<?php endif; ?>
                         </p>
                         <p class="print-report-filters">
-                            Product: <?= htmlspecialchars($printProductLabel) ?> &middot; Category: <?= htmlspecialchars($printCategoryLabel) ?>
+                            <?php if ($isCashierShiftReport): ?>
+                                Cashier: <?= htmlspecialchars($printCashierLabel) ?> &middot; Register: <?= htmlspecialchars($printRegisterLabel) ?>
+                                <?php if ($cashierShiftId === 'legacy'): ?>&middot; Legacy / Unassigned records<?php endif; ?>
+                            <?php else: ?>
+                                Product: <?= htmlspecialchars($printProductLabel) ?> &middot; Category: <?= htmlspecialchars($printCategoryLabel) ?>
+                            <?php endif; ?>
                             <?php if ($printPreparedBy !== ''): ?>&middot; Prepared by <?= htmlspecialchars($printPreparedBy) ?><?= $printRoleLabel !== '' ? ' (' . htmlspecialchars($printRoleLabel) . ')' : '' ?><?php endif; ?>
                         </p>
                     </div>
@@ -1502,6 +1585,8 @@ if ($selectedFiscalPeriod !== null) {
                                     <span>Current stock</span>
                                 <?php elseif ($selectedReport === 'expiration'): ?>
                                     <span>As of Today (<?= htmlspecialchars($todayPh) ?>)</span>
+                                <?php elseif ($hasSpecificShift): ?>
+                                    <span><?= htmlspecialchars($reportScopeLabel) ?></span>
                                 <?php else: ?>
                                     <span><?= htmlspecialchars($filters['from']) ?> to <?= htmlspecialchars($filters['to']) ?></span>
                                 <?php endif; ?>
@@ -1533,6 +1618,7 @@ if ($selectedFiscalPeriod !== null) {
                             'slow_moving' => ['hourglass-split', 'No products to rank', 'No products match the selected filters.'],
                             'sales_category' => ['tag', 'No category sales', 'No category sales match this period and filters.'],
                             'sales_cashier' => ['person-badge', 'No cashier sales', 'No cashier sales were recorded for this period.'],
+                            'cashier_shifts' => ['person-badge', 'No shift records found', 'Choose a different date range, cashier, register, or Shift ID.'],
                             'refunds' => ['arrow-counterclockwise', 'No refunds issued', 'No refunds were recorded for this period.'],
                             'gcash_transactions' => ['phone', 'No GCash transactions', 'No GCash exchanges match this period and filters.'],
                             'low_stock' => ['clipboard-check', 'Stock levels look healthy', 'Every product is currently above its reorder level.'],
@@ -1557,7 +1643,7 @@ if ($selectedFiscalPeriod !== null) {
                         </div>
                     <?php else: ?>
                     <div class="table-wrap" tabindex="0" role="region" aria-label="Report records">
-                        <table class="report-records-table" data-no-smart-table>
+                        <table class="report-records-table<?= $isCashierShiftReport ? ' cashier-shift-records-table' : '' ?>" data-no-smart-table <?= $isCashierShiftReport ? 'data-no-ghost-rows' : '' ?>>
                             <thead>
                                 <tr>
                                     <?php foreach ($reportData['headers'] as $header): ?>
@@ -1595,6 +1681,9 @@ if ($selectedFiscalPeriod !== null) {
 </div>
 <script src="<?= htmlspecialchars(app_url('assets/js/info-tooltip.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/info-tooltip.js')) ?>"></script>
 <script>
+<?php if ($isCashierShiftReport && request_value('print') === '1' && $validationError === null && $loadError === null): ?>
+window.addEventListener('load', () => window.print(), {once: true});
+<?php endif; ?>
 const reportSelect = document.getElementById('report');
 const granularityGroup = document.getElementById('granularity_group');
 const periodGroup = document.getElementById('period_group');

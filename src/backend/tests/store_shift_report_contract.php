@@ -80,7 +80,8 @@ $check(count($csv) === 3 && $csv[0] === StoreShiftReportService::HEADERS
     && $csv[2][array_search('Total Sales', $csv[0], true)] === '130.00',
     'CSV exports the exact filtered row and its totals');
 $page = file_get_contents(__DIR__ . '/../../frontend/components/administrator/shift_report.php');
-$filterCode = substr($page, strpos($page, '$defaultFrom ='), strpos($page, '$service =') - strpos($page, '$defaultFrom ='));
+$filterStart = strpos($page, '$today =');
+$filterCode = substr($page, $filterStart, strpos($page, '$service =') - $filterStart);
 foreach (['save_draft', 'mark_reviewed', 'reopen_review', 'export_csv'] as $action) {
     $_SERVER['REQUEST_METHOD'] = 'POST';
     $_GET = ['from' => '2026-09-01', 'to' => '2026-09-30', 'cashier_id' => '1', 'register_id' => '10', 'shift_id' => '19'];
