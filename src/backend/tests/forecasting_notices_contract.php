@@ -527,7 +527,7 @@ $assert(\App\Forecasting\ForecastSetupStatus::state('rf_prod_v1', 0) === 'active
 // 8b. Once history is ready, the same BLOCKED job becomes a setup warning.
 $pdo->exec("UPDATE platform_settings SET setting_value = 'rf_prod_v1' WHERE setting_key = 'ml_approved_model_version'");
 
-// --- Phase 9: Action needed means warning-or-higher; informational readiness is status, not work ---
+// --- Phase 9: Previously delivered history-gap warnings are no longer actionable ---
 $pdo->exec("INSERT INTO notifications (user_id, type, title, message, attention_key, attention_severity, attention_count, attention_destination, is_read, created_at, workspace, inapp_enabled) VALUES
     (2, 'system', 'Store training is not ready yet', 'Cold start in progress.', 'store.forecasting.coldstart', 'info', 2, 'components/system_administrator/ml_settings.php', 0, '2026-11-01 10:00:00', 'admin', 1),
     (2, 'attention', 'Store training is blocked by missing history', 'Fixable demand-history gaps.', 'store.forecasting.readiness', 'warning', 2, 'components/system_administrator/ml_settings.php', 0, '2026-11-01 10:00:00', 'admin', 1)");
@@ -535,9 +535,13 @@ $pdo->exec("INSERT INTO attention_states (user_id, attention_key, fingerprint, n
     (2, 'store.forecasting.coldstart', 'fp-coldstart', 1000, 1, '2026-11-01 10:00:00', '2026-11-01 10:00:00', NULL),
     (2, 'store.forecasting.readiness', 'fp-readiness', 2000, 1, '2026-11-01 10:00:00', '2026-11-01 10:00:00', NULL)");
 
-$requiredTitles = array_column($notificationService->requiredWork(2, 'admin'), 'title');
-$assert(in_array('Store training is blocked by missing history', $requiredTitles, true), 'A warning-level readiness condition stays in Action needed');
-$assert(!in_array('Store training is not ready yet', $requiredTitles, true), 'An informational cold-start status is excluded from Action needed');
+$requiredTitles = array_column($notificationService->inAppWork(2, 'admin', [], []), 'title');
+$assert(!in_array('Store training is blocked by missing history', $requiredTitles, true), 'Action needed omits the legacy warning before any scheduled check');
+$pdo->exec("UPDATE notifications SET email_pending = 1 WHERE attention_key IN ('store.forecasting.readiness', 'store.forecasting.coldstart')");
+$retireReadiness = require __DIR__ . '/../database/migrations/202612010001_resolve_legacy_training_readiness.php';
+$retireReadiness['up']($pdo);
+$assert((int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE attention_key IN ('store.forecasting.readiness', 'store.forecasting.coldstart') AND resolved_at IS NOT NULL AND email_pending = 0")->fetchColumn() === 2, 'Legacy notices are resolved in history and removed from the email queue');
+$assert((int)$pdo->query("SELECT COUNT(*) FROM attention_states WHERE attention_key IN ('store.forecasting.readiness', 'store.forecasting.coldstart') AND is_active = 0")->fetchColumn() === 2, 'Legacy attention states are inactive');
 
 // A legacy row recorded before severities existed keeps legacy behavior.
 $pdo->exec("INSERT INTO notifications (user_id, type, title, message, attention_key, attention_severity, attention_destination, is_read, created_at, workspace, inapp_enabled) VALUES

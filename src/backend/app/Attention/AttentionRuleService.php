@@ -123,6 +123,9 @@ final class AttentionRuleService
         $limit = $this->number($threshold);
 
         return match ($signal) {
+            'cash_variance_amount' => 'A closed Cashier Shift has a cash difference of PHP ' . $current . '. Review the shift and its cash records.',
+            'fiscal_period_days_remaining' => 'Review open Cashier Shifts, GCash sessions, and pending Inventory Counts before the fiscal period ends.',
+            'fiscal_period_overdue_count' => 'Review fiscal periods that are still open past their end date. New transactions need a current fiscal period.',
             'inventory_escalated_count' => 'Follow up with Inventory Manager. ' . $current . ' pending Stock Issues. Administrator oversight is read-only.',
             'oldest_inventory_risk_hours', 'oldest_unresolved_inventory_hours' => 'Follow up with Inventory Manager. Oldest pending Stock Issue has waited ' . $current . ' hours. Review threshold: ' . $limit . ' hours. Administrator oversight is read-only.',
             'inventory_risk_value' => 'Follow up with Inventory Manager. Pending Stock Issue value reaches ' . $current . '. Review threshold: ' . $limit . '. Administrator oversight is read-only.',

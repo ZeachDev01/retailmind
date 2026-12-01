@@ -32,6 +32,15 @@ switch ($argv[1]) {
             UPDATE gcash_service_sessions SET status='closed',closed_at=NOW();
             UPDATE inventory_counts SET status='rejected';");
         break;
+    case 'aggregate':
+        $clock = new \App\Attention\SystemClock();
+        (new \App\Attention\AttentionNotificationService($pdo, $clock))->synchronize(1, [
+            new \App\Attention\AttentionItem(
+                'store.fiscal-period.overdue', 'critical', 'fiscal_period', 'Fiscal Period action is overdue',
+                'Current value: 1. Review threshold: 1.', $clock->now(), 'components/system_administrator/fiscal_periods.php',
+            ),
+        ], true, 'store.fiscal-period.', false);
+        break;
     case 'lock': $pdo->exec('UPDATE cashier_shifts SET locked_at=NOW()'); break;
     case 'unlock': $pdo->exec('UPDATE cashier_shifts SET locked_at=NULL'); break;
     default: throw new RuntimeException('Unknown fiscal fixture action.');

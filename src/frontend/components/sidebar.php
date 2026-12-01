@@ -2,20 +2,16 @@
 // components/sidebar.php
 // Include after auth.php has run. Uses the active workspace for navigation.
 $role = current_role();
-$notificationCount = 0;
+$notificationCount = null;
 try {
     if (isset($pdo, $_SESSION['user_id'])) {
-        (new \App\Services\FiscalPeriodClosingReminder($pdo))->synchronize((int)$_SESSION['user_id'], $role);
+        require_once __DIR__ . '/../../backend/app/Services/NotificationService.php';
+        $sidebarWork = !empty($notification_work_loaded) ? $required_work
+            : (new NotificationService($pdo))->inAppWork((int)$_SESSION['user_id'], (string)$role);
+        $notificationCount = $sidebarWork === null ? null : count($sidebarWork);
     }
 } catch (Throwable $e) {
-    error_log('Fiscal closing reminders unavailable: ' . $e->getMessage());
-}
-try {
-    if (isset($pdo, $_SESSION['user_id'])) {
-        $notificationCount = get_notification_count($pdo, (int)$_SESSION['user_id']);
-    }
-} catch (Throwable $e) {
-    $notificationCount = 0;
+    error_log('Pending notifications unavailable: ' . $e->getMessage());
 }
 $sidebarUserName = trim((string)($_SESSION['display_name'] ?? 'RetailMind User'));
 $sidebarProfileImage = isset($_SESSION['profile_image']) ? (string)$_SESSION['profile_image'] : null;
@@ -498,7 +494,7 @@ $GLOBALS['rm_navigation_shell'] = [
         <span>Search products, reports, settings, and pages…</span>
         <kbd>Ctrl&nbsp;K</kbd>
     </button>
-    <a class="global-notification-button" href="<?= sidebar_e(app_url('components/notification/notifications.php')) ?>" aria-label="Notifications<?= $notificationCount > 0 ? ': ' . (int)$notificationCount . ' unread' : '' ?>">
+    <a class="global-notification-button" href="<?= sidebar_e(app_url('components/notification/notifications.php')) ?>" aria-label="Notifications<?= $notificationCount > 0 ? ': ' . (int)$notificationCount . ' pending' : '' ?>">
         <?= sidebar_icon('notification') ?>
         <span>Notifications</span>
         <?php if ($notificationCount > 0): ?><strong><?= $notificationCount > 99 ? '99+' : (int)$notificationCount ?></strong><?php endif; ?>

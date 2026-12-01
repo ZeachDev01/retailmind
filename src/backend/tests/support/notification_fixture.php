@@ -100,7 +100,8 @@ if (str_starts_with($argv[1] ?? '', 'bread_') || str_starts_with($argv[1] ?? '',
         } elseif ($argv[1] === 'workspace_restore_role') {
             $pdo->exec('INSERT IGNORE INTO user_roles (user_id, role_id, is_primary) VALUES (1, 3, 0)');
         } elseif ($argv[1] === 'workspace_disable') {
-            $pdo->exec("UPDATE users SET status = 'disabled' WHERE user_id = 1");
+            $pdo->exec("UPDATE users SET status = 'disabled' WHERE user_id = 1;
+                DELETE FROM cashier_login_sessions WHERE user_id = 1;");
         } elseif ($argv[1] === 'workspace_enable') {
             $pdo->exec("UPDATE users SET status = 'active' WHERE user_id = 1");
         } else {
@@ -143,9 +144,9 @@ $migration['up']($pdo);
 $insert->execute([9100, 3, 'low_stock', 'Low Stock Alert: Deleted test product', 'Current: 6, Threshold: 10', 'product', 999999]);
 $insert->execute([9101, 2, 'low_stock', 'Low Stock Alert: Deleted private product', 'Current: 6, Threshold: 10', 'product', 999999]);
 
-// Resolved updates, whether read or unread, must not affect any inbox surface.
+// Resolved updates remain in history but do not affect the unread view.
 foreach (['low_stock', 'system', 'adjustment', 'fiscal_period'] as $index => $type) {
     $id = 9200 + $index;
     $insert->execute([$id, 3, $type, 'Resolved notice ' . $type, 'Already resolved.', $type === 'low_stock' ? 'product' : null, $type === 'low_stock' ? 1001 : null]);
-    $pdo->exec("UPDATE notifications SET resolved_at = '2026-10-02 12:00:00', is_read = " . ($index % 2) . " WHERE notification_id = {$id}");
+    $pdo->exec("UPDATE notifications SET created_at = '2026-09-30 12:00:00', resolved_at = '2026-10-02 12:00:00', is_read = " . ($index % 2) . " WHERE notification_id = {$id}");
 }

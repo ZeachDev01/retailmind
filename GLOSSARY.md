@@ -227,6 +227,10 @@ _Avoid_: Work period, Session
 A Cashier Shift that has not been closed, including one opened on an earlier date. Locking the shift or logging out does not close it.
 _Avoid_: Logged-in cashier, unlocked shift
 
+**Cashier Shift Review**:
+An Administrator's examination of drawer cash reconciliation for a closed Cashier Shift.
+_Avoid_: Open shift monitoring, shift closure
+
 **Shift Close Reminder**:
 A daily reminder for a Cashier to close their Open Cashier Shift at the Store's configured time. It does not close the shift or replace the normal closing process.
 _Avoid_: Automatic shift closure, forced logout
@@ -375,7 +379,7 @@ The maximum permitted prediction error for a Training Candidate over a stated fo
 _Avoid_: Accuracy guarantee, model tuning parameter
 
 **Training Readiness Notice**:
-An operational notice explaining whether Store Products are ready for model training, including when no Product currently satisfies Store Training Eligibility.
+An operational notice sent when the Store first has a Product that satisfies Store Training Eligibility.
 _Avoid_: Training failure, model approval notice
 
 **Forecast Cold Start**:

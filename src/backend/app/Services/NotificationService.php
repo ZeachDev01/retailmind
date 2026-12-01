@@ -200,16 +200,14 @@ class NotificationService
             $now, 'components/system_administrator/ml_settings.php', null, true,
             'system', (int)$failedRun['training_run_id'], 'model_training'
         )] : [];
-        $readiness = [];
-        $eligible = [];
         $readinessSignal = null;
         try {
             require_once __DIR__ . '/../Forecasting/ForecastReadinessQuery.php';
             require_once __DIR__ . '/../Forecasting/TrainingReadinessSignal.php';
             $readiness = (new \App\Forecasting\ForecastReadinessQuery($this->pdo))->rows();
             $eligible = array_filter($readiness, static fn(array $item): bool => !empty($item['training_eligible']));
-            if ($readiness !== []) {
-                $readinessSignal = \App\Forecasting\TrainingReadinessSignal::signal($readiness, count($eligible));
+            $readinessSignal = \App\Forecasting\TrainingReadinessSignal::signal(count($eligible));
+            if ($readinessSignal !== null) {
                 $trainingItems[] = self::trainingReadinessItem('platform-training.', 'ml_health', 'system', $readinessSignal, $now);
             }
         } catch (\Throwable $exception) {
@@ -270,7 +268,13 @@ class NotificationService
     /** True only while the account still holds the Workspace's role and is active. */
     public function inWorkspace(int $userId, string $workspace): bool
     {
-        return in_array($userId, array_map('intval', array_column($this->recipients($workspace), 'user_id')), true);
+        $statement = $this->pdo->prepare("SELECT 1 FROM users u JOIN roles r ON r.role_name = ?
+            WHERE u.user_id = ? AND u.status = 'active' AND (
+                EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.user_id AND ur.role_id = r.role_id)
+                OR (u.role_id = r.role_id AND NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.user_id))
+            )");
+        $statement->execute([$workspace, $userId]);
+        return (bool)$statement->fetchColumn();
     }
 
     /** Live work remains actionable after its notification is read. */
@@ -288,10 +292,12 @@ class NotificationService
                 'destination' => 'components/inventory_management/stock_issues.php?detail=' . (int)$row['adjustment_id'] . '#report-' . (int)$row['adjustment_id'],
             ], $stmt->fetchAll(PDO::FETCH_ASSOC));
         }
-        $stmt = $this->pdo->prepare("SELECT n.type, n.title, n.message, n.attention_destination AS destination
+        $stmt = $this->pdo->prepare("SELECT n.type, n.title, n.message, n.attention_destination AS destination,
+                n.attention_key, n.attention_severity, n.reference_type
             FROM attention_states s JOIN notifications n ON n.user_id = s.user_id AND n.attention_key = s.attention_key
             WHERE s.user_id = ? AND s.is_active = 1 AND n.workspace = ? AND n.inapp_enabled = 1
                 AND s.attention_key <> 'platform.settings.changed'
+                AND s.attention_key NOT IN ('store.forecasting.readiness', 'platform-training.readiness')
                 AND s.attention_key NOT LIKE 'oversight.stock.%' AND s.attention_key NOT LIKE 'oversight.expiry.%'
                 AND COALESCE(n.attention_severity, '') <> 'info'
                 AND n.notification_id = (SELECT MAX(n2.notification_id) FROM notifications n2
@@ -299,6 +305,83 @@ class NotificationService
             ORDER BY n.created_at DESC");
         $stmt->execute([$userId, $workspace]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Build the same count and actionable list for the header and notifications page. */
+    public function inAppWork(int $userId, string $workspace, ?array $fiscalItems = null, ?array $batchReminders = null): array
+    {
+        $fiscalItems ??= (new \App\Services\FiscalPeriodClosingReminder($this->pdo, $this->clock))->synchronize($userId, $workspace);
+        $today = $this->clock->now()->setTimezone(new DateTimeZone('Asia/Manila'))->format('Y-m-d');
+        $tomorrow = (new DateTimeImmutable($today))->modify('+1 day')->format('Y-m-d');
+        $work = [];
+        foreach ($fiscalItems as $item) {
+            $due = $item->dueDate;
+            [$message, $period] = explode("\n\n", $item->explanation, 2);
+            $destination = str_ends_with($item->key, '.blocked') ? null : $item->destination;
+            if ($workspace === 'admin' && $destination !== null) {
+                $destination .= '#period-heading-' . $item->referenceId;
+            }
+            $work[] = [
+                'title' => $item->title . ' · ' . $period,
+                'message' => str_replace("\n", ' ', $message),
+                'destination' => $destination,
+                'owned_elsewhere' => $destination === null,
+                'action' => match (basename(strtok($item->destination, '?'))) {
+                    'shifts.php' => 'Close Cashier Shift',
+                    'gcash.php' => 'Reconcile GCash',
+                    'inventory_counts.php' => 'Review Inventory Counts',
+                    default => 'Review fiscal period',
+                },
+                'group' => $destination === null ? 'blocked' : ($due < $today ? 'overdue'
+                    : ($due === $today ? 'today' : ($due === $tomorrow ? 'tomorrow' : 'upcoming'))),
+                'due' => $due,
+            ];
+        }
+
+        foreach ($this->requiredWork($userId, $workspace) as $item) {
+            $key = $item['attention_key'] ?? '';
+            if (str_contains($key, '.fiscal-closing.') || str_starts_with($key, 'store.fiscal-period.')) {
+                continue;
+            }
+            $item['group'] = ($item['attention_severity'] ?? null) === 'critical' ? 'blocked' : 'review';
+            $item['action'] = match (basename(strtok($item['destination'] ?? '', '?') ?: '')) {
+                'stock_issues.php' => 'Review Stock Issue',
+                'fiscal_periods.php' => 'Review fiscal period',
+                'cashier_shifts.php', 'shifts.php' => 'Review Cashier Shifts',
+                'backup_restore.php' => 'Review backups',
+                'system_health.php' => 'Review system health',
+                'audit_logs.php' => 'Review Protected Audit Records',
+                'ml_settings.php' => 'Review model training',
+                'model_review.php' => 'Review forecast model',
+                'predictions.php' => 'Review forecasts',
+                'report_generation.php' => 'Review reports',
+                'user_manager.php' => 'Review accounts',
+                default => 'Review details',
+            };
+            $work[] = $item;
+        }
+
+        if ($workspace === 'inventory_manager' && $this->inWorkspace($userId, $workspace)) {
+            foreach ($batchReminders ?? $this->getBatchReminders($userId) as $batch) {
+                if (!$batch['active']) continue;
+                $due = $batch['expiration_date'];
+                $work[] = [
+                    'title' => $batch['title'],
+                    'message' => $batch['message'],
+                    'destination' => $batch['supplier_pullout_eligible']
+                        ? 'components/inventory_management/supplier_pullouts.php?' . http_build_query(['product_id' => $batch['product_id'], 'batch_id' => $batch['batch_id']])
+                        : 'components/inventory_management/stock_issues.php',
+                    'action' => $batch['supplier_pullout_eligible'] ? 'Record Supplier Pullout' : 'Review Stock Issues',
+                    'product' => 'components/inventory_management/products.php?' . http_build_query(['q' => $batch['sku']]),
+                    'group' => $due < $today ? 'overdue' : ($due === $today ? 'today' : ($due === $tomorrow ? 'tomorrow' : 'upcoming')),
+                    'due' => $due,
+                ];
+            }
+        }
+        $order = array_flip(['blocked', 'overdue', 'today', 'tomorrow', 'upcoming', 'review']);
+        usort($work, static fn(array $left, array $right): int => $order[$left['group']] <=> $order[$right['group']]
+            ?: strcmp($left['due'] ?? '', $right['due'] ?? ''));
+        return $work;
     }
 
     /** One shared readiness condition per audience; the key stays stable per state. */

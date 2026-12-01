@@ -34,7 +34,7 @@ function render(variant) {
             'Opened At'=>'2026-10-31 08:00:00','Closed At'=>'2026-10-31 16:00:00',
             'Closing Notes'=>str_repeat('Voucher verification needed. ',8)]);
         $open=array_merge($row,['Shift ID'=>43,'Status'=>'open','Variance'=>'','Counted Cash'=>'',
-            'Closed At'=>'','variance_review_required'=>0]);
+            'Closed At'=>'','Variance Explanation'=>'','Closing Notes'=>'','variance_review_required'=>0]);
         $legacy=array_merge($row,['Shift ID'=>'','Record'=>'Legacy sales','variance_review_required'=>0]);
         $report=['rows'=>[$row,$open,$legacy],'totals'=>['Total Sales'=>'24750.00','Sale Count'=>54,'Total Refunds'=>'0.00']];
         $targetedShift=null;
@@ -48,6 +48,10 @@ function render(variant) {
             $report=['rows'=>[],'totals'=>[]];
         }
         if ($argv[1]==='action-error') $error='Action failed. Check your inputs or try again.';
+        if ($argv[1]==='open') {
+            $filters['shift_id']='43'; $targetedShift=$open;
+            $report['rows']=[$open];
+        }
         if ($argv[1]==='review' || $argv[1]==='reviewed') {
             $filters['shift_id']='42'; $targetedShift=$row;
             if ($argv[1]==='reviewed') $targetedShift=array_merge($row,['reviewed_at'=>'2026-10-31 18:00:00',
@@ -63,8 +67,16 @@ function render(variant) {
     fs.mkdirSync(output, {recursive: true});
     try {
         const page = await browser.newPage({reducedMotion: 'reduce'});
-        for (const variant of ['list', 'empty', 'error', 'action-error', 'review', 'reviewed', 'many']) {
+        for (const variant of ['open', 'list', 'empty', 'error', 'action-error', 'review', 'reviewed', 'many']) {
             await page.setContent(render(variant));
+            if (variant === 'open') {
+                const details = page.getByRole('region', {name: 'Shift #43 Details', exact: true});
+                assert.equal(await details.count(), 1, 'The open Shift has a details heading');
+                assert.equal(await details.getByText('Open', {exact: true}).count(), 1);
+                assert.deepEqual(await details.locator('.shift-cash-grid dd').allTextContents(), ['₱7,000.00', 'Not counted', '—']);
+                assert.equal(await details.getByText('Difference (Pending closure)', {exact: true}).count(), 1);
+                assert.equal(await details.locator('form').count(), 0, 'The open Shift has no review actions');
+            }
             for (const asset of ['reports.css', 'shift-report.css']) {
                 const version = Math.floor(fs.statSync(path.join(root, 'src/frontend/assets/css', asset)).mtimeMs / 1000);
                 assert.equal(await page.locator(`link[href*="/${asset}"]`).getAttribute('href'), `/assets/css/${asset}?v=${version}`, 'Report styles change URL when updated so cached CSS cannot hide the layout');
@@ -94,7 +106,7 @@ function render(variant) {
                     assert(await lookup.evaluate(el => el.checkValidity()), 'Legacy lookup remains available');
                     await lookup.fill('invalid');
                     assert.equal(await lookup.evaluate(el => el.checkValidity()), false, 'Invalid shift lookup is rejected');
-                    await lookup.fill(variant === 'review' || variant === 'reviewed' ? '42' : '');
+                    await lookup.fill(await lookup.evaluate(el => el.defaultValue));
                     assert.equal(await page.locator('#from').evaluate(el => getComputedStyle(el).colorScheme), theme, 'Native date controls follow theme');
                     assert(await lookup.evaluate((el, width) => parseFloat(getComputedStyle(el).fontSize) >= (width <= 600 ? 16 : 15.2), width), 'Lookup uses readable control size');
                     assert(await page.locator('.form-group :is(input, select, textarea)').evaluateAll(fields => {
@@ -132,6 +144,7 @@ function render(variant) {
                 await page.evaluate(() => document.documentElement.style.fontSize = '200%');
                 assert(await page.locator('.report-filter-grid').evaluate(el => el.scrollWidth <= el.clientWidth), `${variant}/${theme}: filters fit at 200% text size`);
                 assert(await page.locator('.shift-cash-grid dd').evaluateAll(values => values.every(value => {
+                    if (!value.textContent.includes('₱')) return true;
                     const range = document.createRange();
                     range.selectNodeContents(value);
                     return range.getClientRects().length === 1;
@@ -171,6 +184,6 @@ function render(variant) {
                 assert(await page.locator('tfoot').isVisible(), 'Totals remain on next page');
             }
         }
-        console.log('Shift report layout: passed (seven states; light/dark; six widths; lookup, error states, pagination, print and breakdown dismissal).');
+        console.log('Shift report layout: passed (eight states; light/dark; six widths; lookup, error states, pagination, print and breakdown dismissal).');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

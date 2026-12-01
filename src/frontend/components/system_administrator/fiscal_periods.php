@@ -406,7 +406,7 @@ $scheduledHint = static function (array $period) use ($statusCounts, $today, $op
                                     <div class="fiscal-period-title">
                                         <span class="fiscal-period-icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span>
                                         <div>
-                                            <h3 id="<?= $cardTitleId ?>"><?= htmlspecialchars($period['period_name']) ?></h3>
+                                            <h3 id="<?= $cardTitleId ?>" tabindex="-1"><?= htmlspecialchars($period['period_name']) ?></h3>
                                             <span class="fiscal-period-range"><time datetime="<?= htmlspecialchars((string)$period['start_date']) ?>"><?= htmlspecialchars($startLabel) ?></time> – <time datetime="<?= htmlspecialchars((string)$period['end_date']) ?>"><?= htmlspecialchars($endLabel) ?></time></span>
                                         </div>
                                     </div>

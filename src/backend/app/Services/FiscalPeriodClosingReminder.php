@@ -3,6 +3,7 @@ namespace App\Services;
 
 use App\Attention\AttentionItem;
 use App\Attention\AttentionNotificationService;
+use App\Attention\AttentionSettingsService;
 use App\Attention\Clock;
 use App\Attention\SystemClock;
 use DateTimeZone;
@@ -31,8 +32,13 @@ final class FiscalPeriodClosingReminder
             'cashier' => 'cashier', 'inventory_manager' => 'inventory', default => 'oversight',
         };
         $scope = $prefix . '.fiscal-closing.';
+        $today = $now->format('Y-m-d');
+        $tomorrow = $now->modify('+1 day')->format('Y-m-d');
+        $daysAhead = $workspace === 'admin'
+            ? max(1, (int)(new AttentionSettingsService($this->pdo, $this->clock))->storeSettings()['fiscal_period_days_to_close'])
+            : 1;
         $query = $this->pdo->prepare("SELECT p.period_id, p.period_name, p.end_date, w.kind, w.record_id
-            FROM fiscal_periods p JOIN (
+            FROM fiscal_periods p LEFT JOIN (
                 SELECT 'shift' AS kind, shift_id AS record_id, cashier_id AS owner_id, opened_at AS work_date
                 FROM cashier_shifts WHERE status = 'open'
                 UNION ALL
@@ -40,27 +46,45 @@ final class FiscalPeriodClosingReminder
                 UNION ALL
                 SELECT 'count', count_id, NULL, counted_at FROM inventory_counts WHERE status = 'pending'
             ) w ON DATE(w.work_date) BETWEEN p.start_date AND p.end_date
-            WHERE p.status IN ('open', 'closed', 'locked') AND p.end_date <= ?
                 AND (? = 'admin' OR (? = 'inventory_manager' AND w.kind = 'count')
                     OR (? = 'cashier' AND w.kind IN ('shift', 'gcash') AND w.owner_id = ?))
+            WHERE p.status IN ('open', 'closed', 'locked')
+                AND ((w.kind IS NOT NULL AND p.end_date <= ?) OR (? = 'admin' AND p.status = 'open' AND p.end_date <= ?)
+                    OR (? <> 'admin' AND p.period_id = (
+                        SELECT latest.period_id FROM fiscal_periods latest
+                        WHERE latest.status IN ('open', 'closed', 'locked') AND latest.end_date < ?
+                        ORDER BY latest.end_date DESC, latest.period_id DESC LIMIT 1
+                    ) AND NOT EXISTS (
+                        SELECT 1 FROM fiscal_periods current_period WHERE current_period.status = 'open'
+                        AND ? BETWEEN current_period.start_date AND current_period.end_date
+                    )))
             ORDER BY p.end_date, p.period_id, w.kind, w.record_id");
-        $query->execute([$now->modify('+1 day')->format('Y-m-d'), $workspace, $workspace, $workspace, $userId]);
+        $query->execute([$workspace, $workspace, $workspace, $userId, $tomorrow,
+            $workspace, $now->modify("+{$daysAhead} days")->format('Y-m-d'), $workspace, $today, $today]);
         $items = [];
         foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $work) {
-            $ended = $work['end_date'] < $now->format('Y-m-d');
-            $key = $scope . $work['period_id'] . ($workspace === 'admin' ? '' : '.' . $work['kind'] . '.' . $work['record_id']);
+            $ended = $work['end_date'] < $today;
+            $key = $scope . $work['period_id'] . ($workspace === 'admin' ? '' : '.' . ($work['kind'] ?? 'blocked')
+                . ($work['record_id'] === null ? '' : '.' . $work['record_id']));
             [$action, $destination] = match ($workspace === 'admin' ? 'period' : $work['kind']) {
                 'shift' => ['Count your drawer and close your Cashier Shift.', 'components/cashier/shifts.php?tab=close'],
                 'gcash' => ['Reconcile and close your GCash session.', 'components/cashier/gcash.php'],
                 'count' => ['Review the pending Inventory Count.', 'components/inventory_management/inventory_counts.php'],
-                default => ['Review open Cashier Shifts, GCash sessions and pending Inventory Counts.', 'components/system_administrator/fiscal_periods.php'],
+                'period' => [$work['kind'] === null
+                    ? 'Review this fiscal period and confirm the next one is ready.'
+                    : 'Review open Cashier Shifts, GCash sessions and pending Inventory Counts.', 'components/system_administrator/fiscal_periods.php'],
+                default => ['Ask the Administrator to open a fiscal period so work can continue.', 'components/notification/notifications.php?category=fiscal_period'],
             };
             $items[$key] = new AttentionItem(
                 $key, $ended ? 'critical' : 'warning', 'fiscal',
-                $ended ? 'Fiscal period has ended' : ($work['end_date'] === $now->format('Y-m-d') ? 'Fiscal period ends today' : 'Fiscal period ends tomorrow'),
+                match ($work['end_date']) {
+                    $today => 'Fiscal period ends today',
+                    $tomorrow => 'Fiscal period ends tomorrow',
+                    default => $ended ? 'Fiscal period has ended' : 'Fiscal period ends soon',
+                },
                 $action . "\nNew transactions need an open fiscal period.\n\n“"
                     . $work['period_name'] . '” · ' . $work['end_date'],
-                $now, $destination, null, true, 'fiscal_period', (int)$work['period_id'], 'fiscal_period'
+                $now, $destination, null, true, 'fiscal_period', (int)$work['period_id'], 'fiscal_period', $work['end_date']
             );
         }
         (new AttentionNotificationService($this->pdo, $this->clock))->synchronize($userId, array_values($items), true, $scope, false);

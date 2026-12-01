@@ -1,0 +1,41 @@
+[data-show][hidden], [data-pending-count][hidden] { display: none !important; }
+.work-state {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.work-state .action { margin-top: 12px; }
+.skeleton {
+  width: min(100%, 42ch);
+  height: 12px;
+  margin-top: 12px;
+  border-radius: 6px;
+  background: #e6ebf2;
+}
+.priority-first .due .action-recovery .action { margin-top: 10px; }
+.action-recovery, .workspace .role-step {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+.workspace .action-recovery p { margin-top: 0; }
+.urgency-group .group-body + .group-body { border-top: 1px solid var(--line); }
+.state-review main { max-width: 680px; margin: 0 auto; padding: 24px 16px; }
+.state-review h1 { font-size: 1.8rem; }
+.state-review p { margin-top: 8px; color: var(--muted); }
+.state-links { display: grid; gap: 8px; padding: 0; list-style: none; }
+.state-links a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  font-weight: 650;
+}
+.state-links a:hover { background: #eff6ff; }
+@media (max-width: 560px) {
+  [data-state="short"] .urgency-jumps, [data-state="unavailable"] .urgency-jumps { display: none; }
+}

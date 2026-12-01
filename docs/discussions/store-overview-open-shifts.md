@@ -10,7 +10,7 @@ Design decisions and implementation authorized on 2026-11-26. The user confirmed
 - Count every shift that has not been closed, including locked shifts, shifts whose Cashier has logged out, and shifts opened on an earlier date. Show Locked when applicable.
 - Use a separate Open cashier shifts section in Store Overview, with the total and shift list together.
 - Refresh the shift information every 30 seconds while the overview is open. The existing five-minute cache must not delay these updates.
-- Selecting a shift opens its existing Cashier Shift Report.
+- Selecting a shift opens its existing Cashier Shift Report. While the shift is open, its read-only details show expected cash, with the closing count and difference pending. Review actions become available after closure.
 - When no shifts are open, show an explicit empty state. A failed load must show unavailable information rather than an incorrect zero.
 
 ## Existing behavior

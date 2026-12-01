@@ -145,7 +145,7 @@ final class AttentionNotificationService
         // Resolved conditions are no longer new or escalated, so their queued daily email is dropped.
         $unsend = $this->pdo->prepare(
             "UPDATE notifications SET email_pending = 0,
-                resolved_at = CASE WHEN type IN ('low_stock', 'expiring_stock', 'expired_stock', 'fiscal_period')
+                resolved_at = CASE WHEN COALESCE(attention_severity, '') <> 'info'
                     THEN COALESCE(resolved_at, ?) ELSE resolved_at END
              WHERE user_id = ? AND attention_key = ?"
         );

@@ -126,7 +126,7 @@
             } else link.removeAttribute('aria-current');
         });
     }
-    function status(content, error = false) {
+    function status(content, error = false, destination = null) {
         content.querySelector('[data-navigation-status]')?.remove();
         const notice = document.createElement('div');
         notice.dataset.navigationStatus = '';
@@ -138,7 +138,17 @@
             spinner.setAttribute('aria-hidden', 'true');
             notice.append(spinner);
         }
-        notice.append(document.createTextNode(error ? 'This page could not be loaded completely. Reload the page and try again.' : 'Loading…'));
+        const notifications = destination?.pathname.endsWith('/notification/notifications.php');
+        const notificationAction = error && destination && content.matches('.notifications-page');
+        notice.append(document.createTextNode(notificationAction ? 'Review couldn’t open. ' : error
+            ? 'This page could not be loaded completely. Reload the page and try again.'
+            : (notifications ? 'Loading actions…' : 'Loading…')));
+        if (notificationAction) {
+            const retry = document.createElement('a');
+            retry.href = destination.href;
+            retry.textContent = 'Try again';
+            notice.append(retry);
+        }
         content.prepend(notice);
         content.setAttribute('aria-busy', error ? 'false' : 'true');
     }
@@ -229,7 +239,7 @@
         // Dismiss transient shell UI before the outgoing page is captured for animation.
         window.dispatchEvent(new CustomEvent('retailmind:navigationstart'));
         startProgress();
-        status(content);
+        status(content, false, url);
         let committed = false;
         try {
             let response, payload;
@@ -268,6 +278,7 @@
             const main = incoming.querySelector('.main-content');
             if (!main) throw new Error('Missing content');
             const finalURL = new URL(response.url);
+            if (finalURL.pathname === url.pathname && finalURL.search === url.search) finalURL.hash = url.hash;
             const scripts = Array.from(incoming.querySelectorAll('script')).filter(script => !script.type || ['text/javascript', 'application/javascript', 'module'].includes(script.type));
             const headScripts = scripts.filter(script => incoming.head.contains(script));
             scripts.forEach(script => script.remove());
@@ -338,10 +349,10 @@
                 const mobileAvatar = document.querySelector('.admin-mobile-avatar');
                 if (mobileAvatar && payload.shell?.mobileAvatar) mobileAvatar.innerHTML = payload.shell.mobileAvatar;
                 for (const notification of document.querySelectorAll('.global-notification-button')) {
-                    if (!Number.isFinite(payload.shell?.notifications)) continue;
+                    if (payload.shell?.notifications === undefined) continue;
                     notification.querySelector('strong')?.remove();
                     const count = payload.shell.notifications;
-                    notification.setAttribute('aria-label', 'Notifications' + (count ? ': ' + count + ' unread' : ''));
+                    notification.setAttribute('aria-label', 'Notifications' + (count ? ': ' + count + ' pending' : ''));
                     if (count) { const badge = document.createElement('strong'); badge.textContent = count > 99 ? '99+' : count; notification.append(badge); }
                 }
                 committed = true;
@@ -360,6 +371,13 @@
             for (const script of scripts.filter(script => script.hasAttribute('defer'))) await execute(script, finalURL);
             for (const ready of page.ready.splice(0)) ready();
             run(page, () => window.RetailMindUI?.initPageContent(), window, []);
+            if (finalURL.hash) {
+                let id = finalURL.hash.slice(1);
+                try { id = decodeURIComponent(id); } catch (_) { /* Keep the literal fragment. */ }
+                const target = document.getElementById(id);
+                target?.scrollIntoView({block: 'start'});
+                if (target?.hasAttribute('tabindex')) target.focus({preventScroll: true});
+            }
             Object.entries(payload.flash || {}).forEach(([kind, message]) => window.RetailMindUI?.queueAlert(message, kind));
             initializing = false;
             currentURL = location.href;
@@ -368,7 +386,7 @@
             if (request !== sequence || error.name === 'AbortError') return;
             initializing = false;
             if (options.history === 'none' && !committed) history.replaceState({}, '', currentURL);
-            status(document.querySelector('.main-content'), true);
+            status(document.querySelector('.main-content'), true, options.fetch ? null : url);
             console.error('Page navigation failed:', error);
         } finally {
             if (request === sequence) {

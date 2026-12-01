@@ -23,14 +23,16 @@ try {
     $userId = (int)$_SESSION['user_id'];
     $items = (new \App\Services\FiscalPeriodClosingReminder($pdo))->synchronize($userId, $workspace);
     $reminders = [];
-    foreach ($items as $item) $reminders[$item->explanation] = $item->toArray();
+    foreach ($items as $item) {
+        if (!str_ends_with($item->key, '.blocked')) $reminders[$item->explanation] = $item->toArray();
+    }
     $shift = $workspace === 'cashier' ? (new \App\Services\CashierShiftService($pdo))->getOpenShift($userId) : null;
     echo json_encode([
         'workspace' => $workspace,
         'day' => (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('Y-m-d'),
         'locked' => !empty($shift['locked_at']),
         'reminders' => array_values($reminders),
-        'unread' => get_notification_count($pdo, $userId),
+        'pending' => count((new NotificationService($pdo))->inAppWork($userId, $workspace, $items)),
     ]);
 } catch (Throwable $error) {
     error_log('Fiscal closing information unavailable: ' . $error->getMessage());

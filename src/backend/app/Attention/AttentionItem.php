@@ -21,7 +21,8 @@ final class AttentionItem
         public readonly bool $required = true,
         public readonly string $notificationType = 'attention',
         public readonly ?int $referenceId = null,
-        public readonly ?string $referenceType = 'attention' 
+        public readonly ?string $referenceType = 'attention',
+        public readonly ?string $dueDate = null
     ) {
         if ($key === '' || $category === '' || $title === '' || $explanation === '') {
             throw new InvalidArgumentException('Attention items require a key, category, title, and explanation.');
@@ -49,7 +50,7 @@ final class AttentionItem
             $detectedAt,
             $this->destination,
             $this->count,
-            $this->required, $this->notificationType, $this->referenceId, $this->referenceType
+            $this->required, $this->notificationType, $this->referenceId, $this->referenceType, $this->dueDate
         );
     }
 

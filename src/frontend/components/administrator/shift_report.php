@@ -85,19 +85,25 @@ if ($filters['shift_id'] !== '' && $filters['shift_id'] !== 'legacy') {
     if ($targetedShift === null) {
         try {
             $calc = $shiftService->calculateShift($targetId);
-            $varianceVal = (float)($calc['cash_variance'] ?? 0);
-            $varianceExplanation = $varianceVal < 0 ? 'Shortage: PHP ' . number_format(abs($varianceVal), 2) . ' short' : ($varianceVal > 0 ? 'Overage: PHP ' . number_format($varianceVal, 2) . ' extra' : 'Balanced');
+            $closed = $calc['status'] === 'closed';
+            $expectedCash = $closed ? ($calc['expected_cash'] ?? $calc['calculated_expected_cash']) : $calc['calculated_expected_cash'];
+            $variance = $closed && $calc['cash_variance'] !== null ? (float)$calc['cash_variance'] : null;
+            $varianceExplanation = '';
+            if ($variance !== null) {
+                $varianceExplanation = $variance < 0 ? 'Shortage: PHP ' . number_format(abs($variance), 2) . ' short' : ($variance > 0 ? 'Overage: PHP ' . number_format($variance, 2) . ' extra' : 'Balanced');
+            }
             $targetedShift = [
                 'Shift ID' => $targetId,
                 'Cashier' => $calc['display_name'] ?? StoreShiftReportService::UNASSIGNED,
                 'Cashier ID' => $calc['cashier_id'] ?? '',
                 'Register' => $calc['register_name'] ?? StoreShiftReportService::UNASSIGNED,
                 'Register ID' => $calc['register_id'] ?? '',
+                'Status' => $calc['status'],
                 'Opened At' => $calc['opened_at'] ?? '',
                 'Closed At' => $calc['closed_at'] ?? '',
-                'Expected Cash' => number_format((float)($calc['expected_cash'] ?? $calc['calculated_expected_cash']), 2, '.', ''),
-                'Counted Cash' => $calc['actual_cash'] !== null ? number_format((float)$calc['actual_cash'], 2, '.', '') : '',
-                'Variance' => $calc['cash_variance'] !== null ? number_format((float)$calc['cash_variance'], 2, '.', '') : '',
+                'Expected Cash' => number_format((float)$expectedCash, 2, '.', ''),
+                'Counted Cash' => $closed && $calc['actual_cash'] !== null ? number_format((float)$calc['actual_cash'], 2, '.', '') : '',
+                'Variance' => $variance !== null ? number_format($variance, 2, '.', '') : '',
                 'Variance Explanation' => $varianceExplanation,
                 'Material Variance' => !empty($calc['variance_review_required']) ? 'Yes' : 'No',
                 'Closing Notes' => $calc['closing_notes'] ?? '',
@@ -202,17 +208,20 @@ $totalRefundsAmount = (float)($report['totals']['Total Refunds'] ?? 0);
 
     <?php if ($targetedShift !== null): ?>
         <?php
+            $isClosed = $targetedShift['Status'] === 'closed';
             $isReviewed = !empty($targetedShift['reviewed_at']);
             $needsReview = !empty($targetedShift['variance_review_required']) && !$isReviewed;
             $history = json_decode((string)($targetedShift['review_history'] ?? '[]'), true) ?: [];
             $varianceNum = $targetedShift['Variance'] !== '' ? (float)$targetedShift['Variance'] : null;
             $varianceTone = $varianceNum === null ? 'neutral' : ($varianceNum < 0 ? 'danger' : ($varianceNum > 0 ? 'warning' : 'success'));
         ?>
-        <section class="dashboard-section shift-investigation-card u-mb-15" aria-labelledby="shift-review-heading">
+        <section class="dashboard-section shift-investigation-card u-mb-15" aria-labelledby="shift-detail-heading">
             <div class="section-header shift-review-header">
                 <div class="shift-review-title-group">
-                    <h2 id="shift-review-heading">Shift #<?= (int)$targetedShift['Shift ID'] ?> Review</h2>
-                    <?php if ($isReviewed): ?>
+                    <h2 id="shift-detail-heading">Shift #<?= (int)$targetedShift['Shift ID'] ?> <?= $isClosed ? 'Review' : 'Details' ?></h2>
+                    <?php if (!$isClosed): ?>
+                        <span class="badge badge-info">Open</span>
+                    <?php elseif ($isReviewed): ?>
                         <span class="badge badge-success">Reviewed</span>
                     <?php elseif ($needsReview): ?>
                         <span class="badge badge-warning">Needs review</span>
@@ -220,7 +229,7 @@ $totalRefundsAmount = (float)($report['totals']['Total Refunds'] ?? 0);
                         <span class="badge badge-neutral">No review required</span>
                     <?php endif; ?>
                 </div>
-                <a href="<?= shift_report_e($clearShiftUrl) ?>" class="btn btn-secondary">Close review</a>
+                <a href="<?= shift_report_e($clearShiftUrl) ?>" class="btn btn-secondary"><?= $isClosed ? 'Close review' : 'Close details' ?></a>
             </div>
 
             <dl class="shift-details">
@@ -245,7 +254,7 @@ $totalRefundsAmount = (float)($report['totals']['Total Refunds'] ?? 0);
             <div class="shift-reconciliation">
                 <div class="shift-reconciliation-top">
                     <h3>Cash Reconciliation</h3>
-                    <?php if (!empty($targetedShift['variance_threshold'])): ?>
+                    <?php if ($isClosed && !empty($targetedShift['variance_threshold'])): ?>
                         <span class="shift-threshold-pill">Threshold: ₱<?= shift_report_e(number_format((float)$targetedShift['variance_threshold'], 2)) ?></span>
                     <?php endif; ?>
                 </div>
@@ -270,7 +279,7 @@ $totalRefundsAmount = (float)($report['totals']['Total Refunds'] ?? 0);
                 <?php endif; ?>
             </div>
 
-            <?php if (!$isReviewed): ?>
+            <?php if ($isClosed && !$isReviewed): ?>
                 <div class="investigation-forms">
                     <form method="post" class="shift-review-form shift-review-form--primary" data-unsaved-changes>
                         <?= csrf_field() ?>
@@ -304,7 +313,7 @@ $totalRefundsAmount = (float)($report['totals']['Total Refunds'] ?? 0);
                         <button type="submit" class="btn btn-secondary u-mt-10">Save draft</button>
                     </form>
                 </div>
-            <?php else: ?>
+            <?php elseif ($isClosed): ?>
                 <div class="reviewed-summary">
                     <div class="reviewed-summary-grid">
                         <div>
@@ -330,7 +339,7 @@ $totalRefundsAmount = (float)($report['totals']['Total Refunds'] ?? 0);
                 </div>
             <?php endif; ?>
 
-            <?php if (!empty($history)): ?>
+            <?php if ($isClosed && !empty($history)): ?>
                 <details class="review-history-log u-mt-15">
                     <summary>Review Audit History (<?= count($history) ?>)</summary>
                     <ul>

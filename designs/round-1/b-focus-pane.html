@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>B · Focus pane · RetailMind Notifications</title>
+  <link rel="stylesheet" href="preview.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="rail" aria-label="RetailMind workspace">
+      <img class="logo" src="../../src/frontend/assets/img/retailmind-favicon-32.png" alt="RetailMind" width="36" height="36">
+      <div class="rail-icons" aria-hidden="true">
+        <img src="../../src/frontend/assets/img/navigation/shop.svg" alt="" width="20" height="20">
+        <img src="../../src/frontend/assets/img/navigation/planner.svg" alt="" width="20" height="20">
+        <img src="../../src/frontend/assets/img/navigation/statistics.svg" alt="" width="20" height="20">
+        <img src="../../src/frontend/assets/img/navigation/settings.svg" alt="" width="20" height="20">
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <span>RetailMind</span>
+        <a class="bell" href="#action-needed" aria-label="Notifications, 2 pending">
+          <img src="../../src/frontend/assets/img/navigation/notification.svg" alt="" width="20" height="20"> <span aria-hidden="true">2</span>
+        </a>
+      </header>
+      <main>
+        <div class="page-heading">
+          <h1>Notifications</h1>
+          <a class="history-link" href="#history">History</a>
+        </div>
+        <section aria-labelledby="action-needed">
+          <div class="section-heading">
+            <h2 id="action-needed">Action needed</h2>
+            <span class="count" aria-label="2 pending">2</span>
+          </div>
+      <div class="focus-pane">
+        <fieldset class="ticket-list">
+          <legend class="sr-only">Choose an alert to review</legend>
+          <label class="ticket">
+            <input type="radio" name="alert" value="training" checked>
+            <span class="ticket-caption"><span class="status blocked">Training blocked</span><strong>Store training needs sales history</strong></span>
+          </label>
+          <label class="ticket">
+            <input type="radio" name="alert" value="fiscal">
+            <span class="ticket-caption"><span class="status due">Due today</span><strong>Fiscal period “test3” ends today</strong></span>
+          </label>
+        </fieldset>
+        <article class="ticket-detail training">
+          <div class="category"><img src="../../src/frontend/assets/img/navigation/process.svg" alt="" width="20" height="20"> Demand forecasting</div>
+          <h3>Store training needs sales history</h3>
+            <p>No products are ready for training. Review missing or unsupported history for 3 of 106 products.</p>
+          <a class="action" href="../../src/frontend/components/system_administrator/ml_settings.php" target="_top">Review training readiness</a>
+        </article>
+        <article class="ticket-detail fiscal">
+          <div class="category"><img src="../../src/frontend/assets/img/navigation/planner.svg" alt="" width="20" height="20"> Fiscal periods</div>
+          <h3>Fiscal period “test3” ends today</h3>
+            <p>Review open Cashier Shifts, GCash sessions, and pending Inventory Counts. New transactions need an open fiscal period.</p>
+          <a class="action" href="../../src/frontend/components/system_administrator/fiscal_periods.php" target="_top">Review fiscal period</a>
+        </article>
+      </div>
+        </section>
+        <section class="history" aria-labelledby="history">
+          <h2 id="history">History</h2>
+          <div class="history-row">
+            <img src="../../src/frontend/assets/img/navigation/planner.svg" alt="" width="20" height="20">
+            <div>
+              <h3>Previous fiscal period closed</h3>
+              <p>Fiscal periods</p>
+            </div>
+            <span class="status resolved">Resolved</span>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

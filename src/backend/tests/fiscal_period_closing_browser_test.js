@@ -54,7 +54,7 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await expect(alert).toContainText('GCash session');
         const own = await (await context.request.get(statusURL)).json();
         assert.equal(own.reminders.length, 2);
-        for (const bell of await page.locator('.global-notification-button').all()) await expect(bell).toHaveAttribute('aria-label', /unread/);
+        for (const bell of await page.locator('.global-notification-button').all()) await expect(bell).toHaveAttribute('aria-label', 'Notifications: 2 pending');
         for (const theme of ['light', 'dark']) {
             await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
             for (const width of [390, 1280]) {
@@ -70,13 +70,15 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await page.goto('/components/cashier/gcash.php');
         await expect(alert).toBeHidden();
         const key = 'retailmind.fiscal-closing.4.cashier';
-        await page.evaluate(key => localStorage.setItem(key, '2000-01-01'), key);
         fixture('lock');
-        await page.reload();
+        await Promise.all([page.waitForResponse(response => response.url().endsWith(statusURL)), page.reload()]);
+        await page.evaluate(key => localStorage.setItem(key, '2000-01-01'), key);
         await expect(alert).toBeHidden();
         fixture('unlock');
-        await page.evaluate(() => { const dialog = document.createElement('dialog'); dialog.id = 'test-dialog'; document.body.append(dialog); dialog.showModal(); document.dispatchEvent(new Event('visibilitychange')); });
-        await page.waitForTimeout(250);
+        await Promise.all([
+            page.waitForResponse(response => response.url().endsWith(statusURL)),
+            page.evaluate(() => { const dialog = document.createElement('dialog'); dialog.id = 'test-dialog'; document.body.append(dialog); dialog.showModal(); document.dispatchEvent(new Event('visibilitychange')); }),
+        ]);
         await expect(alert).toBeHidden();
         await page.evaluate(() => document.getElementById('test-dialog').remove());
         await expect(async () => {
@@ -86,6 +88,14 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await page.getByRole('button', {name: 'Review closing tasks'}).click();
         await page.waitForURL('**/notification/notifications.php?category=fiscal_period');
         await expect(page.locator('.main-content')).toContainText('Reconcile and close your GCash session');
+        const work = page.getByRole('region', {name: 'Action needed'});
+        await expect(work.locator('.notification-required-count')).toHaveText('2');
+        const read = page.getByRole('button', {name: 'Mark category as read', exact: true});
+        await read.click();
+        await expect(read).toBeHidden();
+        await expect(work.getByRole('link', {name: 'Reconcile GCash', exact: true})).toBeVisible();
+        await expect(work.locator('.notification-required-count')).toHaveText('2');
+        await expect(page.locator('.global-topbar .global-notification-button')).toHaveAttribute('aria-label', 'Notifications: 2 pending');
         fixture('expired');
         await page.goto('/components/cashier/gcash.php');
         await page.locator('#gcash-close-session-btn').click();
@@ -100,13 +110,36 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await expect(alert).toContainText('Inventory Count');
         await page.getByRole('button', {name: 'Review closing tasks'}).click();
         await page.waitForURL('**/notification/notifications.php?category=fiscal_period');
-        await page.getByRole('button', {name: 'Review Inventory Counts', exact: true}).click();
+        await work.getByRole('link', {name: 'Review Inventory Counts', exact: true}).click();
         await page.waitForURL('**/inventory_management/inventory_counts.php');
         assert.equal((await context.request.post(statusURL)).status(), 405);
         fixture('resolved');
-        assert.equal((await (await context.request.get(statusURL)).json()).reminders.length, 0);
+        const status = await (await context.request.get(statusURL)).json();
+        assert.equal(status.reminders.length, 0, 'An affected-staff advisory does not open a closing modal');
+        assert.equal(status.pending, 2, 'One affected-period advisory and the unrelated open Stock Issue remain pending');
         await page.reload();
         await expect(alert).toBeHidden();
+        await page.goto('/components/notification/notifications.php?category=fiscal_period&view=resolved');
+        await expect(work).toContainText('Ask the Administrator to open a fiscal period');
+        await expect(work.getByRole('link', {name: 'Review Inventory Counts', exact: true})).toHaveCount(0);
+        await expect(page.getByRole('region', {name: 'Resolved notifications: Fiscal periods'})).toContainText('Closing reminder fixture');
+        await login('admin');
+        fixture('aggregate');
+        await page.goto('/components/notification/notifications.php');
+        await expect(work.locator('.notification-required-item').filter({hasText: 'Closing reminder fixture'})).toHaveCount(1);
+        await expect(work.getByText('Fiscal Period action is overdue', {exact: true})).toHaveCount(0);
+        const reviewPeriod = work.getByRole('link', {name: 'Review fiscal period', exact: true});
+        await expect(reviewPeriod).toHaveAttribute('href', /#period-heading-1$/);
+        const periodRoute = '**/components/system_administrator/fiscal_periods.php';
+        const unavailable = route => route.fulfill({status: 503});
+        await page.route(periodRoute, unavailable);
+        await page.evaluate(href => window.RetailMindNavigation.navigate(href), await reviewPeriod.getAttribute('href'));
+        const retry = page.getByRole('alert').getByRole('link', {name: 'Try again'});
+        await expect(retry).toBeVisible();
+        await page.unroute(periodRoute, unavailable);
+        await retry.click();
+        await expect(page.locator('#period-heading-1')).toBeFocused();
+        assert.equal(new URL(page.url()).hash, '#period-heading-1');
         assert.deepEqual(errors, []);
         console.log('Fiscal closing browser: passed (roles, daily popup, bell, lock/dialog deferral, responsive themes, real GCash close with posting blocked)');
     } finally {

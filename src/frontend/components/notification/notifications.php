@@ -7,7 +7,14 @@ require_once __DIR__ . '/../../../backend/app/Services/NotificationService.php';
 
 require_role(['super_admin', 'admin', 'inventory_manager', 'cashier']);
 $user_id = (int)$_SESSION['user_id'];
-(new \App\Services\FiscalPeriodClosingReminder($pdo))->synchronize($user_id, current_role());
+$role = current_role();
+$notification_service = new NotificationService($pdo);
+$fiscal_items = null;
+try {
+    $fiscal_items = (new \App\Services\FiscalPeriodClosingReminder($pdo))->synchronize($user_id, $role);
+} catch (Throwable $error) {
+    error_log('Fiscal closing reminders unavailable: ' . $error->getMessage());
+}
 check_and_notify_low_stock($pdo);
 reconcile_notification_stock($pdo, $user_id);
 $category_labels = [
@@ -20,11 +27,20 @@ $category_labels = [
     'attention' => 'Attention',
     'forecasting' => 'Forecasting',
 ];
-$notification_source = "notifications LEFT JOIN products p ON notifications.reference_type = 'product' AND p.product_id = notifications.reference_id";
+$notification_source = "notifications
+    LEFT JOIN products p ON notifications.reference_type = 'product' AND p.product_id = notifications.reference_id
+    LEFT JOIN attention_states history_state ON history_state.user_id = notifications.user_id AND history_state.attention_key = notifications.attention_key
+    LEFT JOIN inventory_adjustments history_issue ON notifications.reference_type = 'stock_issue' AND history_issue.adjustment_id = notifications.reference_id";
+$resolved_at = "COALESCE(notifications.resolved_at,
+    CASE WHEN history_state.is_active = 0 AND COALESCE(notifications.attention_severity, '') <> 'info' THEN history_state.resolved_at END,
+    CASE WHEN history_issue.status IN ('approved', 'rejected', 'cancelled') THEN COALESCE(history_issue.approved_at, notifications.created_at) END)";
 $workspace_scope = notification_workspace_scope($pdo);
-$visible_notifications = notification_visibility_scope();
+$visible_notifications = notification_visibility_scope(true);
 $inbox_scope = 'notifications.dismissed_at IS NULL';
-$stmt = $pdo->prepare('SELECT notifications.type, SUM(CASE WHEN ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS total, SUM(CASE WHEN notifications.is_read = FALSE AND ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS unread FROM ' . $notification_source . ' WHERE notifications.user_id = ? AND ' . $workspace_scope . ' AND ' . $visible_notifications . ' GROUP BY notifications.type ORDER BY notifications.type');
+$stmt = $pdo->prepare('SELECT notifications.type, SUM(CASE WHEN ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS total,
+    SUM(CASE WHEN notifications.is_read = FALSE AND ' . $resolved_at . ' IS NULL AND ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS unread,
+    SUM(CASE WHEN ' . $resolved_at . ' IS NOT NULL AND ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS resolved
+    FROM ' . $notification_source . ' WHERE notifications.user_id = ? AND ' . $workspace_scope . ' AND ' . $visible_notifications . ' GROUP BY notifications.type ORDER BY notifications.type');
 $stmt->execute([$user_id]);
 $categories = $stmt->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
 $category = $_GET['category'] ?? '';
@@ -37,25 +53,32 @@ if (!is_string($category) || !isset($categories[$category])) {
     $category = '';
 }
 $view = $_GET['view'] ?? 'all';
-if (!is_string($view) || !in_array($view, ['all', 'unread'], true)) {
+if (!is_string($view) || !in_array($view, ['all', 'unread', 'resolved'], true)) {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         http_response_code(400);
-        exit('Choose All or Unread notifications and try again.');
+        exit('Choose an available notification status and try again.');
     }
     $view = 'all';
 }
 $batch = filter_var($_GET['batch'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
 $view_query = http_build_query(['category' => $category, 'view' => $view, 'batch' => $batch]);
 $unread_count = $category === '' ? array_sum(array_column($categories, 'unread')) : (int)$categories[$category]['unread'];
-$total = $view === 'unread' ? $unread_count : ($category === '' ? array_sum(array_column($categories, 'total')) : (int)$categories[$category]['total']);
+$count_column = $view === 'all' ? 'total' : $view;
+$total = $category === '' ? array_sum(array_column($categories, $count_column)) : (int)$categories[$category][$count_column];
 $batch = min($batch, max(1, (int)ceil($total / 10)));
 $limit = min($total, $batch * 10);
 $where = 'notifications.user_id = ? AND ' . $workspace_scope . ($category === '' ? '' : ' AND notifications.type = ?');
 $params = $category === '' ? [$user_id] : [$user_id, $category];
 
-$notification_service = new NotificationService($pdo);
-$batch_reminders = $notification_service->getBatchReminders($user_id);
-$role = current_role();
+$batch_reminders = [];
+$required_work = null;
+$notification_work_loaded = true;
+try {
+    $batch_reminders = $notification_service->getBatchReminders($user_id);
+    if ($fiscal_items !== null) $required_work = $notification_service->inAppWork($user_id, $role, $fiscal_items, $batch_reminders);
+} catch (Throwable $error) {
+    error_log('Pending notifications unavailable: ' . $error->getMessage());
+}
 $inventory_workspace = $role === 'inventory_manager' && $notification_service->inWorkspace($user_id, 'inventory_manager');
 $is_batch_history = static fn(array $notif): bool => in_array($notif['type'], ['expiring_stock', 'expired_stock', 'system'], true)
     && ($notif['reference_type'] === 'product_batch' || str_starts_with($notif['reference_type'] ?? '', 'product_batch_expiry_'));
@@ -88,6 +111,9 @@ $notification_destinations = static function (array $notif) use ($role, $invento
             'cashier' => 'components/cashier/stock_issues.php?detail=' . $id . '#conversation-' . $id,
             default => 'components/inventory_management/stock_issues.php?detail=' . $id . '#conversation-' . $id,
         };
+    }
+    if ($notif['type'] === 'fiscal_period' && str_starts_with($destination ?? '', 'components/notification/notifications.php')) {
+        $destination = null;
     }
     return ['open_product' => $product, 'open_notification' => $destination ?: null];
 };
@@ -143,11 +169,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     exit;
 }
 
-$list_where = $where . ' AND ' . $visible_notifications . ' AND ' . $inbox_scope . ($view === 'unread' ? ' AND notifications.is_read = FALSE' : '');
-$stmt = $pdo->prepare('SELECT notifications.notification_id, notifications.type, notifications.title, notifications.message, notifications.reference_type, notifications.reference_id, notifications.is_read, notifications.resolved_at, notifications.created_at, notifications.attention_destination, p.product_name, p.sku, (' . $dismissible . ') AS can_dismiss FROM ' . $notification_source . ' WHERE ' . $list_where . ' ORDER BY notifications.created_at DESC, notifications.notification_id DESC LIMIT ' . (int)$limit);
+$list_where = $where . ' AND ' . $visible_notifications . ' AND ' . $inbox_scope . match ($view) {
+    'unread' => ' AND notifications.is_read = FALSE AND ' . $resolved_at . ' IS NULL',
+    'resolved' => ' AND ' . $resolved_at . ' IS NOT NULL',
+    default => '',
+};
+$stmt = $pdo->prepare('SELECT notifications.notification_id, notifications.type, notifications.title, notifications.message, notifications.reference_type, notifications.reference_id, notifications.is_read, ' . $resolved_at . ' AS resolved_at, notifications.created_at, notifications.attention_destination, p.product_name, p.sku, (' . $dismissible . ') AS can_dismiss FROM ' . $notification_source . ' WHERE ' . $list_where . ' ORDER BY notifications.created_at DESC, notifications.notification_id DESC LIMIT ' . (int)$limit);
 $stmt->execute($params);
 $notifications = $stmt->fetchAll();
-$required_work = $notification_service->requiredWork($user_id, $role);
+$work_groups = [];
+foreach ($required_work ?? [] as $work) $work_groups[$work['group']][] = $work;
+$work_labels = ['blocked' => 'Blocked or urgent', 'overdue' => 'Overdue', 'today' => 'Due today', 'tomorrow' => 'Due tomorrow', 'upcoming' => 'Upcoming deadlines', 'review' => 'Needs review'];
 $dismissal_feedback = null;
 if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
     $dismissal_feedback = $_SESSION['notification_dismissal_feedback'][$role] ?? null;
@@ -173,70 +205,79 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
         <main class="main-content notifications-page">
             <header class="notification-heading">
                 <h1>Notifications</h1>
+                <a class="notification-history-link" href="#notifications-history">History</a>
             </header>
 
-            <?php if ($required_work): ?>
-                <section class="notification-required-work" aria-labelledby="required-work-heading">
-                    <div class="notification-section-heading">
-                        <h2 id="required-work-heading">Action needed</h2>
+            <section class="notification-required-work" aria-labelledby="required-work-heading">
+                <div class="notification-section-heading">
+                    <h2 id="required-work-heading">Action needed</h2>
+                    <?php if ($required_work !== null): ?>
                         <span class="notification-required-count"><?= count($required_work) ?></span>
+                    <?php endif; ?>
+                </div>
+                <?php if ($required_work === null): ?>
+                    <div class="notification-work-state">
+                        <h3>Action needed couldn’t load</h3>
+                        <p>Try again to see which issues still need attention.</p>
+                        <a class="mark-all-btn" href="?<?= htmlspecialchars($view_query) ?>#required-work-heading">Try again</a>
                     </div>
-                    <div class="notification-list">
-                    <?php foreach ($required_work as $work): ?>
-                        <article class="notification-required-item">
-                            <span class="notification-category rounded-md px-3 py-1" hidden>Low stock</span>
-                            <h3><?php if (current_role() === 'admin' && ($work['type'] ?? null) === 'low_stock'): ?><?= htmlspecialchars($work['title']) ?><?php else: ?><a href="<?= htmlspecialchars(app_url($work['destination'])) ?>"><?= htmlspecialchars($work['title']) ?><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></a><?php endif; ?></h3>
-                            <dl class="notification-quantities" hidden>
-                                <div><dt>Current</dt><dd class="notification-current"></dd></div>
-                                <div><dt>Threshold</dt><dd class="notification-threshold"></dd></div>
-                            </dl>
-                            <p><?= htmlspecialchars($work['message']) ?></p>
-                        </article>
-                    <?php endforeach; ?>
+                <?php elseif (!$required_work): ?>
+                    <div class="notification-work-state">
+                        <h3>No actions needed</h3>
+                        <p>You can review previous alerts in History.</p>
                     </div>
-                </section>
-            <?php endif; ?>
-
-            <?php if ($active_batch_reminders): ?>
-                <section class="active-batch-reminders" aria-label="Active batch reminders">
-                    <h2>Active batch reminders</h2>
-                    <div class="notification-list">
-                    <?php foreach ($active_batch_reminders as $reminder): ?>
-                        <article class="notification-item notification-priority">
-                            <div class="notification-content">
-                                <div class="notification-row grid items-center gap-4 p-5 sm:p-6">
-
-                                    <h3 class="min-w-0"><a class="notification-product-link" href="<?= htmlspecialchars(app_url('components/inventory_management/products.php?' . http_build_query(['q' => $reminder['sku']]))) ?>"><?= htmlspecialchars($reminder['title']) ?></a></h3>
-                                    <span class="notification-category rounded-md px-3 py-1">Action needed</span>
-
-                                </div>
-                                <div class="notification-details">
-                                    <div class="min-h-0 overflow-hidden">
-                                        <div class="notification-description space-y-4 p-5 sm:p-6">
-                                            <p><?= htmlspecialchars($reminder['message']) ?></p>
-                                            <?php if (!$reminder['supplier_pullout_eligible']): ?>
-                                                <a class="mark-all-btn" href="<?= htmlspecialchars(app_url('components/inventory_management/stock_issues.php')) ?>">Review Stock Issues</a>
-                                            <?php elseif (current_role() === 'inventory_manager'): ?>
-                                                <a class="mark-all-btn" href="<?= htmlspecialchars(app_url('components/inventory_management/supplier_pullouts.php?' . http_build_query(['product_id' => $reminder['product_id'], 'batch_id' => $reminder['batch_id']]))) ?>">Record Supplier Pullout</a>
-                                            <?php else: ?>
-                                                <a class="mark-all-btn" href="<?= htmlspecialchars(app_url('components/inventory_management/supplier_pullouts.php?' . http_build_query(['product_id' => $reminder['product_id'], 'batch_id' => $reminder['batch_id']]))) ?>">View Supplier Pullout History</a>
+                <?php else: ?>
+                    <?php if (count($work_groups) > 1): ?>
+                        <nav class="notification-work-jumps<?= count($required_work) < 4 ? ' notification-work-jumps-short' : '' ?>" aria-label="Jump to urgency group">
+                            <?php foreach ($work_groups as $group => $items): ?>
+                                <a href="#notification-work-<?= htmlspecialchars($group) ?>"><?= htmlspecialchars($work_labels[$group]) ?> <span><?= count($items) ?></span></a>
+                            <?php endforeach; ?>
+                        </nav>
+                    <?php endif; ?>
+                    <?php foreach ($work_groups as $group => $items): ?>
+                        <section class="notification-work-group" data-work-group="<?= htmlspecialchars($group) ?>" aria-labelledby="notification-work-<?= htmlspecialchars($group) ?>">
+                            <h3 id="notification-work-<?= htmlspecialchars($group) ?>" tabindex="-1"><?= htmlspecialchars($work_labels[$group]) ?></h3>
+                            <?php foreach ($items as $work): ?>
+                                <?php
+                                $destination = $work['destination'];
+                                $path = $destination === null ? '' : parse_url($destination, PHP_URL_PATH);
+                                $available = is_string($path) && preg_match('#^components/[a-z0-9_/.-]+\.php$#iD', $path)
+                                    && !str_contains($path, '..') && is_file(__DIR__ . '/../../' . $path);
+                                ?>
+                                <article class="notification-required-item"<?= isset($work['product']) ? ' data-batch-reminder' : '' ?>>
+                                    <div>
+                                        <h4><?= htmlspecialchars($work['title']) ?></h4>
+                                        <p><?= htmlspecialchars($work['message'] ?? '') ?></p>
+                                    </div>
+                                    <?php if ($available): ?>
+                                        <div class="notification-work-actions">
+                                            <a class="notification-work-action" href="<?= htmlspecialchars(app_url($destination)) ?>"><?= htmlspecialchars($work['action']) ?></a>
+                                            <?php if (isset($work['product'])): ?>
+                                                <a class="notification-history-link" href="<?= htmlspecialchars(app_url($work['product'])) ?>">View product</a>
                                             <?php endif; ?>
                                         </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </article>
+                                    <?php elseif (empty($work['owned_elsewhere'])): ?>
+                                        <div class="notification-work-state">
+                                            <p>Review couldn’t open. The issue is still pending.</p>
+                                            <a class="mark-all-btn" href="?<?= htmlspecialchars($view_query) ?>#notification-work-<?= htmlspecialchars($group) ?>">Try again</a>
+                                        </div>
+                                    <?php endif; ?>
+                                </article>
+                            <?php endforeach; ?>
+                        </section>
                     <?php endforeach; ?>
-                    </div>
-                </section>
-            <?php endif; ?>
+                <?php endif; ?>
+            </section>
+
+            <h2 id="notifications-history" class="notification-history-title" tabindex="-1">History</h2>
 
             <div class="notification-toolbar">
             <nav class="notification-views" aria-label="Notification view">
-                <a href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'all'])) ?>" <?= $view === 'all' ? 'aria-current="page"' : '' ?>>All</a>
-                <a href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'unread'])) ?>" <?= $view === 'unread' ? 'aria-current="page"' : '' ?>>Unread <span class="notification-view-count"><?= (int)$unread_count ?></span></a>
+                <a href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'all'])) ?>#notifications-history" <?= $view === 'all' ? 'aria-current="page"' : '' ?>>All</a>
+                <a href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'unread'])) ?>#notifications-history" <?= $view === 'unread' ? 'aria-current="page"' : '' ?>>Unread <span class="notification-view-count"><?= (int)$unread_count ?></span></a>
+                <a href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'resolved'])) ?>#notifications-history" <?= $view === 'resolved' ? 'aria-current="page"' : '' ?>>Resolved</a>
             </nav>
-            <form class="notification-filter" method="GET">
+            <form class="notification-filter" method="GET" action="#notifications-history">
                 <input type="hidden" name="view" value="<?= htmlspecialchars($view) ?>">
                 <label for="notification-category">Category</label>
                 <select id="notification-category" name="category">
@@ -250,7 +291,7 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
             </form>
 
             <div class="notifications-header">
-                <?php if ($unread_count > 0): ?>
+                <?php if ($unread_count > 0 && $view !== 'resolved'): ?>
                     <form class="u-flex-inline" method="POST">
                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token()) ?>">
                         <input type="hidden" name="action" value="mark_all_read">
@@ -280,12 +321,16 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
                     <?php if ($view === 'unread'): ?>
                         <h2>You’re all caught up</h2>
                         <a class="mark-all-btn" href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'all'])) ?>">View All Notifications</a>
+                    <?php elseif ($view === 'resolved'): ?>
+                        <h2>No resolved notifications<?= $category === '' ? '' : ' in this category' ?></h2>
+                        <a class="mark-all-btn" href="?view=all#notifications-history">Clear filters</a>
                     <?php else: ?>
                         <h2><?= $category === '' ? 'No notifications' : 'No notifications in this category' ?></h2>
+                        <?php if ($category !== ''): ?><a class="mark-all-btn" href="?view=all#notifications-history">Clear filters</a><?php endif; ?>
                     <?php endif; ?>
                 </div>
             <?php else: ?>
-                <section class="notification-list" aria-label="<?= $view === 'unread' ? 'Unread notifications' : 'All notifications' ?><?= $category === '' ? '' : ': ' . htmlspecialchars($category_labels[$category] ?? ucfirst(str_replace('_', ' ', $category))) ?>">
+                <section class="notification-list" aria-label="<?= htmlspecialchars(ucfirst($view)) ?> notifications<?= $category === '' ? '' : ': ' . htmlspecialchars($category_labels[$category] ?? ucfirst(str_replace('_', ' ', $category))) ?>">
                 <?php foreach ($notifications as $notif): ?>
                     <?php
                     if ($is_batch_history($notif)) {
@@ -296,6 +341,7 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
                             : 'Historical alert. The referenced batch is no longer available.';
                     }
                     $destinations = $notification_destinations($notif);
+                    $notif['can_dismiss'] = $view === 'all' && $notif['can_dismiss'];
                     $open_label = $notif['reference_type'] === 'stock_issue' ? 'Open Stock Issue' : 'Review Condition';
                     if ($notif['type'] === 'fiscal_period') {
                         $open_label = match ($role) {
@@ -313,7 +359,7 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
                         <div class="notification-content">
                             <div class="notification-row grid items-center gap-4 p-5 sm:p-6">
 
-                                <span class="notification-category rounded-md px-3 py-1"><span class="notification-status"><span class="sr-only"><?= $notif['resolved_at'] !== null ? 'Resolved' : ($unread ? 'Unread' : 'Read') ?></span><?php if ($unread): ?><span class="block h-2 w-2 rounded-full bg-blue-500 motion-safe:animate-pulse" aria-hidden="true"></span><?php endif; ?></span><?= htmlspecialchars($category_labels[$notif['type']] ?? ucfirst(str_replace('_', ' ', $notif['type']))) ?><?= $notif['resolved_at'] !== null ? ' · Resolved' : '' ?></span>
+                                <span class="notification-category rounded-md px-3 py-1"<?= $notif['resolved_at'] !== null ? ' data-resolved' : '' ?>><?= htmlspecialchars($category_labels[$notif['type']] ?? ucfirst(str_replace('_', ' ', $notif['type']))) ?><?= $notif['resolved_at'] !== null ? ' · Resolved' : ($unread ? ' · Unread' : '') ?></span>
                                 <h2 class="min-w-0"><?php if ($open_action !== null): ?><button type="submit" class="notification-open-row" form="<?= $form_id ?>" name="action" value="<?= $open_action ?>"><?= htmlspecialchars($notif['product_name'] ?? $notif['title']) ?></button><?php else: ?><?= htmlspecialchars($notif['product_name'] ?? $notif['title']) ?><?php endif; ?></h2>
                                 <dl class="notification-quantities" hidden>
                                     <div><dt>Current</dt><dd class="notification-current"></dd></div>
@@ -358,17 +404,10 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
         </main>
     </div>
     <script>
-    document.querySelectorAll('.notifications-page [data-notification-type="low_stock"], .notification-required-item').forEach(item => {
-        const description = item.querySelector('.notification-description p, :scope > p');
+    document.querySelectorAll('.notifications-page [data-notification-type="low_stock"]').forEach(item => {
+        const description = item.querySelector('.notification-description p');
         const quantities = description.textContent.match(/Current: (-?\d+(?:\.\d+)?), Threshold: (-?\d+(?:\.\d+)?)\s*$/);
         if (quantities) {
-            if (item.classList.contains('notification-required-item')) {
-                const heading = item.querySelector('h3 a') || item.querySelector('h3');
-                const title = heading.textContent.match(/^(?:Out of stock|Low Stock Alert): (.+)$/);
-                if (!title) return;
-                heading.firstChild.textContent = title[1];
-                item.querySelector('.notification-category').hidden = false;
-            }
             item.querySelector('.notification-current').textContent = quantities[1];
             item.querySelector('.notification-threshold').textContent = quantities[2];
             item.querySelector('.notification-quantities').hidden = false;

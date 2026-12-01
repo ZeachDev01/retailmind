@@ -356,9 +356,10 @@ function get_notification_count(PDO $pdo, int $user_id): int
     return (int)$stmt->fetchColumn();
 }
 
-function notification_visibility_scope(): string
+function notification_visibility_scope(bool $history = false): string
 {
-    return "notifications.resolved_at IS NULL AND (notifications.type <> 'low_stock' OR EXISTS (SELECT 1 FROM products np WHERE notifications.reference_type = 'product' AND np.product_id = notifications.reference_id))";
+    $active = $history ? '' : 'notifications.resolved_at IS NULL AND ';
+    return $active . "(notifications.type <> 'low_stock' OR (notifications.resolved_at IS NULL AND EXISTS (SELECT 1 FROM products np WHERE notifications.reference_type = 'product' AND np.product_id = notifications.reference_id)))";
 }
 
 function reconcile_notification_stock(PDO $pdo, int $userId): void

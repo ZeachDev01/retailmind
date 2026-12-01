@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>C · Urgency groups · RetailMind Notifications</title>
+  <link rel="stylesheet" href="../round-1/preview.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="rail" aria-label="RetailMind workspace">
+      <img class="logo" src="../../src/frontend/assets/img/retailmind-favicon-32.png" alt="RetailMind" width="36" height="36">
+      <div class="rail-icons" aria-hidden="true">
+        <img src="../../src/frontend/assets/img/navigation/shop.svg" alt="" width="20" height="20">
+        <img src="../../src/frontend/assets/img/navigation/planner.svg" alt="" width="20" height="20">
+        <img src="../../src/frontend/assets/img/navigation/statistics.svg" alt="" width="20" height="20">
+        <img src="../../src/frontend/assets/img/navigation/settings.svg" alt="" width="20" height="20">
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <span>RetailMind</span>
+        <a class="bell" href="#action-needed" aria-label="Notifications, 2 pending">
+          <img src="../../src/frontend/assets/img/navigation/notification.svg" alt="" width="20" height="20"> <span aria-hidden="true">2</span>
+        </a>
+      </header>
+      <main>
+        <div class="page-heading">
+          <h1>Notifications</h1>
+          <a class="history-link" href="#history">History</a>
+        </div>
+        <section aria-labelledby="action-needed">
+          <div class="section-heading">
+            <h2 id="action-needed">Action needed</h2>
+            <span class="count" aria-label="2 pending">2</span>
+          </div>
+      <div class="groups">
+        <section class="urgency-group blocked" aria-labelledby="training-group">
+          <h3 class="group-label" id="training-group"><img src="../../src/frontend/assets/img/navigation/high_priority.svg" alt="" width="20" height="20">Training blocked</h3>
+          <article class="group-body">
+            <h4>Store training needs sales history</h4>
+            <p>No products are ready for training. Review missing or unsupported history for 3 of 106 products.</p>
+            <a class="action" href="../../src/frontend/components/system_administrator/ml_settings.php" target="_top">Review training readiness</a>
+          </article>
+        </section>
+        <section class="urgency-group due" aria-labelledby="fiscal-group">
+          <h3 class="group-label" id="fiscal-group"><img src="../../src/frontend/assets/img/navigation/overtime.svg" alt="" width="20" height="20">Due today</h3>
+          <article class="group-body">
+            <h4>Fiscal period “test3” ends today</h4>
+            <p>Review open Cashier Shifts, GCash sessions, and pending Inventory Counts. New transactions need an open fiscal period.</p>
+            <a class="action" href="../../src/frontend/components/system_administrator/fiscal_periods.php" target="_top">Review fiscal period</a>
+          </article>
+        </section>
+      </div>
+        </section>
+        <section class="history" aria-labelledby="history">
+          <h2 id="history">History</h2>
+          <div class="history-row">
+            <img src="../../src/frontend/assets/img/navigation/planner.svg" alt="" width="20" height="20">
+            <div>
+              <h3>Previous fiscal period closed</h3>
+              <p>Fiscal periods</p>
+            </div>
+            <span class="status resolved">Resolved</span>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

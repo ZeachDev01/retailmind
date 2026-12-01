@@ -12,7 +12,7 @@ The worker lease is 30 minutes. Declaring a job stalled immediately at expiry ca
 ## Decision
 
 - Preflight scheduled and manual Store training with the shared eligibility policy.
-- Do not enqueue training when no Product is eligible. Show and notify a deduplicated readiness notice with the 140-day requirement and Product blockers.
+- When no Product is eligible, leave training unqueued and show the 140-day requirement and Product blockers in Forecast Data Readiness. Send a deduplicated readiness notice when the first Product qualifies. See [ADR 0032](0032-forecast-cold-start-is-not-a-failure.md).
 - Continue training the eligible subset when only some Products are ineligible.
 - Treat a running job as stale only when its lease has been expired for five minutes.
 - Preserve the existing retry contract: recoverable expired jobs are re-queued below three attempts; only exhausted jobs become terminal failures.

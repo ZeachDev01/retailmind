@@ -26,6 +26,15 @@
         ],
         "createdAt": "2026-11-24T11:31:06.266Z",
         "reason": "Agent review: existing .preflight-result border signals restore validation warning or success, with data-preflight-state changing its semantic color. It is a status indicator, not decorative card styling; outside the recovery-key modal changes."
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "designs/round-2/c-compact-groups.html"
+        ],
+        "createdAt": "2026-11-30T23:50:35.791Z",
+        "reason": "Agent: browser verified 8px by 12px mobile label padding and inset desktop labels and body copy; the row surfaces intentionally meet the shared outer frame."
       }
     ]
   }

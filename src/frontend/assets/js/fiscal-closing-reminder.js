@@ -24,10 +24,10 @@
             if (status.workspace !== workspace) return;
             for (const bell of document.querySelectorAll('.global-notification-button')) {
                 bell.querySelector('strong')?.remove();
-                bell.setAttribute('aria-label', 'Notifications' + (status.unread ? ': ' + status.unread + ' unread' : ''));
-                if (status.unread) {
+                bell.setAttribute('aria-label', 'Notifications' + (status.pending ? ': ' + status.pending + ' pending' : ''));
+                if (status.pending) {
                     const badge = document.createElement('strong');
-                    badge.textContent = status.unread > 99 ? '99+' : status.unread;
+                    badge.textContent = status.pending > 99 ? '99+' : status.pending;
                     bell.append(badge);
                 }
             }
