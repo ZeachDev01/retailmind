@@ -55,8 +55,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 }
 
 $reportLoaded = true;
+$targetedShift = null;
 try {
-    $report = $service->report((string)current_role(), $filters);
+    $role = (string)current_role();
+    $report = $service->report($role, $filters);
+    if ($filters['shift_id'] !== '' && $filters['shift_id'] !== 'legacy') {
+        $targetedShift = $report['rows'][0] ?? null;
+        // A valid Jump to Shift still opens its detail when list filters exclude it.
+        if ($targetedShift === null && ($filters['cashier_id'] !== '' || $filters['register_id'] !== '')) {
+            $targetedShift = $service->report($role, ['shift_id' => $filters['shift_id']])['rows'][0] ?? null;
+        }
+    }
 } catch (InvalidArgumentException $exception) {
     $reportLoaded = false;
     $error = $exception->getMessage();
@@ -65,53 +74,6 @@ try {
     $reportLoaded = false;
     $error = OperatorAlert::message($exception, 'The Cashier Shift report could not be loaded. Try again or tell your Administrator.');
     $report = ['headers' => StoreShiftReportService::HEADERS, 'rows' => [], 'totals' => []];
-}
-
-$targetedShift = null;
-if ($filters['shift_id'] !== '' && $filters['shift_id'] !== 'legacy') {
-    $targetId = (int)$filters['shift_id'];
-    foreach ($report['rows'] as $r) {
-        if (($r['Shift ID'] ?? 0) === $targetId) {
-            $targetedShift = $r;
-            break;
-        }
-    }
-    if ($targetedShift === null) {
-        try {
-            $calc = $shiftService->calculateShift($targetId);
-            $closed = $calc['status'] === 'closed';
-            $expectedCash = $closed ? ($calc['expected_cash'] ?? $calc['calculated_expected_cash']) : $calc['calculated_expected_cash'];
-            $variance = $closed && $calc['cash_variance'] !== null ? (float)$calc['cash_variance'] : null;
-            $varianceExplanation = '';
-            if ($variance !== null) {
-                $varianceExplanation = $variance < 0 ? 'Shortage: PHP ' . number_format(abs($variance), 2) . ' short' : ($variance > 0 ? 'Overage: PHP ' . number_format($variance, 2) . ' extra' : 'Balanced');
-            }
-            $targetedShift = [
-                'Shift ID' => $targetId,
-                'Cashier' => $calc['display_name'] ?? StoreShiftReportService::UNASSIGNED,
-                'Cashier ID' => $calc['cashier_id'] ?? '',
-                'Register' => $calc['register_name'] ?? StoreShiftReportService::UNASSIGNED,
-                'Register ID' => $calc['register_id'] ?? '',
-                'Status' => $calc['status'],
-                'Opened At' => $calc['opened_at'] ?? '',
-                'Closed At' => $calc['closed_at'] ?? '',
-                'Expected Cash' => number_format((float)$expectedCash, 2, '.', ''),
-                'Counted Cash' => $closed && $calc['actual_cash'] !== null ? number_format((float)$calc['actual_cash'], 2, '.', '') : '',
-                'Variance' => $variance !== null ? number_format($variance, 2, '.', '') : '',
-                'Variance Explanation' => $varianceExplanation,
-                'Material Variance' => !empty($calc['variance_review_required']) ? 'Yes' : 'No',
-                'Closing Notes' => $calc['closing_notes'] ?? '',
-                'review_draft_notes' => $calc['review_draft_notes'] ?? null,
-                'review_notes' => $calc['review_notes'] ?? null,
-                'review_shortage' => $calc['review_shortage'] ?? null,
-                'review_history' => $calc['review_history'] ?? null,
-                'reviewed_by' => $calc['reviewed_by'] ?? null,
-                'reviewed_at' => $calc['reviewed_at'] ?? null,
-                'variance_threshold' => $calc['variance_threshold'] ?? null,
-                'variance_review_required' => $calc['variance_review_required'] ?? null,
-            ];
-        } catch (Throwable) {}
-    }
 }
 
 [$cashiers, $registers] = $service->filterOptions();
@@ -258,11 +220,12 @@ $totalRefundsAmount = (float)($report['totals']['Total Refunds'] ?? 0);
                     </div>
                     <div>
                         <dt>Counted Cash</dt>
-                        <dd><?= $targetedShift['Counted Cash'] !== '' ? shift_report_money($targetedShift['Counted Cash']) : '<span class="u-text-muted">Not counted</span>' ?></dd>
+                        <dd><?= $isClosed ? shift_report_money($targetedShift['Counted Cash']) : '<span class="u-text-muted">Not counted</span>' ?></dd>
                     </div>
                     <div class="shift-cash-diff shift-cash-diff--<?= $varianceTone ?>">
-                        <dt>Difference (<?= shift_report_e($targetedShift['Variance Explanation'] ?: 'Pending closure') ?>)</dt>
-                        <dd><?= $targetedShift['Variance'] !== '' ? shift_report_money($targetedShift['Variance']) : '—' ?></dd>
+                        <?php $differenceExplanation = $isClosed ? $targetedShift['Variance Explanation'] : 'Pending closure'; ?>
+                        <dt>Difference<?= $differenceExplanation !== '' ? ' (' . shift_report_e($differenceExplanation) . ')' : '' ?></dt>
+                        <dd><?= shift_report_money($targetedShift['Variance']) ?></dd>
                     </div>
                 </dl>
                 <?php if (($targetedShift['Closing Notes'] ?? '') !== ''): ?>
@@ -482,7 +445,7 @@ $totalRefundsAmount = (float)($report['totals']['Total Refunds'] ?? 0);
                             <td class="num-col" data-label="Drawer cash">
                                 <?php if ($isShiftRow): ?>
                                     <div>Expected <?= shift_report_money($row['Expected Cash']) ?></div>
-                                    <div class="cell-sub">Counted <?= $row['Counted Cash'] !== '' ? shift_report_money($row['Counted Cash']) : 'Pending' ?></div>
+                                    <div class="cell-sub">Counted <?= $rowStatus === 'open' ? 'Pending' : shift_report_money($row['Counted Cash']) ?></div>
                                 <?php else: ?>
                                     <span class="u-text-muted">—</span>
                                 <?php endif; ?>

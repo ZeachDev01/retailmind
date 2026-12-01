@@ -68,6 +68,10 @@ $check(count($service->report('admin', array_merge($filters, ['register_id' => '
     'register filter excludes unassigned records');
 $check(count($service->report('admin', ['from' => '2026-09-29', 'to' => '2026-09-29'])['rows']) === 2,
     'date filter applies to shift opening and legacy event dates');
+$pdo->exec('UPDATE cashier_shifts SET expected_cash = 0, actual_cash = 0 WHERE shift_id = 19');
+$zero = $service->report('admin', ['shift_id' => '19'])['rows'][0];
+$check($zero['Expected Cash'] === '0.00' && $zero['Counted Cash'] === '0.00' && $zero['Variance'] === '0.00',
+    'recorded zero amounts remain visible for closed shifts');
 try { $service->report('cashier', $filters); $failures[] = 'Cashier access was allowed'; } catch (DomainException $expected) {}
 try { $service->report('inventory_manager', $filters); $failures[] = 'Inventory Manager access was allowed'; } catch (DomainException $expected) {}
 $stream = fopen('php://temp', 'w+');

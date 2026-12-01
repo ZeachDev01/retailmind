@@ -62,7 +62,37 @@ const fixture = action => execFileSync(php, ['src/backend/tests/support/theme_fi
         await page.goto(`${reportUrl}?from=${today}&to=${today}`);
         assert.equal(await page.getByLabel('From date').inputValue(), today, 'An explicit date range overrides the default');
         assert.equal(await previousMonthShift.count(), 0);
-        console.log('Cashier Shift Report default range: passed');
+
+        const review = page.getByRole('heading', {name: 'Shift #2 Review', exact: true});
+        const shiftScope = `shift_id=2&from=${today}&to=${today}`;
+        await page.goto(`${reportUrl}?${shiftScope}`);
+        assert.equal(await review.count(), 1, 'A Shift ID overrides the date range');
+        assert.equal(await previousMonthShift.count(), 1);
+        assert.deepEqual(await page.locator('.shift-cash-grid dd').allTextContents(), ['—', '—', '—']);
+
+        await page.goto(`${reportUrl}?${shiftScope}&register_id=legacy`);
+        assert.equal(await review.count(), 1, 'Review still opens the exact shift when the register filter excludes it');
+        assert.equal(await previousMonthShift.count(), 0, 'The filtered list excludes the shift');
+        assert.deepEqual(await page.locator('.shift-cash-grid dd').allTextContents(), ['—', '—', '—']);
+
+        await page.addInitScript(() => { window.print = () => {}; });
+        await Promise.all([
+            page.waitForURL('**/report/report_generation.php?**'),
+            page.getByRole('button', {name: 'Print / Save as PDF', exact: true}).click(),
+        ]);
+        const filteredPrint = new URL(page.url());
+        assert.equal(filteredPrint.searchParams.get('register_id'), 'legacy');
+        assert.equal(await page.getByRole('heading', {name: 'No shift records found'}).count(), 1);
+
+        filteredPrint.searchParams.delete('register_id');
+        await page.goto(filteredPrint.href);
+        const printedCash = await page.locator('.report-results tbody tr').first().getByRole('cell').allTextContents();
+        assert.deepEqual(printedCash.slice(-3), ['—', '—', '—'], 'The printable shift shows missing amounts as dashes');
+
+        await page.goto(`${reportUrl}?shift_id=2x`);
+        assert.equal(await review.count(), 0, 'An invalid Shift ID cannot open a different record');
+        await page.getByText('Choose a valid filter.', {exact: true}).filter({visible: true}).first().waitFor();
+        console.log('Cashier Shift Report default range, exact review, and print scope: passed');
     } finally {
         if (browser) await browser.close();
         if (server && server.exitCode === null && server.signalCode === null) {

@@ -105,6 +105,9 @@ final class StoreShiftReportService
             $summary = array_merge($record, $summaries[$id] ?? ShiftReconciliationCalculator::defaultSummary((float)$record['opening_cash']));
             $refunds = ['cash' => $summary['cash_refunds'], 'card' => $summary['card_refunds'], 'ewallet' => $summary['ewallet_refunds']];
             $closed = $record['status'] === 'closed';
+            $expected = $closed ? $record['expected_cash'] : $summary['calculated_expected_cash'];
+            $counted = $closed ? $record['actual_cash'] : null;
+            $variance = $closed ? $record['cash_variance'] : null;
             $rows[] = [
                 'Record' => 'Cashier Shift', 'Date' => substr((string)$record['opened_at'], 0, 10),
                 'Cashier' => $record['cashier'] ?? self::UNASSIGNED,
@@ -128,12 +131,12 @@ final class StoreShiftReportService
                 'Cash Out' => self::money($summary['cash_out']),
                 'Safe Drops' => self::money($summary['safe_drop']),
                 'Opening Cash' => self::money($record['opening_cash']),
-                'Expected Cash' => $closed ? self::money($record['expected_cash']) : self::money($summary['calculated_expected_cash']),
-                'Counted Cash' => $closed ? self::money($record['actual_cash']) : '',
-                'Variance' => $closed ? self::money($record['cash_variance']) : '',
-                'Variance Explanation' => (function() use ($closed, $record): string {
-                    if (!$closed || $record['cash_variance'] === null) return '';
-                    $val = (float)$record['cash_variance'];
+                'Expected Cash' => $expected === null ? '' : self::money($expected),
+                'Counted Cash' => $counted === null ? '' : self::money($counted),
+                'Variance' => $variance === null ? '' : self::money($variance),
+                'Variance Explanation' => (function() use ($variance): string {
+                    if ($variance === null) return '';
+                    $val = (float)$variance;
                     if ($val < 0) return 'Shortage: PHP ' . number_format(abs($val), 2) . ' short';
                     if ($val > 0) return 'Overage: PHP ' . number_format($val, 2) . ' extra';
                     return 'Balanced';
