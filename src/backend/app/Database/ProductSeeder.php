@@ -13,7 +13,7 @@ final class ProductSeeder
         if (!in_array($environment, ['local', 'development'], true)
             || ($config['driver'] ?? '') !== 'mysql'
             || !in_array($config['host'] ?? '', ['localhost', '127.0.0.1', '::1'], true)
-            || !preg_match('/^[a-zA-Z0-9_]+$/D', $config['database'] ?? '')
+            || !preg_match('/^[a-zA-Z0-9_-]+$/D', $config['database'] ?? '')
             || !preg_match('/^[0-9]{1,5}$/D', (string)($config['port'] ?? ''))
             || !preg_match('/^[a-zA-Z0-9_]+$/D', $config['charset'] ?? '')
             || $confirmation !== $config['database']) {

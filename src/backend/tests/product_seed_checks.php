@@ -28,6 +28,10 @@ foreach (['local', 'development'] as $environment) {
     ProductSeeder::assertSafeTarget($environment, $config, 'retailmind_dev');
     $checks++;
 }
+$hyphenatedConfig = array_replace($config, ['database' => 'inventory-test']);
+ProductSeeder::assertSafeTarget('development', $hyphenatedConfig, 'inventory-test');
+$checks++;
+$reject(static fn () => ProductSeeder::assertSafeTarget('development', array_replace($config, ['database' => 'retailmind;prod']), 'retailmind;prod'));
 $products = ProductSeeder::loadProducts(dirname(__DIR__, 3) . '/src/backend/database/seeds/product_seed.csv');
 if (count($products) !== 60 || count(array_unique(array_column($products, 'category_name'))) !== 11) {
     throw new RuntimeException('Expected 60 representative products in 11 categories.');
