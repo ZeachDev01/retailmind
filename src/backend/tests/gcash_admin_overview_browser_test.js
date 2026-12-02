@@ -269,7 +269,7 @@ const csvRows = bytes => {
         await page.getByRole('button', {name: 'View details', exact: true}).first().click();
         const detail = page.getByRole('dialog', {name: 'Transaction Breakdown'});
         await detail.waitFor();
-        assert.ok((await detail.textContent()).includes('GCash Service Cash'));
+        assert.ok((await detail.textContent()).includes('Net change in Service Cash'));
         await page.keyboard.press('Escape');
         assert.equal(await detail.isVisible(), false);
         const download = await downloadReport();

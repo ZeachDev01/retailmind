@@ -17,7 +17,7 @@ const run = (file, args) => {
     assert.equal(result.status, 0, result.stderr || result.stdout);
     return result.stdout;
 };
-const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixture.php', [action, database]);
+const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixture.php', [action, database, 'with-cash-payout']);
 (async () => {
     let server, browser;
     try {
@@ -208,8 +208,17 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
                 }
                 if (panel === 'transactions') {
                     assert.equal(await page.locator('#gcash-admin-history-table th').count(), 8);
-                    await page.locator('.gcash-tx-details').first().click();
-                    assert.equal(await page.locator('#txDetailModal').isVisible(), true);
+                    await page.getByRole('row').filter({hasText: '0000000000102'}).getByRole('button', {name: 'View details'}).click();
+                    const detail = page.getByRole('dialog', {name: 'Transaction Breakdown'});
+                    assert.equal(await detail.isVisible(), true);
+                    const amounts = await detail.locator('dt').evaluateAll(terms => Object.fromEntries(
+                        terms.map(term => [term.textContent, term.nextElementSibling.textContent])
+                    ));
+                    assert.equal(amounts['Cash payout'], '₱2,000.00');
+                    assert.equal(amounts['Cash fee'], '₱20.00');
+                    assert.equal(amounts['Net change in Service Cash'], '−₱1,980.00');
+                    assert.equal(amounts['Net change in GCash Wallet'], '+₱2,000.00');
+                    assert.equal(await detail.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth), true, 'Breakdown fits ' + width);
                     await page.keyboard.press('Escape');
                 }
                 if (panel === 'money') {

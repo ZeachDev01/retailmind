@@ -313,6 +313,8 @@
         const fields = document.getElementById('tx-detail-fields');
         fields.replaceChildren();
         const signedMoney = value => (Number(value) < 0 ? '−' : '+') + formatMoney(Math.abs(Number(value)));
+        const completedCashFeePayout = !tx.is_legacy && tx.verification_status === 'Completed'
+            && tx.transaction_type === 'Cash-Out' && tx.fee_location === 'cash' && tx.principal_amount != null;
         const values = {
             'Status': tx.verification_status,
             'Reference No.': tx.reference_number || '—',
@@ -320,10 +322,15 @@
             'Cashier & Shift': `${tx.cashier_name || tx.cashier_username} / ${tx.shift_id === null ? 'Legacy reference' : '#' + tx.shift_id}`,
             'Exchange Type': tx.transaction_type,
             'Customer Principal': tx.is_legacy ? 'Legacy reference — ' + formatMoney(tx.amount) : formatMoney(tx.principal_amount),
-            'Convenience Fee': tx.is_legacy ? '—' : formatMoney(tx.gross_fee),
-            'Fee Deducted At': tx.fee_location || '—',
-            'GCash Service Cash': tx.is_legacy ? '—' : signedMoney(tx.service_cash_delta),
-            'GCash App Balance': tx.is_legacy ? '—' : signedMoney(tx.wallet_delta),
+            ...(completedCashFeePayout ? {
+                'Cash payout': formatMoney(tx.principal_amount),
+                'Cash fee': formatMoney(tx.gross_fee)
+            } : {
+                'Convenience Fee': tx.is_legacy ? '—' : formatMoney(tx.gross_fee),
+                'Fee method': tx.fee_location || '—'
+            }),
+            'Net change in Service Cash': tx.is_legacy ? '—' : signedMoney(tx.service_cash_delta),
+            'Net change in GCash Wallet': tx.is_legacy ? '—' : signedMoney(tx.wallet_delta),
             'Notes': tx.notes || tx.verification_note || '—'
         };
         Object.entries(values).forEach(([label, value]) => {
@@ -331,7 +338,7 @@
             const description = document.createElement('dd');
             term.textContent = label;
             description.textContent = value;
-            if (label === 'GCash Service Cash' || label === 'GCash App Balance') {
+            if (!tx.is_legacy && label.startsWith('Net change in ')) {
                 description.className = value.startsWith('−') ? 'gcash-variance-negative' : 'gcash-variance-positive';
             }
             fields.append(term, description);

@@ -21,6 +21,12 @@ $service->recordFundingMovement(1, 'admin', [
     'movement_type' => 'replenishment', 'fund_type' => 'wallet', 'direction' => 'in', 'amount' => 250,
     'evidence_reference' => 'WALLET-REF-250', 'receipt_confirmed' => true,
 ]);
+if (($argv[3] ?? '') === 'with-cash-payout') {
+    $service->recordCashOut(4, [
+        'principal' => 2000, 'reference' => '0000000000102', 'fee_method' => 'Fee in cash',
+        'confirmed_cash' => true, 'confirmed_wallet' => true,
+    ]);
+}
 $service->recordCashIn(4, [
     'principal' => 500, 'outcome' => 'Needs checking',
     'confirmed_cash' => true, 'confirmed_wallet' => false,
