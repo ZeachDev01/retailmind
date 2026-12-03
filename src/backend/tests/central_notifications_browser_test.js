@@ -53,6 +53,13 @@ function fixture(action, helper = 'theme_fixture.php') {
         for (const [key, value] of Object.entries({notify_low_stock:'1', notify_adjustment:'0', notify_inapp:'1', notify_email:'0'})) {
             await expect(page.locator('#' + key)).toHaveValue(value);
         }
+        assert.equal(await page.locator('.notification-setting-label .info-tooltip-trigger').count(), 4, 'Each notification setting has adjacent help');
+        await expect(page.locator('#notify_low_stock-help')).toContainText('Store Admins, Inventory Managers, and Cashiers');
+        await expect(page.locator('#notify_low_stock-help')).toContainText('Daily Stock Brief');
+        await expect(page.locator('#notify_adjustment-help')).toContainText('reporting Cashier');
+        await expect(page.locator('#notify_email-help')).toContainText('verified Store email delivery');
+        await page.locator('[aria-describedby="notify_inapp-help"]').focus();
+        await expect(page.locator('#notify_inapp-help')).toBeVisible();
         const csrf = await page.locator('[name="csrf_token"]').first().inputValue();
         const url = '/components/administrator/store_settings.php?section=notifications';
         const save = values => context.request.post(url, {form:{csrf_token:csrf, action:'save_notifications', ...values}});

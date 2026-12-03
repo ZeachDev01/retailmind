@@ -348,9 +348,34 @@ $remoteAccessStatus = (string)($tunnelStatus['status'] ?? 'offline');
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="save_notifications">
                 <div class="form-grid">
-                    <?php foreach (['notify_low_stock' => 'Low stock', 'notify_adjustment' => 'Inventory adjustments', 'notify_inapp' => 'In-app', 'notify_email' => 'Email'] as $key => $label): ?>
+                    <?php foreach ([
+                        'notify_low_stock' => [
+                            'label' => 'Low stock',
+                            'help' => 'In-app alerts go to Store Admins, Inventory Managers, and Cashiers. Daily Stock Brief emails go to Store Admins, Inventory Managers, and Super Admins.',
+                        ],
+                        'notify_adjustment' => [
+                            'label' => 'Inventory adjustments',
+                            'help' => 'Stock Issue updates go to Inventory Managers and the reporting Cashier. Required review alerts may still appear when this is off.',
+                        ],
+                        'notify_inapp' => [
+                            'label' => 'In-app',
+                            'help' => 'Store-wide control for optional alerts shown to eligible Store Admins and staff. Required actions and account security alerts are unaffected.',
+                        ],
+                        'notify_email' => [
+                            'label' => 'Email',
+                            'help' => 'Emails go to eligible recipients. Stock alerts arrive in the Daily Stock Brief; verified Store email delivery is required.',
+                        ],
+                    ] as $key => $notification): ?>
                     <div class="form-group">
-                        <label for="<?= $key ?>"><?= $label ?></label>
+                        <div class="notification-setting-label">
+                            <label for="<?= $key ?>"><?= $notification['label'] ?></label>
+                            <span class="info-tooltip">
+                                <button class="info-tooltip-trigger" type="button" aria-label="About <?= htmlspecialchars($notification['label'], ENT_QUOTES, 'UTF-8') ?>" aria-describedby="<?= $key ?>-help">
+                                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                </button>
+                                <span class="tooltip-box" id="<?= $key ?>-help" role="tooltip"><?= htmlspecialchars($notification['help'], ENT_QUOTES, 'UTF-8') ?></span>
+                            </span>
+                        </div>
                         <select id="<?= $key ?>" name="<?= $key ?>">
                             <?php $value = $settings[$key] ?? \App\Services\OperationalNotificationPolicy::DEFAULTS[$key]; ?>
                             <option value="0"<?= $value !== '1' ? ' selected' : '' ?>>Off</option>
@@ -834,5 +859,6 @@ $remoteAccessStatus = (string)($tunnelStatus['status'] ?? 'offline');
     }
 })();
 </script>
+<script src="<?= htmlspecialchars(theme_url('assets/js/info-tooltip.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/info-tooltip.js')) ?>"></script>
 </body>
 </html>
