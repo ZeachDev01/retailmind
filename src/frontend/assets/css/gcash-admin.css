@@ -5,11 +5,6 @@
 #gcash-admin-workspace .topbar { display: grid; grid-template-columns: auto auto minmax(0, 1fr); justify-content: start; align-items: center; gap: .25rem .75rem; margin-bottom: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--border); }
 #gcash-admin-workspace .topbar h1 { margin: 0; font-size: 1.625rem; font-weight: 700; line-height: 1.2; letter-spacing: -.025em; text-wrap: balance; }
 #gcash-admin-workspace .gcash-section-description, #gcash-admin-workspace .gcash-history-help p, #gcash-admin-workspace .gcash-empty-state p, #gcash-admin-workspace dialog > p { margin: 0 0 .875rem; color: var(--muted); font-size: .9375rem; line-height: 1.5; max-width: 72ch; }
-#gcash-admin-workspace .gcash-activity-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; padding-top: .875rem; border-top: 1px solid var(--border); }
-#gcash-admin-workspace .gcash-activity-footer p { margin: 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
-#gcash-admin-workspace .gcash-totals-help { font-size: .875rem; }
-#gcash-admin-workspace .gcash-totals-help summary { min-height: 44px; align-content: center; color: var(--primary); cursor: pointer; }
-#gcash-admin-workspace .gcash-totals-help p { margin-top: .5rem; max-width: 48ch; }
 #gcash-admin-workspace .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; font-size: .875rem; font-weight: 600; border-radius: 10px; touch-action: manipulation; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease; cursor: pointer; }
 #gcash-admin-workspace .btn:active { transform: scale(0.98); }
 #gcash-admin-workspace .btn-secondary { background: var(--card-bg, #fff); border: 1px solid var(--border); color: var(--text); }
@@ -33,11 +28,6 @@
 #gcash-admin-workspace .gcash-balances-row { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr); gap: 1rem; align-items: stretch; }
 #gcash-admin-workspace .gcash-balances-row .gcash-funds-panel { display: flex; flex-direction: column; margin-bottom: 0; }
 #gcash-admin-workspace .gcash-balances-row #gcash-outstanding-reviews { display: flex; flex-direction: column; margin-bottom: 0; }
-
-/* Report controls and completed activity share one surface */
-#gcash-admin-workspace .gcash-activity-row { display: flex; flex-direction: column; gap: 0; }
-#gcash-admin-workspace .gcash-activity-row #gcash-reporting-scope { border-bottom: 0; border-radius: 14px 14px 0 0; margin-bottom: 0; background: var(--theme-surface-soft, #f8fafc); }
-#gcash-admin-workspace .gcash-activity-row #gcash-completed-activity { border-top: 0; border-radius: 0 0 14px 14px; margin-bottom: 0; }
 
 #gcash-admin-workspace .pos-panel-header { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: .5rem .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
 #gcash-admin-workspace .pos-panel-header:has(+ .gcash-section-description) { margin-bottom: .375rem; }
@@ -102,24 +92,32 @@
 #gcash-filter-status { font-size: .8125rem; line-height: 1.5; color: var(--muted); margin: .5rem 0 0; }
 #gcash-filter-status:empty { margin: 0; }
 
-/* Completed Activity & Metrics */
-#gcash-admin-workspace .gcash-activity-header-badges { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-#gcash-admin-workspace .gcash-badge-revenue { background: var(--theme-success-surface, #f0fdf4); color: var(--theme-success-text, #15803d); border-color: rgb(22 163 74 / .25); font-weight: 600; padding: .25rem .75rem; }
-#gcash-admin-workspace .gcash-badge-revenue strong { font-variant-numeric: tabular-nums; }
-#gcash-admin-workspace .gcash-total-badge { background: var(--theme-info-surface, #eff6ff); color: var(--primary); border-color: rgb(37 99 235 / .25); font-weight: 600; padding: .25rem .75rem; }
-#gcash-admin-workspace .gcash-activity-header-badges .gcash-badge { padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-weight: 400; }
-#gcash-admin-workspace .gcash-metrics-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-top: 0; border-top: 0; gap: .875rem; }
-#gcash-admin-workspace .gcash-metric-header { display: flex; align-items: center; gap: .625rem; }
-#gcash-admin-workspace .gcash-metric-icon-tile { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 9px; font-size: 1.05rem; flex-shrink: 0; }
-#gcash-admin-workspace .gcash-icon-cashin { background: #eff6ff; color: #1d4ed8; }
-#gcash-admin-workspace .gcash-icon-cashout { background: #f5f3ff; color: #7c3aed; }
-#gcash-admin-workspace .gcash-icon-cashfee { background: #ecfdf5; color: #059669; }
-#gcash-admin-workspace .gcash-icon-walletfee { background: #f0fdfa; color: #0d9488; }
-#gcash-admin-workspace .gcash-metric-labels { display: flex; flex-direction: column; }
-#gcash-admin-workspace .gcash-income-value { color: #059669; }
-#gcash-admin-workspace .gcash-view-tx-btn { gap: .5rem; font-weight: 600; }
-#gcash-admin-workspace .gcash-view-tx-btn i { transition: transform 150ms ease; }
-#gcash-admin-workspace .gcash-view-tx-btn:hover i { transform: translateX(3px); }
+/* Transactions summary and export disclosure */
+#gcash-admin-workspace .gcash-transactions-panel:has(.gcash-table-wrap) { overflow: visible; }
+#gcash-admin-workspace .gcash-summary { padding: .75rem 1rem; background: var(--theme-surface-soft, #f8fafc); border-bottom: 1px solid var(--border); border-radius: 13px 13px 0 0; }
+#gcash-admin-workspace .gcash-summary-header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .65rem; }
+#gcash-admin-workspace .gcash-summary-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .75rem; min-width: 0; }
+#gcash-admin-workspace .gcash-summary-scope, #gcash-admin-workspace .gcash-activity-empty { margin: 0; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+#gcash-admin-workspace .gcash-metrics-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .65rem; margin: 0; }
+#gcash-admin-workspace .gcash-metrics-grid > div { padding-inline-start: .65rem; border-inline-start: 1px solid var(--border); min-width: 0; }
+#gcash-admin-workspace .gcash-metrics-grid > div:first-child { padding-inline-start: 0; border: 0; }
+#gcash-admin-workspace .gcash-metrics-grid .gcash-card-value { margin: .2rem 0 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+#gcash-admin-workspace .gcash-metrics-grid .gcash-income-value { color: var(--theme-success-text, #166534); }
+#gcash-admin-workspace .gcash-export { position: relative; flex-shrink: 0; margin-inline-start: auto; }
+#gcash-admin-workspace .gcash-export-options { position: absolute; top: calc(100% + .375rem); inset-inline-end: 0; z-index: 3; min-width: 13rem; padding: .375rem; background: var(--card-bg, #fff); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgb(15 23 42 / .14); }
+#gcash-admin-workspace .gcash-export-options p { margin: 0; padding: .375rem .5rem; color: var(--muted); font-size: .8125rem; }
+#gcash-admin-workspace .gcash-export-options .btn { width: 100%; justify-content: flex-start; border-color: transparent; white-space: nowrap; }
+#gcash-admin-workspace .gcash-export-feedback { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .5rem 1rem; font-size: .875rem; border-bottom: 1px solid var(--border); }
+#gcash-admin-workspace .gcash-export-error { background: var(--theme-danger-surface, #fef2f2); color: var(--theme-danger-text, #991b1b); }
+@media (max-width: 1023px) {
+    #gcash-admin-workspace .gcash-metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #gcash-admin-workspace .gcash-metrics-grid > div:nth-child(3n + 1) { padding-inline-start: 0; border: 0; }
+}
+@media (max-width: 560px) {
+    #gcash-admin-workspace .gcash-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #gcash-admin-workspace .gcash-metrics-grid > div:nth-child(even) { padding-inline-start: .65rem; border-inline-start: 1px solid var(--border); }
+    #gcash-admin-workspace .gcash-metrics-grid > div:nth-child(odd) { padding-inline-start: 0; border: 0; }
+}
 
 /* History uses one divided panel, matching the cashier GCash page. */
 #gcash-admin-workspace .gcash-overview-section:has(.gcash-table-wrap) { padding: 0; overflow: hidden; }
@@ -128,16 +126,11 @@
 #gcash-admin-workspace .gcash-overview-section:has(.gcash-table-wrap) > .gcash-pagination { margin: 0; padding: .85rem 1.25rem; }
 #gcash-admin-workspace .gcash-overview-section:has(.gcash-table-wrap) > .gcash-history-help { margin: .75rem 1.25rem; }
 #gcash-admin-workspace .gcash-overview-section:has(.gcash-table-wrap) > .gcash-money-filters { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; margin: 0; padding: 1rem 1.25rem; }
-#gcash-admin-workspace .gcash-metric-card { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-#gcash-admin-workspace .gcash-metric-card + .gcash-metric-card { padding-left: 1rem; border-left: 1px solid var(--border); }
-#gcash-admin-workspace .gcash-metric-icon-tile { width: auto; height: auto; background: transparent; color: var(--muted); }
 /* Transaction filters, tables, and pills */
 #gcash-transaction-filters { display: grid; gap: .75rem; padding: 1rem 1.25rem; margin-bottom: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: var(--card-bg, #fff); }
-#gcash-admin-workspace #gcash-transaction-filters #gcash-reporting-scope { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
-.gcash-transaction-local-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .75rem; }
 .gcash-type-pills { display: flex; flex-wrap: wrap; gap: .375rem; }
 #gcash-admin-workspace .gcash-type-pills .btn { background: var(--card-bg, #fff); padding-inline: .875rem; }
-#gcash-admin-workspace .gcash-type-pills [aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+#gcash-admin-workspace .gcash-type-pills [aria-pressed="true"] { background: #2563eb; border-color: #2563eb; color: #fff; }
 #gcash-admin-workspace .gcash-table-wrap { min-height: 0; max-height: min(64dvh, 560px); overflow: auto; border: 0; border-radius: 0; scrollbar-color: var(--border) transparent; background: var(--card-bg, #fff); }
 #gcash-admin-workspace .gcash-table-wrap table { width: 100%; border-collapse: collapse; margin: 0; }
 #gcash-admin-workspace .gcash-table-wrap thead th { position: sticky; top: 0; z-index: 1; background: var(--theme-surface-soft, #f8fafc); color: var(--muted); font-size: .8125rem; font-weight: 600; text-transform: none; letter-spacing: normal; white-space: nowrap; border-bottom: 1px solid var(--border); }
@@ -272,18 +265,15 @@
     #gcash-admin-workspace .topbar { margin-bottom: .75rem; }
 }
 @media (max-width: 767px) {
-    #gcash-admin-workspace .gcash-overview-section, #gcash-admin-workspace #gcash-reporting-scope { padding: 1rem; }
+    #gcash-admin-workspace .gcash-overview-section { padding: 1rem; }
     #gcash-admin-workspace :is(.gcash-filter-bar, .gcash-filter-scope-row) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; }
     #gcash-admin-workspace :is(.gcash-filter-bar, .gcash-filter-scope-row) > .gcash-filter-actions { grid-column: 1 / -1; }
     #gcash-admin-workspace :is(.gcash-filter-bar, .gcash-filter-scope-row) .gcash-field, #gcash-admin-workspace :is(.gcash-filter-bar, .gcash-filter-scope-row) .gcash-actions { width: auto !important; }
     #gcash-admin-workspace .form-control, #gcash-admin-workspace .pos-input { font-size: 1rem; padding: .5rem .625rem; }
-    #gcash-admin-workspace .gcash-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    #gcash-admin-workspace .gcash-metrics-grid .gcash-card { padding: .75rem 0; border: 0; }
-    #gcash-admin-workspace .gcash-metrics-grid .gcash-card:nth-child(even) { padding-left: .875rem; border-left: 1px solid var(--border); }
     #gcash-admin-workspace .gcash-card-value { font-size: 1.35rem; }
     #gcash-admin-workspace .gcash-card-balance .gcash-card-value { font-size: 1.5rem; }
     #gcash-transaction-filters, #gcash-admin-workspace .gcash-transaction-filters { padding: .75rem; gap: .625rem; margin-bottom: .75rem; }
-    .gcash-transaction-local-filters, #gcash-admin-workspace .gcash-filter-search-row { grid-template-columns: minmax(0, 1fr); gap: .625rem; }
+    #gcash-admin-workspace .gcash-filter-search-row { grid-template-columns: minmax(0, 1fr); gap: .625rem; }
     #gcash-admin-workspace .gcash-table-wrap { min-height: 0; max-height: none; }
     #gcash-admin-workspace .gcash-money-filters { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); justify-content: stretch; padding: .75rem; gap: .625rem; }
     #gcash-admin-workspace .gcash-money-filters .gcash-field { grid-column: 1 / -1; width: 100%; }
@@ -300,15 +290,13 @@
     #gcash-admin-workspace .gcash-balances-grid { grid-template-columns: minmax(0, 1fr); }
     #gcash-admin-workspace .gcash-card-balance + .gcash-card-balance { padding: .75rem 0 0; border-left: 0; border-top: 1px solid var(--border); }
     #gcash-outstanding-reviews .gcash-actions { grid-template-columns: minmax(0, 1fr); }
-    #gcash-admin-workspace .gcash-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #gcash-admin-workspace .gcash-card-value { overflow-wrap: anywhere; }
 }
 
 @media (prefers-reduced-motion: reduce) {
     #gcash-admin-workspace .btn,
     #gcash-admin-workspace .gcash-card,
-    #gcash-admin-workspace .gcash-review-card-btn,
-    #gcash-admin-workspace .gcash-view-tx-btn i {
+    #gcash-admin-workspace .gcash-review-card-btn {
         transition: none !important;
         transform: none !important;
         animation: none !important;
@@ -324,7 +312,6 @@
 #gcash-admin-workspace :is(.gcash-transaction-filters, #gcash-transaction-filters),
 #gcash-admin-workspace .gcash-overview-section:has(.gcash-table-wrap) > .gcash-money-filters { padding: .625rem 1rem; }
 #gcash-admin-workspace .gcash-compact-filter-bar { grid-template-columns: minmax(130px, 1fr) minmax(150px, 1fr) auto; }
-#gcash-admin-workspace #gcash-transaction-filters #gcash-reporting-scope > .pos-panel-header { display: none; }
 #gcash-admin-workspace .gcash-session-actions:empty { display: none; }
 #gcash-admin-workspace dialog.gcash-review-drawer,
 #gcash-admin-workspace dialog.gcash-filter-drawer { position: fixed; inset: 0 0 0 auto; margin: 0; width: min(1120px, 100%); max-width: 100%; height: 100dvh; max-height: 100dvh; padding: 1rem; border-radius: 14px 0 0 14px; }
@@ -350,20 +337,14 @@
 #gcash-admin-workspace .gcash-filter-bar .gcash-field,
 #gcash-admin-workspace .gcash-money-filters .gcash-field { display: flex; flex-direction: column; min-width: 0; }
 #gcash-admin-workspace #gcash-transaction-filters { grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); align-items: end; gap: .75rem; }
-#gcash-admin-workspace #gcash-transaction-filters .gcash-transaction-local-filters,
-#gcash-admin-workspace #gcash-transaction-filters #gcash-reporting-scope,
-#gcash-admin-workspace #gcash-transaction-filters .gcash-filter-bar { display: contents; }
-#gcash-admin-workspace #gcash-transaction-filters #gcash-reporting-scope > .pos-panel-header { display: none; }
 #gcash-admin-workspace #gcash-transaction-filters .gcash-filter-search { grid-column: 1; grid-row: 1; }
 #gcash-admin-workspace #gcash-transaction-filters .gcash-field:has(#gcash-reporting-period) { grid-column: 2; grid-row: 1; }
 #gcash-admin-workspace #gcash-transaction-filters .gcash-filter-cashier { grid-column: 3; grid-row: 1; }
 #gcash-admin-workspace #gcash-transaction-filters .gcash-type-pills { grid-column: 1 / 3; grid-row: 2; }
 #gcash-admin-workspace #gcash-transaction-filters .gcash-filter-actions { grid-column: 3 / -1; grid-row: 2; justify-content: flex-end; }
-#gcash-admin-workspace #gcash-transaction-filters #gcash-filter-status { grid-column: 1 / -1; }
+#gcash-admin-workspace #gcash-transaction-filters :is(#gcash-filter-status, [data-fragment="activity-error"]) { grid-column: 1 / -1; }
+#gcash-admin-workspace #gcash-transaction-filters [data-fragment="activity-error"]:not(:has(.gcash-filter-error)) { display: none; }
 #gcash-admin-workspace #gcash-transaction-filters #gcash-filter-status:empty { display: none; }
-#gcash-admin-workspace .gcash-history-header .pos-panel-title { flex-wrap: wrap; gap: .25rem 1rem; }
-#gcash-admin-workspace .gcash-history-header [data-fragment="transactions-summary"] { padding: 0; border: 0; background: transparent; color: var(--muted); font-size: .95rem; font-weight: 400; line-height: 1.5; }
-#gcash-admin-workspace .gcash-history-header [data-fragment="transactions-summary"] strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 #gcash-admin-workspace #gcash-transaction-filters :is(.form-control, .btn) { font-size: .95rem; line-height: 1.5; }
 #gcash-admin-workspace #gcash-admin-history-table thead th { color: var(--text); text-align: left; line-height: 1.5; }
 #gcash-admin-workspace #gcash-admin-history-table thead th:nth-child(4),
@@ -418,6 +399,10 @@
     #gcash-admin-workspace .gcash-session-filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {
-    #gcash-admin-workspace #gcash-transaction-filters .gcash-report-start,
-    #gcash-admin-workspace #gcash-transaction-filters .gcash-report-end { grid-column: 1; grid-row: auto; }
+    #gcash-admin-workspace #gcash-transaction-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #gcash-admin-workspace #gcash-transaction-filters :is(.gcash-filter-cashier, .gcash-report-end) { grid-column: 2; grid-row: auto; }
+    #gcash-admin-workspace #gcash-transaction-filters .gcash-report-start { grid-column: 1; grid-row: auto; }
+    #gcash-admin-workspace #gcash-transaction-filters :is(.gcash-filter-search, .gcash-type-pills, .gcash-filter-actions) { grid-column: 1 / -1; }
+    #gcash-admin-workspace #gcash-admin-history-table td .btn,
+    #gcash-admin-workspace [data-fragment="transactions-pagination"] :is(.history-page-button, select) { min-height: 44px; }
 }

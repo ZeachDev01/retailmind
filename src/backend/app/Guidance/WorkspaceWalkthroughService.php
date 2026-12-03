@@ -254,7 +254,7 @@ class WorkspaceWalkthroughService
                                 [
                                     'target' => '#queue-actions-trigger',
                                     'action' => 'Export or recalculate',
-                                    'description' => 'Download a PDF order summary for supplier communication or refresh recommendations with updated sales.',
+                                    'description' => 'Preview and print the supplier summary, save it as a PDF, or refresh recommendations with updated sales.',
                                     'learn_more' => 'Use the PDF summary as a purchasing reference for suppliers. Reviewing or exporting recommendations never submits purchase orders.',
                                 ],
                             ],

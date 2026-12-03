@@ -55,12 +55,16 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         };
         const openPanel = async panel => {
             for (const drawer of await page.locator('.gcash-review-drawer[open]').all()) await drawer.getByRole('button', {name: 'Close', exact: true}).click();
-            const parent = {unresolved: 'transactions', reconciliation: 'sessions'}[panel] || panel;
+            const parent = {unresolved: 'overview', reconciliation: 'sessions'}[panel] || panel;
             if (parent === 'sessions') {
                 await page.locator('#gcash-tab-sessions').click();
                 await page.locator('.gcash-session-history').waitFor();
             } else await page.locator('#gcash-tab-' + parent).click();
-            if (parent !== panel) await page.locator('#gcash-tab-' + panel).click();
+            if (panel === 'unresolved') {
+                const pending = page.locator('.gcash-review-unresolved');
+                if (await pending.count()) await pending.click();
+                else await page.goto(origin + '/components/administrator/gcash_overview.php?tab=unresolved');
+            } else if (parent !== panel) await page.locator('#gcash-tab-' + panel).click();
             await page.locator('#tab-' + panel).waitFor({state: 'visible'});
         };
         await login(page, 'admin');
@@ -79,11 +83,10 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         assert.equal(await page.locator('#gcash-coin-flip-trigger').count(), 0, 'Overview view toggle needs no separate flip control');
         assert.equal(await page.locator('[data-coin-switch]').count(), 0, 'Overview needs no duplicate view-switch shortcut');
         assert.equal(await page.locator('[data-coin-face]').count(), 0, 'Overview has one navigation level');
-        for (const panel of ['[data-fragment="balances"]', '#gcash-outstanding-reviews', '#gcash-reporting-scope', '#gcash-completed-activity']) {
+        for (const panel of ['[data-fragment="balances"]', '#gcash-outstanding-reviews']) {
             assert.equal(await page.locator(panel).isVisible(), true, panel + ' is available without switching views');
         }
-        assert.equal(await page.locator('.gcash-activity-row h2').count(), 1, 'Filters and totals have one Activity report heading');
-        assert.equal(await page.getByRole('heading', {name: 'Activity report', exact: true}).isVisible(), true);
+        assert.equal(await page.locator('#gcash-completed-activity').isVisible(), false);
         assert.equal(await page.locator('#gcash-balances-state').textContent(), 'Expected balances');
         assert.deepEqual(await page.locator('#admin-cash-checked dt').allTextContents(), ['Cashier', 'Session opened']);
         assert.equal(await page.locator('#gcash-filter-dialog, #gcash-session-filter-dialog').count(), 0, 'Date filters do not require a drawer');
@@ -101,32 +104,25 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
             const style = getComputedStyle(tab);
             return tab.classList.contains('active') && style.borderBottomWidth === '2px' && style.borderRadius === '0px';
         }), true, 'Administrator uses the shared GCash underline tabs');
-        if (await page.locator('#coin-tab-activity').count() > 0 && !await page.locator('#gcash-completed-activity').isVisible()) {
-            await page.locator('#coin-tab-activity').click();
-        }
-        await page.getByRole('button', {name: 'View transactions', exact: true}).click();
-        assert.equal(await page.locator('#tab-transactions').isVisible(), true, 'Activity report links to its transaction history');
-        await page.getByRole('tab', {name: 'Overview', exact: true}).click();
         await page.getByRole('tab', {name: 'Transactions'}).click();
         assert.equal(await page.locator('#tab-transactions').isVisible(), true, 'Transactions tab opens with an older GCash script cached');
         assert.equal(await page.evaluate(() => window.legacyGCashScript), undefined, 'Stale unversioned script is bypassed');
-        await page.getByRole('tab', {name: 'Overview', exact: true}).click();
-        if (await page.locator('#coin-tab-activity').count() > 0 && !await page.locator('#gcash-reporting-scope').isVisible()) {
-            await page.locator('#coin-tab-activity').click();
-        }
-        await page.getByLabel('Reporting period', {exact: true}).selectOption('month_to_date');
+        await page.getByRole('heading', {name: 'Summary', exact: true}).waitFor();
+        await page.getByLabel('Period', {exact: true}).selectOption('month_to_date');
         await page.locator('#btn-apply-filters').click();
         await page.waitForURL(url => url.searchParams.get('period') === 'month_to_date');
         assert.equal(await page.locator('#gcash-completed-activity').isVisible(), true, 'Filtered totals remain visible beside the report controls');
         assert.equal(await page.locator('#admin-expected-cash').textContent(), serviceCash, 'Report dates do not change service funds');
         assert.equal(await originalSessionStatus.evaluate(node => node === document.getElementById('gcash-session-status')), true, 'Report refresh preserves the session live region');
+        await page.getByRole('tab', {name: 'Overview', exact: true}).click();
         assert.equal(await page.locator('#admin-cash-checked').isVisible(), true, 'Balance provenance remains visible after filtering');
         await reviewHelp.focus();
         assert.equal(await page.locator('#gcash-review-tooltip').isVisible(), true, 'Tooltip still works after report fragments refresh');
         await page.keyboard.press('Escape');
-        await clickPageLink(page.getByRole('link', {name: 'Reset filters', exact: true}));
-        await page.waitForURL(url => url.searchParams.get('tab') === 'overview' && !url.searchParams.has('period'));
-        assert.equal(await page.getByLabel('Reporting period', {exact: true}).inputValue(), 'today', 'Reset restores Today without leaving Overview');
+        await page.getByRole('tab', {name: 'Transactions', exact: true}).click();
+        await clickPageLink(page.locator('#btn-reset-filters'));
+        await page.waitForURL(url => url.searchParams.get('tab') === 'transactions' && !url.searchParams.has('period'));
+        assert.equal(await page.getByLabel('Period', {exact: true}).inputValue(), 'today', 'Reset restores Today without leaving Transactions');
         await page.getByLabel('Start date', {exact: true}).fill('2099-01-01');
         await page.getByLabel('End date', {exact: true}).fill('2099-01-01');
         await page.locator('#btn-apply-filters').click();
@@ -151,14 +147,13 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         await page.locator('#btn-apply-filters').click();
         await page.waitForFunction(() => document.querySelector('#gcash-filter-status').textContent.includes('unavailable'));
         assert.equal(await sessionStatusBeforeFailure.evaluate(node => node === document.getElementById('gcash-session-status') && node.textContent.trim() === 'Unavailable'), true, 'Failed refresh updates the existing live region');
-        assert.equal(await page.locator('.gcash-funds-unavailable').isVisible(), true, 'Failed refresh shows the balance error');
-        assert.equal(await page.locator('.gcash-funds-data').isVisible(), false, 'Failed refresh hides stale balances, total and custody details');
+        assert.equal(await page.locator('.gcash-funds-unavailable').evaluate(element => element.hidden), false, 'Failed refresh shows the balance error on Overview');
+        assert.equal(await page.locator('.gcash-funds-data').evaluate(element => element.hidden), true, 'Failed refresh hides stale balances, total and custody details');
         assert.equal(await page.locator('.gcash-activity-empty').isVisible(), false, 'Failed loading is not an empty report');
         assert.equal(await page.locator('.gcash-metrics-grid').isVisible(), true, 'Failed report exposes unavailable totals');
         await page.unroute('**/gcash_overview_fragments.php*');
         await page.locator('#btn-apply-filters').click();
-        await page.locator('.gcash-combined-pool').waitFor();
-        assert.equal(await page.locator('.gcash-funds-unavailable').isVisible(), false, 'Successful retry restores the balance summary');
+        await page.waitForFunction(() => document.querySelector('.gcash-funds-unavailable').hidden);
         await clickPageLink(page.locator('#btn-reset-filters'));
         await page.waitForURL(url => !url.searchParams.has('period'));
         assert.equal(await page.locator('.gcash-activity-empty').isVisible(), false, 'Reset restores the populated report');
@@ -177,13 +172,9 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
             await page.waitForURL(url => url.searchParams.get('tab') === 'money');
             await page.locator('#tab-money').waitFor({state: 'visible'});
             assert.equal(await page.locator('#tab-money').isVisible(), true);
-            await page.getByRole('tab', {name: 'Overview', exact: true}).click();
-            if (await page.locator('#coin-tab-activity').count() > 0 && !await page.locator('#gcash-reporting-scope').isVisible()) {
-                await page.locator('#coin-tab-activity').click();
-            }
-            assert.equal(new URL(await page.locator('#btn-reset-filters').getAttribute('href'), origin).searchParams.get('tab'), 'overview', 'Reset preserves the current report tab');
-            const reportGap = await page.evaluate(() => document.getElementById('gcash-completed-activity').getBoundingClientRect().top - document.getElementById('gcash-reporting-scope').getBoundingClientRect().bottom);
-            assert.ok(Math.abs(reportGap) < 1, 'Filters and completed activity form one panel at ' + width + 'px');
+            await page.getByRole('tab', {name: 'Transactions', exact: true}).click();
+            assert.equal(new URL(await page.locator('#btn-reset-filters').getAttribute('href'), origin).searchParams.get('tab'), 'transactions', 'Reset preserves the current report tab');
+            assert.equal(await page.locator('.gcash-transactions-panel #gcash-completed-activity').isVisible(), true);
             await page.evaluate(() => window.scrollTo(0, 0));
             fs.mkdirSync('output/playwright/gcash-admin-clarity', {recursive: true});
             for (const theme of ['light', 'dark']) {
@@ -249,7 +240,7 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
                 await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
             }
         }
-        for (const [review, parent] of [['unresolved', 'transactions'], ['reconciliation', 'sessions']]) {
+        for (const [review, parent] of [['unresolved', 'overview'], ['reconciliation', 'sessions']]) {
             await page.goto(origin + '/components/administrator/gcash_overview.php?tab=' + review + '&start_date=2099-01-01&end_date=2099-01-01');
             assert.equal(await page.locator('#tab-' + review).isVisible(), true, 'Legacy review link opens its drawer');
             assert.equal(await page.locator('#gcash-tab-' + parent).getAttribute('aria-selected'), 'true');
@@ -323,19 +314,23 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
             await page.locator('#tab-' + panel).screenshot({path: 'output/playwright/gcash-empty-states/viewport-' + panel + '-1440.png'});
         }
         await openPanel('transactions');
-        await clickPageLink(page.locator('#gcash-admin-history-body').getByRole('link', {name: 'Reset filters'}));
+        await page.getByLabel('Period', {exact: true}).selectOption('month_to_date');
+        await page.locator('#btn-apply-filters').click();
+        await page.waitForURL(url => url.searchParams.get('period') === 'month_to_date');
+        await clickPageLink(page.locator('#btn-reset-filters'));
         await page.waitForURL(url => url.searchParams.get('tab') === 'transactions' && !url.searchParams.has('period'));
         await page.waitForLoadState('networkidle');
         assert.equal(await page.locator('#tab-transactions .gcash-empty-state').isVisible(), true, 'Reset preserves the Transactions tab');
-        await page.getByRole('tab', {name: 'Overview', exact: true}).click();
-        await page.locator('#tab-overview').waitFor({state: 'visible'});
         await page.route('**/gcash_overview_fragments.php*', route => route.abort());
         await page.locator('#btn-apply-filters').click();
         await page.waitForFunction(() => document.querySelector('#gcash-filter-status').textContent.includes('unavailable'));
+        await page.getByRole('tab', {name: 'Overview', exact: true}).click();
         assert.equal(await page.locator('.gcash-funds-panel .gcash-empty-state').isVisible(), false, 'Failed loading hides the missing-balance state');
         await page.locator('#gcash-outstanding-reviews [role="alert"]').waitFor({state: 'visible'});
         await page.unroute('**/gcash_overview_fragments.php*');
+        await page.getByRole('tab', {name: 'Transactions', exact: true}).click();
         await page.locator('#btn-apply-filters').click();
+        await page.getByRole('tab', {name: 'Overview', exact: true}).click();
         await page.locator('.gcash-funds-panel .gcash-empty-state').waitFor({state: 'visible'});
         assert.deepEqual(errors, []);
         console.log('GCash cached-script tab regression: passed');

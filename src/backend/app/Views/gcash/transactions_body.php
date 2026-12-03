@@ -6,9 +6,8 @@
             <td colspan="8" class="gcash-empty-msg gcash-empty-cell">
                 <div class="gcash-empty-state">
                     <i class="bi bi-receipt" aria-hidden="true"></i>
-                    <h3>No transactions found</h3>
-                    <p>Try a different date range, cashier, or search.</p>
-                    <a class="btn btn-secondary" href="<?= gcash_admin_e(app_url('components/administrator/gcash_overview.php?tab=transactions')) ?>">Reset filters</a>
+                    <h3>No matching transactions</h3>
+                    <p>Try a different date range, cashier, search, or type.</p>
                 </div>
             </td>
         </tr>

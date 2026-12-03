@@ -1,6 +1,4 @@
-window.downloadOperationalAuditPdf = function ({filename, storeName, storeContact, generatedAt, preparedBy, rows}) {
-    const pdf = new window.jspdf.jsPDF({orientation: 'landscape', unit: 'pt', format: 'a4'});
-    pdf.setProperties({title: 'Operational Audit', author: storeName});
+window.renderOperationalAuditPreview = async function (preview, {storeName, storeContact, generatedAt, preparedBy, rows}) {
     const canvas = document.createElement('canvas');
     canvas.width = 1684;
     canvas.height = 1190;
@@ -86,13 +84,11 @@ window.downloadOperationalAuditPdf = function ({filename, storeName, storeContac
         context.textAlign = 'right';
         context.fillText('Page ' + page, canvas.width - margin, canvas.height - 36);
         context.textAlign = 'left';
-        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0,
-            pdf.internal.pageSize.getWidth(), pdf.internal.pageSize.getHeight(), undefined, 'FAST');
+        preview.addPage(canvas);
     }
 
     function nextPage() {
         writePage();
-        pdf.addPage();
         page++;
         startPage();
     }
@@ -128,5 +124,5 @@ window.downloadOperationalAuditPdf = function ({filename, storeName, storeContac
         context.fillText('No Operational Audit records match the selected filters.', margin + 10, y + 28);
     }
     writePage();
-    pdf.save(filename);
+    await preview.ready();
 };

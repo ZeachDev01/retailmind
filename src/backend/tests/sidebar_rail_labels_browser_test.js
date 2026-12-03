@@ -120,7 +120,7 @@ const fixture = action => {
                 await page.waitForURL('**/audit_logs.php');
                 await page.getByRole('heading', {name: 'Operational Audit', exact: true}).waitFor();
                 assert.equal(await page.locator('.settings-sidebar').count(), 0);
-                const pdfButton = page.getByRole('button', {name: 'Export PDF', exact: true});
+                const pdfButton = page.getByRole('button', {name: 'Print / Save as PDF', exact: true});
                 await page.locator('#auditLogsTable_wrapper .dt-search input').fill('Audit export match');
                 await page.waitForFunction(() => document.getElementById('matchingRecordsCount')?.textContent === '17');
                 assert.equal(await page.locator('#auditLogsTable tbody tr').count(), 15);
@@ -132,21 +132,22 @@ const fixture = action => {
                         return result;
                     };
                 });
-                const pdfDownload = page.waitForEvent('download');
-                pdfDownload.catch(() => {});
-                const [payloadResponse] = await Promise.all([
+                const [payloadResponse, printPreview] = await Promise.all([
                     page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/audit_logs.php')),
+                    page.waitForEvent('popup'),
                     pdfButton.click(),
                 ]);
                 assert.equal(payloadResponse.status(), 200, await payloadResponse.text().then(body => body.slice(0, 500)));
                 const payload = await payloadResponse.json();
                 assert.equal(payload.rows.length, 17, 'PDF includes matches across table pages within the Store scope');
                 assert(payload.rows.some(row => row[7].endsWith('Final value ₱25')), 'PDF payload preserves long Unicode values');
-                const download = await pdfDownload;
-                assert.match(download.suggestedFilename(), /^operational_audit_\d{8}_\d{6}\.pdf$/);
-                const pdf = fs.readFileSync(await download.path()).toString('latin1');
+                await printPreview.getByRole('button', {name: 'Print / Save as PDF', exact: true}).waitFor();
+                await printPreview.emulateMedia({media: 'print'});
+                await printPreview.getByRole('button', {name: 'Print / Save as PDF', exact: true}).waitFor({state: 'hidden'});
+                const pdf = (await printPreview.pdf({preferCSSPageSize: true})).toString('latin1');
                 assert(pdf.startsWith('%PDF-'));
                 assert.match(pdf, /\/Count [2-9]\d*\b/, 'PDF repeats the table on multiple pages');
+                await printPreview.close();
                 const previews = await page.evaluate(() => window.auditPdfPreviews);
                 previews.forEach((preview, index) => fs.writeFileSync(
                     path.join(shots, `operational-audit-pdf-${index + 1}.png`),

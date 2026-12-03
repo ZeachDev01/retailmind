@@ -950,8 +950,8 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
         assert.equal(diffText.includes('Waived') || diffText.includes('Variance') || diffText.includes('Session'), true, 'Reconciliation table contains session differences');
 
         await adminPage.locator('#tab-reconciliation [data-close-dialog]').click();
-        await adminPage.getByRole('tab', {name: 'Transactions', exact: true}).click();
-        await adminPage.locator('#gcash-tab-unresolved').click();
+        await adminPage.getByRole('tab', {name: 'Overview', exact: true}).click();
+        await adminPage.locator('.gcash-review-unresolved').click();
         // Unresolved Activities Section
         const ncTable = adminPage.locator('#gcash-admin-nc-table');
         await ncTable.waitFor();

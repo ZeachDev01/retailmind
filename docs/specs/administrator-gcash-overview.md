@@ -1,5 +1,11 @@
 # Administrator GCash Overview: funds, outstanding issues, and daily activity
 
+## Transactions summary and export
+
+Transactions combines its completed-activity Summary, filters and history in one panel. The Summary uses date and Cashier. Search and exchange type narrow the history and exported detail rows. Export beside Summary offers CSV and Print / Save as PDF, processes every applied match across pages, and is disabled for an empty result. The printable report includes the Summary, applied scope, and one row per matching exchange. Export failures allow retry using the same scope.
+
+The Administrator export actions reuse the Generate Report authorization, CSRF validation, audit logging, and transaction fields. Generate Report keeps its own GCash report and CSV action. Overview's Needs review opens unfinished exchanges. Sessions retains Closing checks and reviewed differences.
+
 ## Confirmed refinement - 2026-11-30
 
 Retain Overview, Transactions, Sessions and Fund movements. Fund movements filters by session Cashier and GCash session using dropdowns; available sessions follow the selected Cashier. Blank selections include all. Cashier filtering follows session ownership, including movements recorded by another person within that session, and applies to both Service fund movements and All money history.
@@ -80,7 +86,7 @@ Follow with Today-based completed activity. Put shared period and Cashier contro
 - After successful verification or waiver, refresh affected outstanding counts, review records, balances and selected-period totals using their respective scopes. Do not conflate a waiver with removal or correction of the counted variance.
 - Preserve reference validation, both wallet/cash confirmations, CSRF protection, authorization, atomic movement posting and audit behavior. Verify & Clear completes the exchange and posts only its remaining movements. Retain the existing endpoint/workspace authority; this work grants no broader operational rights to the Super Administrator or other roles.
 - Exchange recording remains in the Cashier workspace, entered through existing workspace navigation. Remove the overview's Record Exchange shortcut; preserve open Cashier Shift/session-control requirements.
-- Preserve legacy labels, linked adjustments, attribution, complete filtered CSV, formula-injection protections and failure-safe export behavior. Generate Report owns GCash CSV export with its own equivalent date, Cashier, search and type selection across every matching page; the overview has no export action.
+- Preserve legacy labels, linked adjustments, attribution, complete filtered CSV, formula-injection protections and failure-safe export behavior. Generate Report and the Transactions tab use the same date, Cashier, search and type selection rules across every matching page.
 - Retain keyboard tab navigation, accessible labels, native confirmation dialogs, bounded tables, mobile behavior and error feedback. Missing data, loading failures and invalid filters must not silently become zero balances or an all-clear statement; errors must not present fallback data as matching the rejected selection.
 
 ## Testing Decisions

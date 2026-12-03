@@ -81,11 +81,13 @@ const fixture = action => {
             };
         });
         await page.locator('#queue-actions-trigger').click();
-        const downloadPromise = page.waitForEvent('download');
-        await page.locator('#queue-download-pdf').click();
-        const download = await downloadPromise;
-        assert.equal(download.suggestedFilename(), 'replenishment-recommendations.pdf');
-        assert.ok(fs.statSync(await download.path()).size > 1000, 'PDF is generated');
+        const [preview] = await Promise.all([page.waitForEvent('popup'), page.locator('#queue-download-pdf').click()]);
+        await preview.getByRole('button', {name: 'Print / Save as PDF', exact: true}).waitFor();
+        assert.ok(await preview.locator('.report-preview-pages img').count() >= 1);
+        await preview.emulateMedia({media: 'print'});
+        await preview.getByRole('button', {name: 'Print / Save as PDF', exact: true}).waitFor({state: 'hidden'});
+        assert.ok((await preview.pdf({preferCSSPageSize: true})).subarray(0, 4).equals(Buffer.from('%PDF')));
+        await preview.close();
         const pdfText = (await page.evaluate(() => window.pdfStockText)).join('');
         assert.ok(pdfText.includes('29 piece') && pdfText.includes('1 pack + 17 loose') && pdfText.includes('Expired: 13 piece'), 'PDF carries screen stock values');
         assert.equal(fixture('state'), before, 'Viewing and exporting preserve recorded stock');

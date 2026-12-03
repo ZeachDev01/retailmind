@@ -11,7 +11,7 @@
             const stop = emergencySelect.value === 'stop';
             submit.textContent = stop ? 'Stop GCash service' : emergencySelect.value ? 'Confirm handover' : 'Confirm GCash action';
             nextStep.textContent = stop
-                ? ' Unfinished exchanges stay open under Unresolved exchanges.'
+                ? ' Unfinished exchanges stay open under Needs review.'
                 : emergencySelect.value ? ' The selected staff member takes over and must accept each unfinished exchange.' : '';
         };
         emergencySelect.addEventListener('change', updateEmergencyAction);
@@ -29,14 +29,6 @@
             item.tabIndex = selected ? 0 : -1;
             document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
         });
-        const reportScope = document.getElementById('gcash-reporting-scope');
-        if (target === 'tab-transactions') {
-            document.getElementById('gcash-transaction-filters').append(reportScope);
-            reportScope.querySelector('.gcash-filter-actions').before(workspace.querySelector('.gcash-type-pills'));
-        } else if (target === 'tab-overview') {
-            workspace.querySelector('.gcash-transaction-local-filters').append(workspace.querySelector('.gcash-type-pills'));
-            workspace.querySelector('.gcash-activity-row').prepend(reportScope);
-        }
         tab.parentElement.scrollLeft += tab.getBoundingClientRect().left - tab.parentElement.getBoundingClientRect().left;
         const url = new URL(location.href);
         url.searchParams.set('tab', tab.getAttribute('aria-controls').replace('tab-', ''));
@@ -47,7 +39,6 @@
         history.replaceState(null, '', url);
         const tabInput = document.querySelector('#gcash-admin-filter-form [name="tab"]');
         if (tabInput) tabInput.value = url.searchParams.get('tab');
-        document.getElementById('btn-reset-filters').search = new URLSearchParams({tab: url.searchParams.get('tab')});
         if (focus) {
             tab.focus({preventScroll: true});
             tab.scrollIntoView({block: 'nearest', inline: 'nearest'});
@@ -82,7 +73,7 @@
             selectTab(document.getElementById('gcash-tab-' + key), true);
             return;
         }
-        const parent = key === 'unresolved' ? 'transactions' : 'sessions';
+        const parent = key === 'unresolved' ? 'overview' : 'sessions';
         if (parent === 'sessions' && !workspace.querySelector('.gcash-session-history')) {
             const url = new URL(location.href);
             url.searchParams.set('tab', key);
@@ -98,9 +89,13 @@
     workspace.querySelectorAll('.gcash-review-drawer').forEach(dialog => {
         dialog.addEventListener('close', () => {
             const url = new URL(location.href);
-            url.searchParams.set('tab', dialog.id === 'tab-unresolved' ? 'transactions' : 'sessions');
+            const unresolved = dialog.id === 'tab-unresolved';
+            url.searchParams.set('tab', unresolved ? 'overview' : 'sessions');
             history.replaceState(null, '', url);
-            document.getElementById('gcash-' + dialog.id).focus({preventScroll: true});
+            const trigger = unresolved
+                ? (workspace.querySelector('.gcash-review-unresolved:not(:disabled)') || document.getElementById('gcash-tab-overview'))
+                : document.getElementById('gcash-tab-reconciliation');
+            trigger.focus({preventScroll: true});
         });
     });
     const sessionHeader = workspace.querySelector('.gcash-session-history .pos-panel-header');
@@ -168,7 +163,7 @@
             row.append(cell);
             body.replaceChildren(row);
         }
-        for (const name of ['reconciliation-badge', 'unresolved-badge']) workspace.querySelector(`[data-fragment="${name}"]`).textContent = 'Unavailable';
+        workspace.querySelector('[data-fragment="reconciliation-badge"]').textContent = 'Unavailable';
         for (const alert of workspace.querySelectorAll('#gcash-outstanding-reviews [data-review-tab]')) {
             alert.textContent = 'Review data unavailable. Refresh to try again';
             alert.disabled = true;
@@ -208,17 +203,130 @@
     [startInput, endInput].forEach(input => input.addEventListener('change', () => { periodInput.value = 'custom'; }));
     let searchTimer;
     let filterRequest;
+    let filtering = false;
+    let exporting = false;
+    let retryExport;
+    const exportControl = workspace.querySelector('.gcash-export');
+    const exportToggle = document.getElementById('gcash-export-toggle');
+    const exportOptions = document.getElementById('gcash-export-options');
+    const exportFeedback = document.getElementById('gcash-export-feedback');
+    const exportStatus = document.getElementById('gcash-export-status');
+    const exportRetry = document.getElementById('gcash-export-retry');
+    const appliedScope = () => document.getElementById('gcash-matching-record-count');
+
+    function setExportOpen(open) {
+        exportOptions.hidden = !open;
+        exportToggle.setAttribute('aria-expanded', String(open));
+    }
+
+    function updateExportControl() {
+        if (!exportToggle) return;
+        const count = Number(appliedScope().textContent);
+        exportToggle.disabled = !(count > 0) || filtering || exporting;
+        if (exportToggle.disabled) setExportOpen(false);
+        exportOptions.querySelector('[data-export-count]').textContent = `${count.toLocaleString('en-PH')} matching transaction${count === 1 ? '' : 's'}`;
+        exportRetry.disabled = exportToggle.disabled;
+    }
+
+    function showExportFeedback(message = '', failed = false) {
+        if (!exportFeedback) return;
+        exportFeedback.hidden = !message;
+        exportFeedback.classList.toggle('gcash-export-error', failed);
+        exportStatus.textContent = message;
+        exportRetry.hidden = !failed;
+    }
+
+    async function exportReport(action, previousBody) {
+        if (exportToggle.disabled) return;
+        const {from, to, cashierId, search, type} = appliedScope().dataset;
+        const body = previousBody ?? new URLSearchParams({
+            report: 'gcash_transactions', action, csrf_token: csrf,
+            period: 'custom', from, to, cashier_id: cashierId, search, type,
+        });
+        retryExport = {action, body};
+        exporting = true;
+        setExportOpen(false);
+        updateExportControl();
+        showExportFeedback('Preparing report…');
+        let preview;
+        try {
+            if (action === 'preview_gcash_pdf') {
+                preview = window.open('', '_blank');
+                if (!preview) {
+                    showExportFeedback('Allow pop-ups for RetailMind, then try again.', true);
+                    return;
+                }
+                preview.opener = null;
+                preview.document.title = 'GCash Transactions';
+                preview.document.body.textContent = 'Preparing report…';
+            }
+            const response = await fetch(exportControl.dataset.exportUrl, {method: 'POST', body});
+            if (!response.ok || response.redirected) throw new Error('Report request failed.');
+            if (preview) {
+                if (response.headers.get('X-RetailMind-Report') !== 'gcash-print') throw new Error('Unexpected print response.');
+                const html = await response.text();
+                if (!preview.closed) {
+                    const report = new DOMParser().parseFromString(html, 'text/html');
+                    const doc = preview.document;
+                    doc.replaceChild(doc.importNode(report.documentElement, true), doc.documentElement);
+                    doc.getElementById('gcash-print-report').addEventListener('click', () => preview.print());
+                }
+            } else {
+                if (!response.headers.get('Content-Type')?.startsWith('text/csv')) throw new Error('Unexpected export response.');
+                const download = document.createElement('a');
+                const url = URL.createObjectURL(await response.blob());
+                download.href = url;
+                download.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] || 'gcash_transactions.csv';
+                document.body.append(download);
+                download.click();
+                download.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 60000);
+            }
+            showExportFeedback();
+        } catch (error) {
+            preview?.close();
+            showExportFeedback('Could not prepare the report.', true);
+        } finally {
+            exporting = false;
+            updateExportControl();
+            if (document.activeElement === document.body && !exportToggle.disabled && exportToggle.getClientRects().length) exportToggle.focus();
+        }
+    }
+
+    if (exportControl) {
+        exportToggle.addEventListener('click', () => setExportOpen(exportOptions.hidden));
+        exportControl.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || exportOptions.hidden) return;
+            event.preventDefault();
+            setExportOpen(false);
+            exportToggle.focus();
+        });
+        exportControl.addEventListener('focusout', event => {
+            if (!exportControl.contains(event.relatedTarget)) setExportOpen(false);
+        });
+        exportOptions.addEventListener('click', event => {
+            const action = event.target.closest('[data-export-action]')?.dataset.exportAction;
+            if (action) exportReport(action);
+        });
+        exportRetry.addEventListener('click', () => exportReport(retryExport.action, retryExport.body));
+        updateExportControl();
+    }
+
     const fragmentsUrl = workspace.dataset.fragments;
     async function filterTransactions() {
         clearTimeout(searchTimer);
         filterRequest?.abort();
         const controller = new AbortController();
         filterRequest = controller;
+        filtering = true;
+        updateExportControl();
+        if (!exporting) showExportFeedback();
         const url = new URL(fragmentsUrl, location.href);
         url.search = new URLSearchParams(new FormData(filterForm)).toString();
         const pageUrl = new URL(filterForm.action, location.href);
         pageUrl.search = url.search;
         const status = document.getElementById('gcash-filter-status');
+        status.classList.remove('visually-hidden');
         status.textContent = 'Loading selected report…';
         document.getElementById('gcash-completed-activity').setAttribute('aria-busy', 'true');
         document.getElementById('gcash-admin-history-table').setAttribute('aria-busy', 'true');
@@ -240,6 +348,7 @@
             const review = workspace.querySelector('.gcash-review-drawer[open]');
             pageUrl.searchParams.set('tab', review ? review.id.replace('tab-', '') : workspace.querySelector('.gcash-section-nav [role="tab"][aria-selected="true"]').getAttribute('aria-controls').replace('tab-', ''));
             history.replaceState(null, '', pageUrl);
+            status.classList.add('visually-hidden');
             status.textContent = `${count} matching transactions`;
             return true;
         } catch (error) {
@@ -254,12 +363,12 @@
                 row.append(cell);
                 document.getElementById('gcash-admin-history-body').replaceChildren(row);
                 workspace.querySelector('[data-fragment="transactions-pagination"]').replaceChildren();
-                workspace.querySelector('[data-fragment="transactions-badge"]').textContent = 'Unavailable';
                 document.getElementById('gcash-matching-record-count').textContent = 'Unavailable';
+                workspace.querySelector('.gcash-summary-scope > span').textContent = 'Totals unavailable';
                 const sessionStatus = document.getElementById('gcash-session-status');
                 if (sessionStatus.textContent.trim() !== 'Unavailable') sessionStatus.textContent = 'Unavailable';
                 sessionStatus.classList.remove('gcash-status-completed');
-                for (const button of workspace.querySelectorAll('[data-type]')) button.textContent = `${button.dataset.type === 'all' ? 'All' : button.dataset.type} (Unavailable)`;
+                for (const button of workspace.querySelectorAll('[data-type]:not([data-type="all"])')) button.textContent = `${button.dataset.type} (Unavailable)`;
                 const balances = workspace.querySelector('.gcash-funds-panel');
                 balances.querySelectorAll('.gcash-funds-data, .gcash-empty-state').forEach(state => { state.hidden = true; });
                 balances.querySelector('.gcash-funds-unavailable').hidden = false;
@@ -271,6 +380,8 @@
             return false;
         } finally {
             if (filterRequest === controller) {
+                filtering = false;
+                updateExportControl();
                 document.getElementById('gcash-admin-history-table').removeAttribute('aria-busy');
                 document.getElementById('gcash-completed-activity').removeAttribute('aria-busy');
             }
@@ -283,6 +394,8 @@
     search?.addEventListener('input', () => {
         clearTimeout(searchTimer);
         filterRequest?.abort();
+        filtering = true;
+        updateExportControl();
         searchTimer = setTimeout(filterTransactions, 200);
     });
     workspace.addEventListener('click', event => {

@@ -110,7 +110,7 @@ $totalSuggestedUnits = (int)array_sum(array_column($queue, 'stock_rule_quantity'
     <title><?= htmlspecialchars($pageTitle) ?> - RetailMind</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/css/style.css') . '?v=' . filemtime(__DIR__ . '/../../assets/css/style.css')) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/css/replenishment.css') . '?v=' . filemtime(__DIR__ . '/../../assets/css/replenishment.css')) ?>">
-    <script src="<?= htmlspecialchars(app_url('assets/js/jspdf.umd.min.js')) ?>" defer></script>
+    <script src="<?= htmlspecialchars(app_url('assets/js/report-print-preview.js')) ?>" defer></script>
     <script src="<?= htmlspecialchars(app_url('assets/js/replenishment-pdf.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/replenishment-pdf.js')) ?>" defer></script>
     <script src="<?= htmlspecialchars(app_url('assets/js/replenishment.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/replenishment.js')) ?>" defer></script>
     <?php require_once __DIR__ . '/../report/forecast_ui.php'; ?>
@@ -195,7 +195,7 @@ $totalSuggestedUnits = (int)array_sum(array_column($queue, 'stock_rule_quantity'
                                 <div class="queue-actions-menu" id="queue-actions-menu" role="menu" hidden>
                                     <a class="queue-actions-item queue-recalculate" id="queue-recalculate" role="menuitem" href="replenishment_queue.php?recalculate=1"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Recalculate</a>
                                     <?php if ($queue): ?>
-                                        <button class="queue-actions-item queue-print" id="queue-download-pdf" type="button" role="menuitem"><i class="bi bi-download" aria-hidden="true"></i> Download PDF</button>
+                                        <button class="queue-actions-item queue-print" id="queue-download-pdf" type="button" role="menuitem"><i class="bi bi-printer" aria-hidden="true"></i> Print / Save as PDF</button>
                                     <?php endif; ?>
                                 </div>
                             </div>

@@ -125,16 +125,12 @@ const csvRows = bytes => {
         await page.keyboard.press('Escape');
         assert.equal(await receiptAction.evaluate(button => button === document.activeElement), true, 'Closing returns to originating Overview receipt action');
         assert.deepEqual(await (await context.request.get(origin + '/components/administrator/gcash_overview_api.php')).json(), beforeReprint, 'Receipt retrieval and printing leave Store-wide financial state unchanged');
-        await openPanel('overview');
-        if (await page.locator('#coin-tab-activity').count() > 0 && !await page.locator('#filter-start-date').isVisible()) {
-            await page.locator('#coin-tab-activity').click();
-        }
         assert.equal(await page.locator('#filter-start-date').isVisible(), true, 'Shared reporting controls are available beside headline activity');
-        await page.getByLabel('Reporting period', {exact: true}).selectOption('month_to_date');
+        await page.getByLabel('Period', {exact: true}).selectOption('month_to_date');
         await page.locator('#btn-apply-filters').click();
         await page.waitForURL(url => url.searchParams.get('period') === 'month_to_date');
         assert.equal(await page.locator('#filter-start-date').inputValue(), today.slice(0, 7) + '-01');
-        assert.equal(new URL(page.url()).searchParams.get('tab'), 'overview', 'Shared scope preserves active section');
+        assert.equal(new URL(page.url()).searchParams.get('tab'), 'transactions', 'Shared scope preserves active section');
         const apiDefault = await (await context.request.get(origin + '/components/administrator/gcash_overview_api.php')).json();
         assert.equal(apiDefault.filters.start_date, today, 'Overview API defaults to Today');
         assert.equal(apiDefault.filters.end_date, today);
@@ -142,7 +138,7 @@ const csvRows = bytes => {
         assert.equal(apiMonth.filters.start_date, today.slice(0, 7) + '-01');
         assert.equal((await context.request.get(origin + '/components/administrator/gcash_overview_api.php?cashier_id=abc')).status(), 400);
         assert.equal((await context.request.get(origin + '/components/administrator/gcash_overview_api.php?start_date=2026-02-30&end_date=2026-03-01')).status(), 400);
-        await page.getByLabel('Reporting period', {exact: true}).selectOption('custom');
+        await page.getByLabel('Period', {exact: true}).selectOption('custom');
         await page.locator('#filter-start-date').fill('2026-01-01');
         await page.locator('#filter-end-date').fill('2026-01-02');
         await page.locator('#btn-apply-filters').click();
@@ -150,7 +146,7 @@ const csvRows = bytes => {
         assert.equal(await page.locator('#admin-metric-total-tx').textContent(), '0');
         assert.equal(await page.locator('#filter-start-date').inputValue(), '2026-01-01');
         assert.equal(await page.locator('#filter-end-date').inputValue(), '2026-01-02');
-        await page.getByLabel('Reporting period', {exact: true}).selectOption('today');
+        await page.getByLabel('Period', {exact: true}).selectOption('today');
         await page.locator('#btn-apply-filters').click();
         await page.waitForURL(url => url.searchParams.get('period') === 'today');
         const completedCount = await page.locator('#admin-metric-total-tx').textContent();
@@ -159,10 +155,10 @@ const csvRows = bytes => {
         await page.locator('#gcash-filter-status').filter({hasText: 'unavailable for this selection'}).waitFor();
         assert.equal(await page.locator('#admin-metric-total-tx').textContent(), 'Unavailable', 'A failed shared selection cannot display zero or stale totals');
         assert.equal(await page.locator('#gcash-admin-history-body tr[data-transaction]').count(), 0, 'Failed selections cannot retain rows from the previous selection');
-        assert.equal(await page.locator('#gcash-tab-transactions .gcash-badge').textContent(), 'Unavailable');
+        assert.equal(await page.locator('#gcash-matching-record-count').textContent(), 'Unavailable');
         assert.equal(await page.locator('#admin-nc-count').textContent(), 'Unavailable', 'Failed review refresh cannot retain a numeric pending count');
         assert.equal((await page.locator('#gcash-session-status').textContent()).trim(), liveStatus, 'Rejected scope preserves the live session');
-        await page.locator('#gcash-reporting-scope .gcash-filter-error').waitFor();
+        await page.locator('#gcash-transaction-filters .gcash-filter-error').waitFor();
         const rejectedFragments = await page.request.get(origin + '/components/administrator/gcash_overview_fragments.php?cashier_id=invalid');
         assert.equal(rejectedFragments.status(), 200);
         const rejectedBody = await rejectedFragments.text();
@@ -213,9 +209,9 @@ const csvRows = bytes => {
         assert.ok((await page.locator('#gcash-admin-nc-table').textContent()).includes('Other cashier held item'), 'Historical other-Cashier unresolved record remains visible');
         await page.goto(origin + '/components/administrator/gcash_overview.php');
         await openPanel('transactions');
-        const search = page.getByRole('searchbox', {name: 'Search transactions'});
+        const search = page.getByRole('searchbox', {name: 'Search', exact: true});
         await search.fill('no-such-gcash-reference');
-        await page.getByText('No transactions match these filters.').waitFor();
+        await page.getByRole('heading', {name: 'No matching transactions'}).waitFor();
         assert.equal(await page.locator('#gcash-admin-history-body tr[data-transaction]').count(), 0);
         assert.equal(await page.locator('#admin-metric-total-tx').textContent(), completedCount, 'Local search preserves shared completed activity in the browser');
         assert.equal(await page.locator('#admin-expected-cash').textContent(), recordedCash, 'Search does not change recorded funds');
@@ -232,7 +228,7 @@ const csvRows = bytes => {
         const requestStarted = page.waitForRequest(request => request.url().includes('search=no-such-gcash-reference'));
         await search.fill('no-such-gcash-reference');
         await requestStarted;
-        await openPanel('overview');
+        await page.getByRole('tab', {name: 'Overview', exact: true}).click();
         releaseFilter();
         await page.locator('#gcash-filter-status').filter({hasText: '0 matching transactions'}).waitFor({state: 'attached'});
         assert.equal(new URL(page.url()).searchParams.get('tab'), 'overview');
@@ -428,10 +424,10 @@ const csvRows = bytes => {
         assert.equal(await page.locator('#gcash-admin-history-body tr[data-transaction]').count(), 5);
         const liveStatus = (await page.locator('#gcash-session-status').textContent()).trim();
         await page.goto(origin + '/components/administrator/gcash_overview.php?tab=transactions&cashier_id=invalid');
-        assert.equal(await page.locator('#gcash-tab-transactions .gcash-badge').textContent(), 'Unavailable', 'Rejected initial scope cannot claim no matching history');
+        assert.equal(await page.locator('#gcash-matching-record-count').textContent(), 'Unavailable', 'Rejected initial scope cannot claim no matching history');
         assert.equal((await page.locator('#gcash-session-status').textContent()).trim(), 'Unavailable');
         assert.ok((await page.locator('#gcash-admin-history-body').textContent()).includes('unavailable'));
-        await page.getByRole('link', {name: 'Reset', exact: true}).click();
+        await page.locator('#btn-reset-filters').click();
         await page.waitForURL(url => !url.search.includes('search='));
         await page.goto(origin + '/components/administrator/gcash_overview.php?tab=transactions');
         const historyRegion = page.getByRole('region', {name: 'Store-wide transaction history', exact: true});
@@ -504,7 +500,7 @@ const csvRows = bytes => {
         await page.waitForFunction(() => document.querySelector('#tab-unresolved [data-close-dialog]') === document.activeElement);
         assert.equal(await page.locator('#gcash-search').inputValue(), 'no-such-gcash-reference', 'Verification refresh preserves local filter');
         await openPanel('transactions');
-        await page.getByLabel('Reporting period', {exact: true}).selectOption('custom');
+        await page.getByLabel('Period', {exact: true}).selectOption('custom');
         await page.locator('#filter-start-date').fill('2020-01-01');
         await search.fill('9999999999988');
         await page.getByRole('status').filter({hasText: '1 matching transaction'}).waitFor();
@@ -525,7 +521,7 @@ const csvRows = bytes => {
         await openPanel('transactions');
         await search.fill('failed-load');
         await page.locator('#gcash-filter-status').filter({hasText: 'Unable to load transactions'}).waitFor();
-        assert.equal(await page.locator('#gcash-tab-unresolved .gcash-badge').textContent(), 'Unavailable');
+        assert.match(await page.locator('#gcash-outstanding-reviews').textContent(), /unavailable/i);
         assert.ok((await page.locator('#gcash-admin-nc-table').textContent()).includes('Review data unavailable'));
         await page.unroute('**/gcash_overview_fragments.php?**');
         await search.fill('');
@@ -568,7 +564,8 @@ const csvRows = bytes => {
                     await page.locator('#gcash-record-details [data-close-dialog]').click();
                     await panel.locator('.gcash-table-wrap').evaluate(element => element.scrollLeft = 0);
                 }
-                assert.equal(await page.locator('#gcash-tab-' + suffix).evaluate(element => {
+                const parentTab = {unresolved: 'overview', reconciliation: 'sessions'}[suffix] || suffix;
+                assert.equal(await page.locator('#gcash-tab-' + parentTab).evaluate(element => {
                     const tab = element.getBoundingClientRect();
                     const nav = element.parentElement.getBoundingClientRect();
                     return tab.left >= nav.left && tab.right <= nav.right;

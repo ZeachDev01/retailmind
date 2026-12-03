@@ -279,7 +279,6 @@ if ($isExport) {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         echo json_encode([
-            'filename' => 'operational_audit_' . $generatedAt->format('Ymd_His') . '.pdf',
             'storeName' => trim($storeSettings['store_name']) ?: 'Shalom Store',
             'storeContact' => implode(' · ', array_filter(array_map('trim', [
                 $storeSettings['store_address'], $storeSettings['store_phone'], $storeSettings['store_email'],
@@ -391,8 +390,8 @@ if ($dateTo !== '') {
                         <span>Export CSV</span>
                     </button>
                     <button type="submit" name="action" value="export_pdf" class="btn btn-secondary" disabled>
-                        <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5h6l4 4V10m-4-7.5v4h4M5 2.5v15h10V15m-5-6v6m-2-2 2 2 2-2"/></svg>
-                        <span>Export PDF</span>
+                        <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7V3h8v4M6 13H3V7h14v6h-3m-8-2h8v6H6z"/></svg>
+                        <span>Print / Save as PDF</span>
                     </button>
                 </form>
                 <?php endif; ?>
@@ -571,8 +570,8 @@ if ($dateTo !== '') {
     <script defer src="<?= htmlspecialchars(app_url('assets/vendor/datatables/datetime/dataTables.dateTime.min.js')) ?>"></script>
     <script defer src="<?= htmlspecialchars(app_url('assets/js/audit-log-drawer.js')) ?>"></script>
     <?php if (!$canViewPlatformAudit): ?>
-    <script defer src="<?= htmlspecialchars(app_url('assets/js/jspdf.umd.min.js')) ?>"></script>
-    <script defer src="<?= htmlspecialchars(app_url('assets/js/operational-audit-pdf.js')) ?>"></script>
+    <script defer src="<?= htmlspecialchars(app_url('assets/js/report-print-preview.js')) ?>"></script>
+    <script defer src="<?= htmlspecialchars(app_url('assets/js/operational-audit-pdf.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/operational-audit-pdf.js')) ?>"></script>
     <?php endif; ?>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
@@ -744,13 +743,16 @@ if ($dateTo !== '') {
                 pdfPending = true;
                 updateExports();
                 event.submitter.setAttribute('aria-busy', 'true');
+                var preview;
                 try {
+                    preview = window.openReportPrintPreview('Operational Audit', 'landscape');
                     var response = await fetch(window.location.pathname, {method: 'POST', body: body});
                     if (!response.ok) throw new Error('Audit export failed (HTTP ' + response.status + ')');
-                    window.downloadOperationalAuditPdf(await response.json());
+                    await window.renderOperationalAuditPreview(preview, await response.json());
                 } catch (error) {
-                    console.error('Operational Audit PDF download failed', error);
-                    RetailMindUI.toast('Could not download the PDF. Reload the page and try again.', 'error');
+                    preview?.close();
+                    console.error('Operational Audit print preview failed', error);
+                    RetailMindUI.toast(preview ? 'Could not prepare the report. Try again.' : error.message, 'error');
                 } finally {
                     event.submitter.removeAttribute('aria-busy');
                     pdfPending = false;

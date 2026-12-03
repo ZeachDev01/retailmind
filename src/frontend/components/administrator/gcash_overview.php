@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $wallet = filter_var($_POST['checked_wallet'] ?? '', FILTER_VALIDATE_FLOAT);
         if ($cash === false || $wallet === false) throw new DomainException('Enter both amounts in pesos.');
         $service->emergencyHandover((int)$_SESSION['user_id'], $incoming, $cash, $wallet, (string)($_POST['reason'] ?? ''), []);
-        $_SESSION['_flash_success'] = $incoming ? 'GCash handed over. The new staff member must accept each unfinished exchange.' : 'GCash service stopped. Look under Unresolved exchanges for any unfinished exchanges.';
+        $_SESSION['_flash_success'] = $incoming ? 'GCash handed over. The new staff member must accept each unfinished exchange.' : 'GCash service stopped. Open Needs review for any unfinished exchanges.';
         header('Location: ' . app_url('components/administrator/gcash_overview.php?tab=unresolved'));
         exit;
     } catch (DomainException $e) {
@@ -71,7 +71,6 @@ $report = $reportBuilder->forRequest($_GET, (string)current_role(), (int)($_SESS
 $live = $report->live;
 $activity = $report->activity;
 $filterError = $report->filterError;
-$filters = $report->filters;
 $page = $report->page;
 $period = $report->period;
 $startDate = $report->startDate;
@@ -80,12 +79,10 @@ $cashierId = $report->cashierId;
 $activeTab = $report->activeTab;
 $reviewTab = in_array($activeTab, ['unresolved', 'reconciliation'], true) ? $activeTab : '';
 $activeTab = match ($activeTab) {
-    'unresolved' => 'transactions',
+    'unresolved' => 'overview',
     'reconciliation' => 'sessions',
     default => $activeTab,
 };
-$overviewFace = $report->overviewFace;
-$isFilteredActivity = $report->isFilteredActivity;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -160,7 +157,6 @@ $isFilteredActivity = $report->isFilteredActivity;
                 <button type="button" role="tab" class="gcash-tab <?= $key === $activeTab ? 'active' : '' ?>" id="gcash-tab-<?= $key ?>" aria-controls="tab-<?= $key ?>" aria-selected="<?= $key === $activeTab ? 'true' : 'false' ?>" tabindex="<?= $key === $activeTab ? '0' : '-1' ?>">
                     <i class="bi <?= ['overview' => 'bi-wallet2', 'transactions' => 'bi-arrow-left-right', 'reconciliation' => 'bi-journal-check', 'sessions' => 'bi-clock-history', 'unresolved' => 'bi-clock-history', 'money' => 'bi-journal-text'][$key] ?>" aria-hidden="true"></i>
                     <?= $label ?>
-                    <?php if ($key === 'transactions'): ?><span class="gcash-badge" data-fragment="transactions-badge"><?= $activity === null ? 'Unavailable' : (int)$activity['matching_record_count'] ?></span><?php endif; ?>
                 </button>
             <?php endforeach; ?>
         </nav>
@@ -170,18 +166,45 @@ $isFilteredActivity = $report->isFilteredActivity;
             <?php require __DIR__ . '/../../../backend/app/Views/gcash/balances.php'; ?>
             <?php require __DIR__ . '/../../../backend/app/Views/gcash/outstanding_reviews.php'; ?>
         </div>
-        <section class="gcash-activity-row" aria-labelledby="gcash-reporting-title">
-        <div class="pos-panel gcash-overview-section" id="gcash-reporting-scope" data-today="<?= gcash_admin_e(PhilippineTime::today()) ?>">
-            <div class="pos-panel-header">
-                <div class="pos-panel-title">
-                    <div>
-                        <h2 id="gcash-reporting-title">Activity report</h2>
+        </div>
+
+        <div id="tab-transactions" role="tabpanel" aria-labelledby="gcash-tab-transactions" tabindex="0" <?= $activeTab !== 'transactions' ? 'hidden' : '' ?>>
+        <section class="pos-panel gcash-overview-section gcash-transactions-panel" aria-labelledby="gcash-reporting-title">
+            <div class="gcash-summary">
+                <div class="gcash-summary-header">
+                    <div class="gcash-summary-title">
+                        <h2 id="gcash-reporting-title">Summary</h2>
+                        <?php require __DIR__ . '/../../../backend/app/Views/gcash/transactions_summary.php'; ?>
                     </div>
+                    <?php if (current_role() === 'admin'): ?>
+                    <div class="gcash-export" data-export-url="<?= gcash_admin_e(app_url('components/report/report_generation.php')) ?>">
+                        <button type="button" class="btn btn-secondary" id="gcash-export-toggle" aria-expanded="false" aria-controls="gcash-export-options" <?= empty($activity['matching_record_count']) ? 'disabled' : '' ?>>
+                            <i class="bi bi-download" aria-hidden="true"></i> Export <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                        </button>
+                        <div class="gcash-export-options" id="gcash-export-options" hidden>
+                            <p data-export-count></p>
+                            <button type="button" class="btn btn-secondary" data-export-action="export_csv"><i class="bi bi-download" aria-hidden="true"></i> Export CSV</button>
+                            <button type="button" class="btn btn-secondary" data-export-action="preview_gcash_pdf"><i class="bi bi-printer" aria-hidden="true"></i> Print / Save as PDF</button>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                 </div>
+                <?php require __DIR__ . '/../../../backend/app/Views/gcash/activity_metrics.php'; ?>
             </div>
-            <div class="gcash-filter-bar gcash-compact-filter-bar">
+            <?php if (current_role() === 'admin'): ?>
+            <div class="gcash-export-feedback" id="gcash-export-feedback" hidden>
+                <span id="gcash-export-status" role="status"></span>
+                <button type="button" class="btn btn-secondary" id="gcash-export-retry" hidden>Try again</button>
+            </div>
+            <?php endif; ?>
+            <div class="gcash-transaction-filters" id="gcash-transaction-filters" data-today="<?= gcash_admin_e(PhilippineTime::today()) ?>">
+                <div class="gcash-field gcash-filter-search">
+                    <label for="gcash-search" class="gcash-filter-label"><i class="bi bi-search" aria-hidden="true"></i> Search</label>
+                    <input type="search" id="gcash-search" name="search" form="gcash-admin-filter-form" maxlength="200" class="form-control" autocomplete="off" value="<?= gcash_admin_e($_GET['search'] ?? '') ?>" placeholder="Reference, shift, or cashier">
+                </div>
+                <input type="hidden" name="type" form="gcash-admin-filter-form" id="gcash-type-filter" value="<?= gcash_admin_e($_GET['type'] ?? 'all') ?>">
                 <div class="gcash-field">
-                    <label for="gcash-reporting-period" class="gcash-filter-label"><i class="bi bi-clock-history" aria-hidden="true"></i> Reporting period</label>
+                    <label for="gcash-reporting-period" class="gcash-filter-label"><i class="bi bi-clock-history" aria-hidden="true"></i> Period</label>
                     <select id="gcash-reporting-period" name="period" form="gcash-admin-filter-form" class="form-control" autocomplete="off">
                         <?php foreach (['today' => 'Today', 'month_to_date' => 'Month-to-date', 'custom' => 'Custom dates'] as $value => $label): ?>
                             <option value="<?= $value ?>" <?= $period === $value ? 'selected' : '' ?>><?= $label ?></option>
@@ -201,42 +224,17 @@ $isFilteredActivity = $report->isFilteredActivity;
                 </div>
                 <div class="gcash-field gcash-report-start"><label for="filter-start-date" class="gcash-filter-label">Start date</label><input type="date" id="filter-start-date" required name="start_date" form="gcash-admin-filter-form" class="form-control" autocomplete="off" value="<?= gcash_admin_e($startDate) ?>"></div>
                 <div class="gcash-field gcash-report-end"><label for="filter-end-date" class="gcash-filter-label">End date</label><input type="date" id="filter-end-date" required name="end_date" form="gcash-admin-filter-form" class="form-control" autocomplete="off" value="<?= gcash_admin_e($endDate) ?>"></div>
+                <?php require __DIR__ . '/../../../backend/app/Views/gcash/transactions_type_pills.php'; ?>
                 <div class="gcash-actions gcash-filter-actions">
                     <button type="submit" form="gcash-admin-filter-form" class="btn btn-primary" id="btn-apply-filters">
                         <i class="bi bi-funnel-fill" aria-hidden="true"></i>Apply filters
                     </button>
-                    <a href="<?= gcash_admin_e(app_url('components/administrator/gcash_overview.php?tab=' . $activeTab)) ?>" class="btn btn-secondary" id="btn-reset-filters">
+                    <a href="<?= gcash_admin_e(app_url('components/administrator/gcash_overview.php?tab=transactions')) ?>" class="btn btn-secondary" id="btn-reset-filters">
                         Reset filters
                     </a>
                 </div>
-            </div>
-            <?php require __DIR__ . '/../../../backend/app/Views/gcash/filter_error.php'; ?>
-            <p id="gcash-filter-status" role="status" aria-live="polite"></p>
-        </div>
-        <?php require __DIR__ . '/../../../backend/app/Views/gcash/activity_metrics.php'; ?>
-
-        </section>
-        </div>
-
-        <div id="tab-transactions" role="tabpanel" aria-labelledby="gcash-tab-transactions" tabindex="0" <?= $activeTab !== 'transactions' ? 'hidden' : '' ?>>
-        <!-- SECTION 6: Store-wide Transaction History -->
-        <section class="pos-panel gcash-overview-section" aria-labelledby="gcash-admin-history-title">
-            <div class="pos-panel-header gcash-history-header">
-                <div class="pos-panel-title">
-                    <h2 id="gcash-admin-history-title">Transaction history</h2>
-                    <?php require __DIR__ . '/../../../backend/app/Views/gcash/transactions_summary.php'; ?>
-                </div>
-                <button type="button" id="gcash-tab-unresolved" class="btn btn-secondary" data-review-tab="unresolved" aria-haspopup="dialog" aria-controls="tab-unresolved">Unresolved exchanges <span class="gcash-badge" data-fragment="unresolved-badge"><?= $report->unresolved === null ? 'Unavailable' : count($report->unresolved) ?></span></button>
-            </div>
-            <div class="gcash-transaction-filters" id="gcash-transaction-filters">
-                <div class="gcash-transaction-local-filters">
-                    <div class="gcash-field gcash-filter-search">
-                        <label for="gcash-search" class="gcash-filter-label"><i class="bi bi-search" aria-hidden="true"></i> Search transactions</label>
-                        <input type="search" id="gcash-search" name="search" form="gcash-admin-filter-form" maxlength="200" class="form-control" autocomplete="off" value="<?= gcash_admin_e($_GET['search'] ?? '') ?>" placeholder="Reference, shift, or cashier">
-                    </div>
-                    <input type="hidden" name="type" form="gcash-admin-filter-form" id="gcash-type-filter" value="<?= gcash_admin_e($_GET['type'] ?? 'all') ?>">
-                    <?php require __DIR__ . '/../../../backend/app/Views/gcash/transactions_type_pills.php'; ?>
-                </div>
+                <?php require __DIR__ . '/../../../backend/app/Views/gcash/filter_error.php'; ?>
+                <p id="gcash-filter-status" role="status" aria-live="polite"></p>
             </div>
             <div class="gcash-table-wrap" tabindex="0" role="region" aria-label="Store-wide transaction history">
                 <table class="table" id="gcash-admin-history-table" data-no-ghost-rows data-no-smart-table>

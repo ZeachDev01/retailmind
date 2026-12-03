@@ -3,9 +3,10 @@
     if (!button) return;
     button.addEventListener('click', async () => {
         button.disabled = true;
+        let preview;
         try {
+            preview = window.openReportPrintPreview('Replenishment Recommendations', 'portrait');
             await document.fonts.ready;
-            const pdf = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4' });
             // Render with browser fonts so product names retain Unicode characters.
             const canvas = document.createElement('canvas');
             canvas.width = 1190;
@@ -15,9 +16,9 @@
             const widths = [480, 150, 210, 210];
             let y;
             let page = 0;
-            const writePage = () => pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, 595.28, 841.89);
+            const writePage = () => preview.addPage(canvas);
             const startPage = () => {
-                if (page++) pdf.addPage();
+                page++;
                 context.fillStyle = '#ffffff';
                 context.fillRect(0, 0, canvas.width, canvas.height);
                 context.fillStyle = '#2563eb';
@@ -78,10 +79,11 @@
                 y += 30;
             });
             writePage();
-            pdf.save('replenishment-recommendations.pdf');
+            await preview.ready();
         } catch (error) {
-            console.error('Replenishment PDF download failed', error);
-            window.RetailMindUI.toast('Could not download the PDF. Reload the page and try again.', 'error');
+            preview?.close();
+            console.error('Replenishment print preview failed', error);
+            window.RetailMindUI.toast(preview ? 'Could not prepare the report. Try again.' : error.message, 'error');
         } finally {
             button.disabled = false;
         }

@@ -33,6 +33,18 @@ function request_value(string $key, string $default = ''): string
     return trim((string)($_POST[$key] ?? $_GET[$key] ?? $default));
 }
 
+function gcash_report_selection(array $filters): array
+{
+    return [
+        'period' => 'custom',
+        'start_date' => $filters['from'],
+        'end_date' => $filters['to'],
+        'cashier_id' => $filters['cashier_id'],
+        'type' => $filters['type'],
+        'search' => $filters['search'],
+    ];
+}
+
 function money_value($value): string
 {
     return number_format((float)$value, 2);
@@ -134,15 +146,7 @@ function run_report(PDO $pdo, string $report, array $filters): array
     if ($report === 'gcash_transactions') {
         $headers = ['Date / Time', 'Reference No.', 'Type', 'Principal', 'Fee', 'Fee Location', 'Status', 'Cashier', 'Shift', 'Service Cash Movement', 'Wallet Movement', 'Record Basis', 'Legacy Reference Amount'];
         $rows = [];
-        $selection = [
-            'actor_role' => current_role(),
-            'period' => 'custom',
-            'start_date' => $filters['from'],
-            'end_date' => $filters['to'],
-            'cashier_id' => $filters['cashier_id'],
-            'type' => $filters['type'],
-            'search' => $filters['search'],
-        ];
+        $selection = gcash_report_selection($filters);
         foreach ((new \App\GCash\GCashActivityScopeReport($pdo))->adminTransactions($selection) as $row) {
             $rows[] = array_combine($headers, [$row['time_formatted'], $row['reference_number'], $row['transaction_type'], $row['is_legacy'] ? 'Not recorded' : $row['principal_amount'], $row['is_legacy'] ? 'Not recorded' : $row['gross_fee'], $row['fee_location'] ?? 'Not recorded', $row['verification_status'], $row['cashier_name'] ?: $row['cashier_username'], $row['shift_id'] ?? 'Not recorded', $row['is_legacy'] ? 'Not recorded' : $row['service_cash_delta'], $row['is_legacy'] ? 'Not recorded' : $row['wallet_delta'], $row['is_legacy'] ? 'Legacy reference only' : 'Service exchange', $row['is_legacy'] ? $row['amount'] : null]);
         }
@@ -888,6 +892,15 @@ $isCashierShiftReport = $selectedReport === 'cashier_shifts';
 $cashierShiftId = $isCashierShiftReport ? request_value('shift_id') : '';
 $hasSpecificShift = $cashierShiftId !== '' && $cashierShiftId !== 'legacy';
 $exportCsv = $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'export_csv';
+$previewGcash = $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'preview_gcash_pdf';
+if ($previewGcash) {
+    if ($selectedReport !== 'gcash_transactions') {
+        http_response_code(400);
+        exit;
+    }
+    require_local_request('Bulk exports are not available during remote monitoring.');
+    verify_csrf_token($_POST['csrf_token'] ?? '');
+}
 if ($exportCsv) {
     if ($isCashierShiftReport) {
         http_response_code(400);
@@ -1014,10 +1027,22 @@ $categories = $categoryStatement->fetchAll();
 
 $reportData = ['headers' => [], 'rows' => [], 'metrics' => [], 'summary' => null];
 $loadError = null;
+$gcashExport = $selectedReport === 'gcash_transactions' && ($exportCsv || $previewGcash);
 
 if ($validationError === null) {
+    $snapshotStarted = false;
     try {
+        if ($gcashExport) {
+            // Keep all batches and the printable summary on one read snapshot.
+            $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+            $pdo->beginTransaction();
+            $snapshotStarted = true;
+        }
         $reportData = run_report($pdo, $selectedReport, $filters);
+        if ($previewGcash && $reportData['rows']) {
+            $gcashSummary = (new \App\GCash\GCashActivityScopeReport($pdo))->filteredOverview(gcash_report_selection($filters));
+        }
+        if ($snapshotStarted) $pdo->commit();
     } catch (InvalidArgumentException $e) {
         $validationError = $e->getMessage();
     } catch (DomainException $e) {
@@ -1025,6 +1050,8 @@ if ($validationError === null) {
         $validationError = $e->getMessage();
     } catch (\Throwable $e) {
         $loadError = 'Report data could not be loaded. Try again.';
+    } finally {
+        if ($snapshotStarted && $pdo->inTransaction()) $pdo->rollBack();
     }
 }
 
@@ -1055,6 +1082,30 @@ if ($exportCsv) {
             exit('Unable to export the complete report. Try again.');
         }
     }
+}
+
+if ($previewGcash) {
+    if ($validationError !== null || $loadError !== null || !$reportData['rows']) {
+        http_response_code($validationError !== null ? 400 : ($loadError !== null ? 503 : 409));
+        exit;
+    }
+    try {
+        $store = get_store_settings($pdo);
+        log_activity($pdo, (int)$_SESSION['user_id'], 'Report generation', 'Reports', null, null, [
+            'report_type' => $selectedReport,
+            'format' => 'pdf_preview',
+            'filters' => $filters,
+            'row_count' => count($reportData['rows']),
+        ]);
+    } catch (Throwable $error) {
+        error_log('GCash print preview unavailable: ' . $error->getMessage());
+        http_response_code(503);
+        exit;
+    }
+    header('Cache-Control: no-store');
+    header('X-RetailMind-Report: gcash-print');
+    require __DIR__ . '/../../../backend/app/Views/gcash/print_report.php';
+    exit;
 }
 
 $totalRows = count($reportData['rows']);

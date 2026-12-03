@@ -65,7 +65,7 @@ Defined in [`RoleWorkspaceRouter.php`](../src/backend/app/Authorization/RoleWork
   - Backing JS: `inventory-drafts.js`
   - Backend Services: `App\Services\ProductService`
 - **Replenishment Queue**: `components/inventory_management/replenishment_queue.php`
-  - Backing JS: `replenishment.js`, `replenishment-pdf.js`, `jspdf.umd.min.js`
+  - Backing JS: `replenishment.js`, `replenishment-pdf.js`, `report-print-preview.js` (Print / Save as PDF)
   - Backend Services: `App\Forecasting\ReplenishmentQueueService`
 - **Stock Receiving & History**: `components/report/stock_receiving.php`, `receiving_history.php`
   - Backend Services: `App\Services\ReceivingService`
@@ -107,11 +107,11 @@ Defined in [`RoleWorkspaceRouter.php`](../src/backend/app/Authorization/RoleWork
   - Setup state: `App\Forecasting\ForecastSetupStatus` (`collecting` / `ready` / `active`)
   - Contract Tests: `forecasting_notices_contract.php`, `store_forecasting_operational_workflow_test.php`
 - **Reports**: `components/administrator/shift_report.php`, `receiving_history.php`, `sales.php`, `report_generation.php`
-  - Operational Audit: `components/system_administrator/audit_logs.php` (Store Reports, CSV and PDF exports)
+  - Operational Audit: `components/system_administrator/audit_logs.php` (Store Reports, CSV and Print / Save as PDF)
   - Shared audit history uses Category (Super Administrator), Module, and Action selectors. Choices respect audit permissions; changing Category narrows Modules, and changing Module narrows Actions.
   - Audit verification: `audit_modules_test.php`, `audit_history_filters_browser_test.js`, `sidebar_rail_labels_browser_test.js`
   - Backend Services: `App\Services\StoreShiftReportService`, `ReportAccessService`, `GrossProfitService`
-  - **GCash Transactions** in Generate Report: Administrator-only preview/CSV with date, Cashier, search and exchange-type filters; equivalent local/tunnel access. Reuses `App\GCash\GCashActivityScopeReport`. GCash Overview retains monitoring/reviews without Record Exchange or Export Report header actions. Verification: `gcash_report_browser_test.js`, `gcash_admin_overview_browser_test.js`, `inventory_manager_report_access_contract.php`.
+  - **GCash Transactions** in Generate Report: Administrator-only preview/CSV with date, Cashier, search and exchange-type filters. The GCash Transactions tab sends its applied filters to the same report route for CSV and Print / Save as PDF. Both use `App\GCash\GCashActivityScopeReport` and the same local/tunnel access. Verification: `gcash_report_browser_test.js`, `gcash_admin_tabs_browser_test.js`, `inventory_manager_report_access_contract.php`.
 - **Promotions**: `components/inventory_management/promotions.php`
 
 ### Super Administrator (`super_admin`)

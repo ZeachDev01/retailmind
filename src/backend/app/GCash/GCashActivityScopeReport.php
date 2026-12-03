@@ -15,6 +15,8 @@ use Throwable;
  */
 final class GCashActivityScopeReport
 {
+    private const EFFECTIVE_TIME = "(CASE WHEN t.verification_status = 'Completed' AND t.completed_at IS NOT NULL THEN t.completed_at ELSE t.created_at END)";
+
     public function __construct(private PDO $pdo)
     {
     }
@@ -78,16 +80,19 @@ final class GCashActivityScopeReport
         }
         $selection = $this->reportingSelection($filters);
         $beforeId = null;
+        $beforeTime = null;
         do {
             $whereSql = $selection['whereSql'];
             $whereParams = $selection['whereParams'];
             if ($beforeId !== null) {
-                $whereSql .= ' AND t.transaction_id < ?';
-                $whereParams[] = $beforeId;
+                $time = self::EFFECTIVE_TIME;
+                $whereSql .= " AND ({$time} < ? OR ({$time} = ? AND t.transaction_id < ?))";
+                array_push($whereParams, $beforeTime, $beforeTime, $beforeId);
             }
             $rows = $this->reportingTransactions($whereSql, $whereParams, 100);
             foreach ($rows as $row) {
                 $beforeId = (int)$row['transaction_id'];
+                $beforeTime = $row['verification_status'] === 'Completed' ? ($row['completed_at'] ?? $row['created_at']) : $row['created_at'];
                 yield $row;
             }
         } while (count($rows) === 100);
@@ -241,7 +246,7 @@ final class GCashActivityScopeReport
         $whereConditions = [];
         $whereParams = [];
 
-        $effectiveExpr = "(CASE WHEN t.verification_status = 'Completed' AND t.completed_at IS NOT NULL THEN t.completed_at ELSE t.created_at END)";
+        $effectiveExpr = self::EFFECTIVE_TIME;
         if ($startDate !== null) {
             $whereConditions[] = "{$effectiveExpr} >= ?";
             $whereParams[] = $startBound;
@@ -283,11 +288,12 @@ final class GCashActivityScopeReport
 
     private function reportingTransactions(string $whereSql, array $whereParams, int $limit, int $offset = 0): array
     {
+        $time = self::EFFECTIVE_TIME;
         $txSql = "SELECT t.*, u.display_name AS cashier_name, u.username AS cashier_username
                   FROM gcash_transactions t
                   JOIN users u ON t.cashier_id = u.user_id
                   {$whereSql}
-                  ORDER BY (CASE WHEN t.verification_status = 'Completed' AND t.completed_at IS NOT NULL THEN t.completed_at ELSE t.created_at END) DESC, t.transaction_id DESC
+                  ORDER BY {$time} DESC, t.transaction_id DESC
                   LIMIT " . $limit . " OFFSET {$offset}";
         $txStmt = $this->pdo->prepare($txSql);
         $txStmt->execute($whereParams);

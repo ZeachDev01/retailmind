@@ -1,0 +1,40 @@
+[hidden] { display: none !important; }
+:root { --muted: #667085; }
+.button, input, select, .types button { border-radius: 10px; }
+.tag, .page-heading span, .page-number { border-radius: 6px; }
+.export-options { padding: 6px; }
+.export-options p {
+  padding: 6px 9px;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.export-options a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 9px;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+.export-options a:hover { background: var(--soft); }
+.export-disabled { flex-shrink: 0; }
+.export-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.export-status[data-state="failed"] { background: #fef2f2; color: #991b1b; }
+.empty-results {
+  padding: 32px 16px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+.empty-results p { margin-top: 4px; color: var(--muted); }
+@media (max-width: 760px) {
+  .history td .button, .pagination .button, .pagination select { min-height: 44px; }
+}
