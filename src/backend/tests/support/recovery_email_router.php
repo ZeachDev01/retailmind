@@ -33,7 +33,7 @@ $file = realpath($root . ($path === '/' ? '/index.php' : $path));
 if (!$file || !str_starts_with($file, $root . DIRECTORY_SEPARATOR)) { http_response_code(404); exit; }
 if (!str_ends_with($file, '.php')) return false;
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
-    && in_array($path, ['/components/user_manager/user_manager.php', '/components/auth/forgot_password.php'], true)) {
+    && in_array($path, ['/components/user_manager/user_manager.php', '/components/auth/forgot_password.php', '/components/auth/user_info.php'], true)) {
     // Namespace only the mail caller; keep includes anchored to their real location.
     $source = str_replace('__DIR__', var_export(dirname($file), true), file_get_contents($file));
     eval('namespace RecoveryEmailFixture; use \InvalidArgumentException; use \DomainException; use \Throwable; use \PDO; use \PDOException; ?>' . $source);

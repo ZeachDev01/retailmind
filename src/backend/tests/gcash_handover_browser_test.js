@@ -57,7 +57,7 @@ const state = () => JSON.parse(sql(`echo json_encode([
         }
         browser = await chromium.launch();
         const errors = [];
-        const login = async username => {
+        const login = async (username, workspace = '/components/cashier/gcash.php') => {
             const page = await browser.newPage({viewport: {width: 1440, height: 900}});
             page.setDefaultTimeout(10000);
             page.on('pageerror', error => errors.push(error.message));
@@ -67,7 +67,7 @@ const state = () => JSON.parse(sql(`echo json_encode([
             await page.locator('#landing-login-password').fill(password);
             await page.getByRole('button', {name: 'Log in', exact: true}).click();
             await page.waitForURL(url => !url.searchParams.has('login'));
-            await page.goto(origin + '/components/cashier/gcash.php');
+            await page.goto(origin + workspace);
             return page;
         };
         const outgoing = await login('theme_cashier');
@@ -83,6 +83,8 @@ const state = () => JSON.parse(sql(`echo json_encode([
         const cashOut = await post(outgoing, {action: 'record_cash_out', principal: 100, fee_method: 'Fee via GCash',
             outcome: 'Needs checking', confirmed_wallet: true, confirmed_cash: false, reference: '0000000000201',
             customer_name: 'Ben <Santos>', notes: 'Wallet received; cash payout pending'});
+        await post(incoming, {action: 'resolve_needs_checking', transaction_id: cashOut.id,
+            resolve_action: 'complete', confirmed_cash: false}, 403);
         const inherited = await post(outgoing, {action: 'record_cash_in', principal: 100, outcome: 'Needs checking',
             confirmed_cash: true, confirmed_wallet: false, notes: 'Earlier cashier follow-up'});
         const unrelated = await post(outgoing, {action: 'record_cash_in', principal: 100, outcome: 'Needs checking', notes: 'Other cashier follow-up'});
@@ -174,6 +176,16 @@ const state = () => JSON.parse(sql(`echo json_encode([
         assert.equal(backAfter.expected_service_cash, backBefore.expected_service_cash, 'Earlier collected cash is not repeated');
         assert.equal(backAfter.expected_wallet_balance, backBefore.expected_wallet_balance - 100);
         assert.deepEqual(state().sessions.filter(row => row.status === 'closed'), back.sessions.filter(row => row.status === 'closed'));
+        const adminFollowUp = await post(outgoing, {action: 'record_cash_in', principal: 100,
+            outcome: 'Needs checking', notes: 'Administrator follow-up'});
+        const administrator = await login('theme_admin', '/components/administrator/gcash_overview.php');
+        const adminCompletion = await administrator.request.post(origin + '/components/administrator/gcash_overview_api.php', {
+            headers: {'X-CSRF-Token': await administrator.locator('#gcash-admin-workspace').getAttribute('data-csrf')},
+            data: {action: 'resolve_exchange', transaction_id: adminFollowUp.id,
+                confirmed_cash: true, confirmed_wallet: true, reference: '0000000000203'}
+        });
+        assert.equal(adminCompletion.status(), 200, await adminCompletion.text());
+        assert.equal((await adminCompletion.json()).status, 'Completed');
         assert.deepEqual(errors, []);
         console.log('GCash handover: passed (automatic follow-up, inherited items, unrelated owners, rollback, remaining cash/wallet movements, receipt, repeat completion, responsive preview)');
         console.log('Evidence: ' + output);

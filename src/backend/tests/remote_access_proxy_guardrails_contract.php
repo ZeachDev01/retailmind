@@ -222,14 +222,18 @@ $assert(is_remote_request(), 'Public HTTP_X_FORWARDED_FOR identifies as remote r
 
 $resetEnv();
 $_SERVER['HTTP_X_FORWARDED_HOST'] = 'store-demo.trycloudflare.com';
-$assert(!is_remote_request(), 'Cloudflare tunnel forwarded host is treated as local (ADR-0030)');
+$assert(is_remote_request(), 'Forwarding headers alone do not authorize a tunnel request');
 
 $resetEnv();
 $_SERVER['HTTP_HOST'] = 'store-demo.trycloudflare.com';
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$_ENV['RETAILMIND_TUNNEL_HOST'] = 'store-demo.trycloudflare.com';
 $assert(!is_remote_request(), 'Cloudflare tunnel host is treated as local (ADR-0030)');
 
 $resetEnv();
 $_SERVER['HTTP_HOST'] = 'store-demo.trycloudflare.com';
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$_ENV['RETAILMIND_TUNNEL_HOST'] = 'store-demo.trycloudflare.com';
 $_SERVER['HTTP_CF_RAY'] = '8d1234567890abcd-NRT';
 $assert(!is_remote_request(), 'Tunnel host wins over Cloudflare edge headers (ADR-0030)');
 

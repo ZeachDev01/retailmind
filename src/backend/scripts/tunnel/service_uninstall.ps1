@@ -37,10 +37,12 @@ if (-not $isAdmin) {
     exit 1
 }
 
-$BinDir = Join-Path $RootDir 'src\backend\storage\bin'
+. (Join-Path $PSScriptRoot 'service_paths.ps1')
+$LegacyBinDir = Join-Path $RootDir 'src\backend\storage\bin'
 foreach ($name in @($ServiceName, 'ngrok')) {
     $registered = Get-CimInstance Win32_Service -Filter "Name='$name'"
-    if ($registered -and $registered.PathName.Contains($BinDir)) {
+    $binaryName = if ($name -eq 'ngrok') { 'ngrok.exe' } else { 'cloudflared.exe' }
+    if ($registered -and (Test-RetailMindTunnelService $registered.PathName $binaryName $LegacyBinDir $RunDir)) {
         Stop-Service -Name $name -Force -ErrorAction Stop
         sc.exe delete $name | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "Could not remove the $name service." }

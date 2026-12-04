@@ -138,8 +138,6 @@ set_exception_handler(static function (Throwable $exception): void {
 // The filesystem lease survives MySQL DDL commits and database replacement.
 // Only the explicit offline recovery command can enter an incomplete restore.
 $scriptFile = realpath((string)($_SERVER['SCRIPT_FILENAME'] ?? ''));
-$scriptName = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? $_SERVER['PHP_SELF'] ?? ''));
-$requestUri = str_replace('\\', '/', (string)($_SERVER['REQUEST_URI'] ?? ''));
 
 if (!function_exists('app_is_secure')) {
     function app_is_secure(): bool
@@ -208,66 +206,41 @@ if (!function_exists('app_origin')) {
     }
 }
 
-if (!function_exists('tunnel_host_suffixes')) {
-    /**
-     * Hostnames that identify a developer/supervisor tunnel in front of the
-     * local Store PC. Requests arriving through these hosts are treated as
-     * local requests (ADR-0030): full workspace parity, no monitoring whitelist.
-     */
-    function tunnel_host_suffixes(): array
-    {
-        return [
-            '.trycloudflare.com',
-            '.ngrok-free.app',
-            '.ngrok-free.dev',
-            '.ngrok.io',
-            '.ngrok.app',
-            '.loca.lt',
-            '.lhr.life',
-            '.localtunnel.me',
-        ];
-    }
-}
-
 if (!function_exists('is_tunnel_host')) {
     function is_tunnel_host(?string $host = null): bool
     {
-        $host = strtolower(trim((string)$host));
+        $host = strtolower((string)preg_replace('/:\d+$/D', '', trim((string)$host)));
         if ($host === '') {
             return false;
         }
-        if ($host[0] === '[') {
-            $end = strpos($host, ']');
-            $host = $end === false ? trim($host, '[]') : substr($host, 1, $end - 1);
-        } elseif (substr_count($host, ':') === 1) {
-            $host = explode(':', $host, 2)[0];
-        }
-        foreach (tunnel_host_suffixes() as $suffix) {
-            if (str_ends_with($host, $suffix)) {
-                return true;
-            }
+        $configured = strtolower(trim((string)env('RETAILMIND_TUNNEL_HOST', '')));
+        if ($configured !== '') {
+            return $host === $configured;
         }
         $installation = json_decode((string)@file_get_contents(dirname(__DIR__) . '/storage/tunnel/active_tunnel.json'), true);
-        if (is_array($installation) && ($installation['mode'] ?? '') === 'permanent') {
-            $configuredHost = parse_url((string)($installation['url'] ?? ''), PHP_URL_HOST);
-            if (is_string($configuredHost) && $host === strtolower($configuredHost)) {
-                return true;
-            }
+        $url = (string)($installation['url'] ?? '');
+        if (!in_array($installation['mode'] ?? '', ['permanent', 'ngrok'], true)) {
+            // The Quick Tunnel agent publishes a new URL when it restarts.
+            $url = trim((string)@file_get_contents(dirname(__DIR__) . '/storage/tunnel/tunnel.url')) ?: $url;
         }
-        return false;
+        $approvedHost = parse_url($url, PHP_URL_HOST);
+        return is_string($approvedHost) && $host === strtolower($approvedHost);
+    }
+}
+
+if (!function_exists('is_remote_monitoring_origin')) {
+    function is_remote_monitoring_origin(): bool
+    {
+        return filter_var($_SERVER['RETAILMIND_REMOTE'] ?? env('RETAILMIND_REMOTE', false), FILTER_VALIDATE_BOOLEAN);
     }
 }
 
 if (!function_exists('is_tunnel_request')) {
     function is_tunnel_request(): bool
     {
-        if (is_tunnel_host($_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? null)) {
-            return true;
-        }
-        if (!empty($_SERVER['HTTP_X_FORWARDED_HOST'])) {
-            return is_tunnel_host((string)explode(',', (string)$_SERVER['HTTP_X_FORWARDED_HOST'])[0]);
-        }
-        return false;
+        return !is_remote_monitoring_origin()
+            && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1', '::ffff:127.0.0.1'], true)
+            && is_tunnel_host($_SERVER['HTTP_HOST'] ?? null);
     }
 }
 
@@ -281,7 +254,7 @@ if (!function_exists('is_remote_request')) {
         if (!empty($_SESSION['is_remote'])) {
             return true;
         }
-        if (!empty($_SERVER['RETAILMIND_REMOTE']) || !empty($_ENV['RETAILMIND_REMOTE'])) {
+        if (is_remote_monitoring_origin()) {
             return true;
         }
         if (!empty($_SERVER['HTTP_CF_RAY'])
@@ -304,6 +277,12 @@ if (!function_exists('is_remote_request')) {
             }
             return false;
         };
+
+        // A local-looking Host header cannot make a public network peer local.
+        $peer = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        if (filter_var($peer, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            return true;
+        }
 
         if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
             $ips = explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR']);
@@ -385,14 +364,11 @@ if (PHP_SAPI !== 'cli' && $remoteRequest) {
     }
 }
 
-$isRecoveryRoute = PHP_SAPI !== 'cli' && (
-    str_ends_with($scriptName, '/components/backup/recovery.php')
-    || str_contains($requestUri, '/components/backup/recovery.php')
-    || str_ends_with($scriptName, '/components/backup/backup_status.php')
-    || str_contains($requestUri, '/components/backup/backup_status.php')
-    || $requestUri === '/recovery'
-    || str_starts_with($requestUri, '/recovery?')
-);
+// Only the server-resolved recovery handlers may run without the Store lease.
+$isRecoveryRoute = PHP_SAPI !== 'cli' && $scriptFile !== false && in_array($scriptFile, [
+    realpath($frontendPath . '/components/backup/recovery.php'),
+    realpath($frontendPath . '/components/backup/backup_status.php'),
+], true);
 
 if (!$offlineRecovery && !$isRecoveryRoute && !App\Backup\RecoveryStore::admitRequest()) {
     if (PHP_SAPI !== 'cli') {

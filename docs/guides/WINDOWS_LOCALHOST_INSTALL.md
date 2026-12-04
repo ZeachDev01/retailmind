@@ -135,7 +135,7 @@ Import the fresh schema into the empty database:
 
 `schema.sql` drops and recreates the RetailMind tables. It creates the role
 records (`super_admin`, `admin`, `inventory_manager`, `cashier`), one
-`superadmin` account, Store settings, categories, platform defaults, and the
+disabled `superadmin` account, Store settings, categories, platform defaults, and the
 migration ledger. Product and transaction tables start empty.
 
 Never import `schema.sql` into an existing or operating Store. For an existing
@@ -173,14 +173,19 @@ separate local Demo command and is not part of a Store installation.
 
 ## 6. First sign-in
 
-Open the application URL and sign in:
+With LAN and tunnel access disabled, run this command on the Store PC:
 
-- Username: `superadmin`
-- Password: `RetailMind@2026`
+```powershell
+php src/backend/scripts/provision_superadmin.php
+```
 
-The seeded account has `must_change_password` set. Change the password
-immediately, before any other configuration. Create the operational
-Administrator account from the Super Administrator Workspace after the change.
+It prints a unique temporary password once. Do not redirect it to a log or
+share it. Sign in locally as `superadmin` and change the password before
+creating the Administrator account or enabling LAN and tunnel access.
+
+For an existing Store that still uses the original fresh-install credential,
+the same command replaces that exact seed credential without reimporting the
+database. It does not replace a credential already set by an operator.
 
 ## 7. Writable storage
 
@@ -335,7 +340,7 @@ printing. The Super Administrator Workspace stays local-only. See
 - [ ] The clone is at `C:\xampp\htdocs\retailmind` and `.env` is not tracked.
 - [ ] `composer install` completes without network or extension errors.
 - [ ] The database was empty before `schema.sql` was imported.
-- [ ] Sign-in with `superadmin` / `RetailMind@2026` works and forces a password change.
+- [ ] Offline provisioning generated a temporary password; first sign-in as `superadmin` forced a password change.
 - [ ] The new password works after signing out.
 - [ ] Storage directories are writable; the application log records no permission error.
 - [ ] `BACKUP_STORAGE_PATH` is outside the web root and a manual backup completes.

@@ -54,11 +54,11 @@ Uploading only SQL will not add the replay screen to an older app version.
 Use the existing release layout: root `index.php`, `.htaccess`, `.user.ini`,
 `src/.htaccess`, `src/frontend/`, PHP runtime directories under `src/backend/`
 and Composer `vendor/`. The hosted-only InfinityFree package builder has been
-removed; `src/backend/scripts/build_release.sh` still
-builds a generic release ZIP from the current tree. Run
-`composer install --no-dev --optimize-autoloader` before packaging. Keep its
-access-denial `.htaccess` files and create writable backend log/session
-directories as required by the normal app setup.
+removed; `src/backend/scripts/build_release.sh` builds a generic release ZIP
+from the committed application at `HEAD`, excluding local runtime files.
+Install Composer dependencies in the extracted release with
+`composer install --no-dev --optimize-autoloader`. Keep the access-denial
+`.htaccess` files and create writable backend log/session directories as required.
 
 Use an existing supported PHP version for this app with PDO MySQL, Fileinfo
 and GD enabled. Configure HTTPS. The repository's automatic Hostinger deployment

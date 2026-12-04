@@ -59,11 +59,11 @@ try {
     $bootstrap = str_replace("\r\n", "\n", (string)file_get_contents(__DIR__ . '/../bootstrap/app.php'));
     preg_match('/function is_tunnel_host\(.*?(?=\n}\n)/s', $bootstrap, $hostFunction);
     $hostSource = str_replace("dirname(__DIR__) . '/storage/tunnel/active_tunnel.json'", var_export($root . '/active_tunnel.json', true), $hostFunction[0]);
-    eval('function tunnel_host_suffixes(): array { return [".ngrok-free.dev"]; } ' . $hostSource);
+    eval('function env(string $key, mixed $default = null): mixed { return $default; } ' . $hostSource);
     file_put_contents($root . '/active_tunnel.json', json_encode(['mode' => 'permanent', 'url' => 'https://remote.store.example']));
     expect(is_tunnel_host('REMOTE.STORE.EXAMPLE:443'), 'The verified custom hostname must use local database/workspace routing.');
     expect(!is_tunnel_host('attacker.remote.store.example') && !is_tunnel_host('remote.store.example.attacker.test'), 'Custom hostname trust must be an exact match.');
-    expect(is_tunnel_host('store.ngrok-free.dev'), 'The free hostname remains recognized after staging an upgrade.');
+    expect(!is_tunnel_host('store.ngrok-free.dev'), 'A different provider hostname is not trusted after migration.');
     echo "Remote setup: disconnected status, staged upgrades, credential validation and free block passed.\n";
 } finally {
     foreach (glob($root . '/*') ?: [] as $file) { unlink($file); }

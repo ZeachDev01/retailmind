@@ -25,19 +25,12 @@ Demo forecasting before Store history is available:
    `vendor/`, so this needs network access.
 5. Create an empty database and import
    `src/backend/database/sql/schema.sql`. Never import it into an operating Store.
-6. Sign in as `superadmin` / `RetailMind@2026` and change the password immediately.
+6. Run `php src/backend/scripts/provision_superadmin.php`. Sign in locally as `superadmin` with the generated temporary password and change it immediately.
 7. Run `setup_scheduled_tasks.bat` once in an elevated PowerShell to register the
    ML scheduler, daily notifications, and weekly backup.
 
 The full guide covers writable storage, private recovery storage, Recovery Key
 custody, Apache access rules, HTTPS, and Cloudflare remote access.
-
-Fresh-install login:
-
-- Username: superadmin
-- Password: RetailMind@2026
-
-The seeded account must change this password before the Store is used.
 
 The shared stylesheet is built from the individual files in
 `src/frontend/assets/css/`. After editing those files, run
@@ -127,7 +120,7 @@ database:
 | File | Use | Existing records |
 | --- | --- | --- |
 | `src/backend/database/sql/update.sql` | Upgrade or repair an existing RetailMind database | Retained, except retired development procurement records and links |
-| `src/backend/database/sql/schema.sql` | Install into an empty database | Drops and recreates RetailMind tables; seeds roles and one `superadmin` account only |
+| `src/backend/database/sql/schema.sql` | Install into an empty database | Drops and recreates RetailMind tables; seeds roles and one disabled `superadmin` account for offline provisioning |
 
 A fresh `schema.sql` import leaves product and transaction tables empty. Load the
 optional sample catalog with `composer seed:products`; see the

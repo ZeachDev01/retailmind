@@ -456,6 +456,15 @@ if ($argv[1] === 'gcash_legacy') {
 }
 $pdo->exec("CREATE DATABASE `{$database}`");
 $pdo->exec("USE `{$database}`");
+if ($argv[1] === 'fresh_install') {
+    require_once __DIR__ . '/../../includes/backup.php';
+    $schema = file_get_contents(__DIR__ . '/../../database/sql/schema.sql');
+    $schema = preg_replace('/\/\*!\d{5}\s*(.*?)\*\//s', '$1', $schema);
+    foreach (split_sql_statements($schema) as $statement) {
+        $pdo->query($statement)->closeCursor();
+    }
+    exit;
+}
 preg_match_all('/CREATE TABLE `[^`]+` \(.*?\) ENGINE=[^;]+;/s', file_get_contents(__DIR__ . '/../../database/sql/schema.sql'), $tables);
 $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
 foreach ($tables[0] as $ddl) $pdo->exec($ddl);

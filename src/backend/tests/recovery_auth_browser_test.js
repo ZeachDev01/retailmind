@@ -71,6 +71,9 @@ const fixture = action => {
         const statusJson = await statusRes.json();
         assert.equal(statusJson.paused, true, 'Status reports paused = true');
         assert.equal(statusJson.state, 'database_replacement', 'Status reports durable stage');
+        const aliasedStatus = await fetch(origin + '/recovery/status');
+        assert.equal(aliasedStatus.status, 200, 'A server-mapped recovery handler remains reachable through an alias');
+        assert.equal((await aliasedStatus.json()).paused, true);
 
         // 3. Launch browser and test recovery UI
         browser = await chromium.launch({ headless: true });

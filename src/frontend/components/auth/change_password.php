@@ -58,9 +58,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         try {
             $pdo->beginTransaction();
-            $pdo->prepare(
-                'UPDATE users SET password_hash = ?, password_changed_at = NOW(), must_change_password = 0, session_version = session_version + 1, failed_login_attempts = 0, locked_until = NULL WHERE user_id = ?'
-            )->execute([password_hash($newPassword, PASSWORD_DEFAULT), (int)$_SESSION['user_id']]);
+            $changed = $pdo->prepare(
+                "UPDATE users SET password_hash = ?, password_changed_at = NOW(), must_change_password = 0, session_version = session_version + 1, failed_login_attempts = 0, locked_until = NULL WHERE user_id = ? AND session_version = ? AND status = 'active'"
+            );
+            $changed->execute([password_hash($newPassword, PASSWORD_DEFAULT), (int)$_SESSION['user_id'], (int)$user['session_version']]);
+            if ($changed->rowCount() !== 1) {
+                throw new DomainException('Your account security changed. Sign in again before changing your password.');
+            }
+            $pdo->prepare('DELETE FROM password_reset_tokens WHERE user_id = ?')->execute([(int)$_SESSION['user_id']]);
             $version = $pdo->prepare('SELECT session_version FROM users WHERE user_id = ?');
             $version->execute([(int)$_SESSION['user_id']]);
             $newVersion = (int)$version->fetchColumn();

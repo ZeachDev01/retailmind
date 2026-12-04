@@ -1673,11 +1673,11 @@ CREATE TABLE `user_roles` (
 
 -- Dump completed
 
--- Fresh-install identity and application defaults. Product and transaction tables start empty.
+-- Fresh-install defaults. Provision the disabled Super Administrator offline after import.
 INSERT INTO roles (role_id,role_name)
 VALUES (1,'super_admin'),(2,'admin'),(3,'inventory_manager'),(4,'cashier');
 INSERT INTO users (user_id,first_name,last_name,display_name,username,password_hash,role_id,status,must_change_password)
-VALUES (1,'Super','Administrator','Super Administrator','superadmin','$2y$12$NyXeX.4NatKwKV7BTtORJOlgve1O9ZaxtEEs1gUZihUecU6rkPcIS',1,'active',1);
+VALUES (1,'Super','Administrator','Super Administrator','superadmin','',1,'disabled',1);
 INSERT INTO store_settings (setting_key,setting_value,updated_by) VALUES
 ('store_name','RetailMind Store',NULL),
 ('store_address','',NULL),

@@ -16,8 +16,9 @@ Record actual results on the deployment PC before final acceptance.
 - [ ] PHP has `fileinfo`, `gd` with JPEG/PNG/WebP support, `pdo_mysql`, `openssl`,
   and `mbstring`.
 - [ ] Composer and Git are installed. Node.js, npm, and Python are optional.
-- [ ] The source is a clone at `C:\xampp\htdocs\retailmind`. A shallow clone uses
-  `git clone --depth 1 https://github.com/ZeachDev01/retailmind.git`.
+- [ ] Any LAN- or tunnel-facing Apache origin serves a clean release directory,
+  not a development checkout. Worktrees, captures, exports, and test fixtures
+  are kept outside the Apache document root.
 - [ ] `.env` was copied from `.env.example`, every placeholder is replaced, and
   the file is not tracked.
 
@@ -28,11 +29,12 @@ Record actual results on the deployment PC before final acceptance.
 - [ ] The target database was empty before importing
   `src/backend/database/sql/schema.sql`. It is never imported into an operating
   Store; existing databases use `update.sql` after a backup.
-- [ ] The import seeded roles and one `superadmin` account. Product and transaction
-  tables are empty unless the optional `composer seed:products` command was used.
+- [ ] The import seeded roles and one disabled `superadmin` account. Product and
+  transaction tables are empty unless the optional `composer seed:products` command was used.
 - [ ] `php src/backend/scripts/migrate.php` reports no pending migration.
-- [ ] Sign-in as `superadmin` / `RetailMind@2026` works and forces a password
-  change. The new password works after signing out.
+- [ ] `php src/backend/scripts/provision_superadmin.php` printed a unique temporary password.
+  First sign-in as `superadmin` required a password change, and the new password
+  worked after signing out. Keep LAN and tunnel access disabled until this is complete.
 
 ## Storage and recovery
 

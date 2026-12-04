@@ -7,6 +7,12 @@ if (PHP_SAPI !== 'cli') {
 require_once __DIR__ . '/../bootstrap/app.php';
 require_once __DIR__ . '/../config/db.php';
 
+if (!$pdo->query("SELECT 1 FROM users u JOIN roles r ON r.role_id = u.role_id
+    WHERE u.user_id = 1 AND r.role_name = 'super_admin' AND u.status = 'active' AND u.password_hash <> ''")->fetchColumn()) {
+    fwrite(STDERR, "Provision the Super Administrator before resetting the demo data.\n");
+    exit(1);
+}
+
 echo "Starting clean slate reset...\n";
 
 $pdo->exec("SET FOREIGN_KEY_CHECKS = 0");
@@ -103,46 +109,12 @@ echo "Initialized store calendar date as open\n";
 $pdo->exec("UPDATE store_write_gate SET paused_at = NULL, paused_by = NULL WHERE gate_key = 'store_writes'");
 echo "Unpaused store write gate\n";
 
-// Clean and seed users
+// Keep the existing Super Administrator credentials and role assignments.
 $pdo->exec("DELETE FROM user_roles WHERE user_id <> 1");
 $pdo->exec("DELETE FROM users WHERE user_id <> 1");
 echo "Removed non-superadmin users\n";
 
-$hash = password_hash('RetailMind@2026', PASSWORD_DEFAULT);
-$stmt = $pdo->prepare("
-    INSERT INTO users (
-        user_id, first_name, last_name, display_name, username, email, password_hash, role_id,
-        status, failed_login_attempts, locked_until, session_version,
-        must_change_password, is_recovery_account, disabled_at, created_at
-    ) VALUES (
-        1, 'Super', 'Admin', 'Super Admin', 'superadmin', 'superadmin@inventory.local', :hash, 1,
-        'active', 0, NULL, 1,
-        0, 0, NULL, NOW()
-    ) ON DUPLICATE KEY UPDATE
-        display_name = 'Super Admin',
-        username = 'superadmin',
-        email = 'superadmin@inventory.local',
-        password_hash = :hash_update,
-        role_id = 1,
-        status = 'active',
-        failed_login_attempts = 0,
-        locked_until = NULL,
-        session_version = 1,
-        must_change_password = 0,
-        is_recovery_account = 0,
-        disabled_at = NULL
-");
-$stmt->execute(['hash' => $hash, 'hash_update' => $hash]);
-
-$pdo->exec("DELETE FROM user_roles WHERE user_id = 1");
-$pdo->exec("
-    INSERT INTO user_roles (user_id, role_id, is_primary, assigned_at) VALUES
-    (1, 1, 1, NOW()),
-    (1, 2, 0, NOW()),
-    (1, 3, 0, NOW()),
-    (1, 4, 0, NOW())
-");
-echo "Seeded superadmin with credentials 'superadmin' / 'RetailMind@2026' with full role access\n";
+$pdo->exec('UPDATE users SET session_version = session_version + 1 WHERE user_id = 1');
 
 $pdo->exec("SET FOREIGN_KEY_CHECKS = 1");
 

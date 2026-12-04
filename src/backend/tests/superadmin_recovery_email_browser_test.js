@@ -45,7 +45,7 @@ const {chromium} = require('playwright');
             await page.goto(origin + '/?login=1');
             await page.locator('#landing-login-username').fill('theme_' + role);
             await page.locator('#landing-login-password').fill(data.password);
-            await Promise.all([page.waitForURL(url => !url.search.includes('login=1')), page.getByRole('button', {name: 'Log in', exact: true}).click()]);
+            await Promise.all([page.waitForURL(url => !url.search.includes('login=1'), {waitUntil: 'domcontentloaded'}), page.getByRole('button', {name: 'Log in', exact: true}).click()]);
         }
         const accountPath = '/components/user_manager/user_manager.php';
         await login('super_admin');
@@ -88,6 +88,9 @@ const {chromium} = require('playwright');
         const direct = await context.request.post(origin + accountPath, {form: {csrf_token: token, action: 'request_recovery_email', user_id: '2', email: 'replacement@example.test', current_password: data.password}});
         assert.equal(direct.status(), 422);
         assert.match((await direct.json()).error, /cannot be changed/);
+        await page.goto(origin + '/components/auth/user_info.php');
+        assert.equal(await page.getByLabel('Email address', {exact: true}).isEditable(), false,
+            'The profile form keeps the verified Super Administrator recovery address read-only');
         const noCsrf = await context.request.post(origin + accountPath, {form: {action: 'verify_recovery_email', user_id: '2', code}});
         assert.equal(noCsrf.status(), 403);
         // Log out before exercising the public recovery route.
@@ -108,6 +111,43 @@ const {chromium} = require('playwright');
         const adminToken = await page.locator('#userDrawerForm input[name="csrf_token"]').inputValue();
         const adminRequest = await context.request.post(origin + accountPath, {form: {csrf_token: adminToken, action: 'request_recovery_email', user_id: '1', email: 'admin@example.test', current_password: data.password}});
         assert.equal(adminRequest.status(), 422, 'Ordinary Administrators cannot call the registration endpoint');
+        await page.goto(origin + '/components/auth/user_info.php');
+        const address = page.getByLabel('Email address', {exact: true});
+        const originalAddress = await address.inputValue();
+        await page.getByLabel('New recovery email').fill('new-staff@example.test', {timeout: 2500});
+        await page.getByLabel('Current password', {exact: true}).fill(data.password);
+        await page.getByRole('button', {name: 'Send verification code', exact: true}).click();
+        const staffCode = page.getByLabel('Verification code', {exact: true});
+        await staffCode.waitFor();
+        assert.equal(await address.inputValue(), originalAddress, 'An unverified email does not replace the recovery email');
+        const staffMail = JSON.parse(fs.readFileSync(path.join(temp, 'mail.json')));
+        assert.equal(staffMail.email, 'new-staff@example.test');
+        await staffCode.fill(staffMail.message.match(/code is: (\d{6})/)[1]);
+        await page.getByRole('button', {name: 'Verify recovery email', exact: true}).click();
+        await page.locator('#rm-toast-stack').getByText('Recovery email verified and saved.', {exact: true}).waitFor();
+        assert.equal(await address.inputValue(), 'new-staff@example.test');
+        const recoveryContext = await browser.newContext({serviceWorkers: 'block'});
+        const recoveryPage = await recoveryContext.newPage();
+        await recoveryPage.goto(origin + '/?login=1');
+        const resetToken = await recoveryPage.locator('input[name="csrf_token"]').first().inputValue();
+        const forgotPath = '/components/auth/forgot_password.php';
+        const requested = await recoveryContext.request.post(origin + forgotPath, {form: {
+            csrf_token: resetToken, action: 'request_code', identity: 'new-staff@example.test',
+        }, maxRedirects: 0});
+        assert.equal(requested.status(), 303);
+        const outstandingCode = JSON.parse(fs.readFileSync(path.join(temp, 'mail.json'))).message.match(/code is: (\d{3} \d{3})/)[1];
+        await page.goto(origin + '/components/auth/change_password.php');
+        const changeToken = await page.locator('.cp-form input[name="csrf_token"]').inputValue();
+        const changed = await context.request.post(page.url(), {form: {
+            csrf_token: changeToken, current_password: data.password,
+            new_password: 'FixtureRotated135', confirm_password: 'FixtureRotated135',
+        }, maxRedirects: 0});
+        assert.equal(changed.status(), 302, 'Signed-in password change succeeds');
+        const afterRotation = await recoveryContext.request.post(origin + forgotPath, {form: {
+            csrf_token: resetToken, action: 'verify_code', code: outstandingCode,
+        }});
+        assert.match(await afterRotation.text(), /Invalid or expired 6-digit code/, 'Password rotation invalidates outstanding recovery codes');
+        await recoveryContext.close();
         assert.deepEqual(errors, []);
         console.log('Super Administrator recovery email browser: passed');
     } catch (error) { console.error(logs.slice(-4000)); throw error; }

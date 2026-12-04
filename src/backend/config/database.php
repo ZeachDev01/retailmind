@@ -34,7 +34,7 @@ $isLocalHost = $host === ''
     || $endsWith($host, '.local')
     || $endsWith($host, '.localhost')
     || $endsWith($host, '.test')
-    || is_tunnel_host($host);
+    || is_tunnel_request();
 
 $databaseEnv = strtolower((string)env('DATABASE_ENV', ''));
 $useHostedDatabase = $databaseEnv === 'hosted';

@@ -71,10 +71,10 @@ try {
         $import($db, __DIR__ . '/../database/sql/schema.sql');
         $import($db, __DIR__ . '/../database/sql/schema.sql');
         $assertRetired($db);
-        $accounts = $db->query('SELECT username, password_hash, must_change_password FROM users')->fetchAll();
+        $accounts = $db->query('SELECT username, password_hash, status, must_change_password FROM users')->fetchAll();
         $assert(count($accounts) === 1 && $accounts[0]['username'] === 'superadmin', 'Fresh schema.sql must seed only superadmin');
-        $assert(password_verify('RetailMind@2026', (string)($accounts[0]['password_hash'] ?? '')), 'Fresh superadmin password does not match');
-        $assert((int)($accounts[0]['must_change_password'] ?? 0) === 1, 'Fresh superadmin must change the seeded password');
+        $assert($accounts[0]['status'] === 'disabled' && $accounts[0]['password_hash'] === '', 'Fresh superadmin must not authenticate before offline provisioning');
+        $assert((int)$accounts[0]['must_change_password'] === 1, 'First sign-in must require a password change');
         $assert($db->query("SELECT r.role_name FROM users u JOIN roles r ON r.role_id=u.role_id WHERE u.username='superadmin'")->fetchColumn() === 'super_admin',
             'Fresh superadmin role cannot be resolved at login');
         $assert(true, 'Fresh Store scope is unavailable');

@@ -321,10 +321,14 @@ class CloudflareTunnelService
 
     public function isBinaryInstalled(): bool
     {
-        if ($this->getActiveMode() === 'ngrok') {
-            return is_file($this->binDir . '/ngrok.exe');
+        $installation = $this->getInstallation();
+        $binary = ($installation['mode'] ?? '') === 'ngrok' ? 'ngrok.exe' : basename($this->binPath);
+        if (PHP_OS_FAMILY === 'Windows' && ($installation['binary_scope'] ?? '') === 'program_files') {
+            $programFiles = getenv('ProgramW6432') ?: getenv('ProgramFiles');
+            return $programFiles !== false && is_file($programFiles . '/RetailMind Tunnel/' . $binary);
         }
-        return file_exists($this->binPath) && filesize($this->binPath) > 0;
+        $file = $this->binDir . '/' . $binary;
+        return is_file($file) && filesize($file) > 0;
     }
 
     public function ensureBinary(?string $downloadUrl = null): bool

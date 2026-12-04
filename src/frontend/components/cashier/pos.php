@@ -887,13 +887,13 @@ let checkoutConfirmed = false;
 let checkoutSubmitting = false;
 let posAudioContext = null;
 
-const quickProducts = <?= json_encode($quickProducts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+const quickProducts = <?= json_encode($quickProducts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
 const quickProductById = new Map(quickProducts.map(product => [Number(product.product_id), product]));
 <?php
 $catalogProducts = ($posShiftOpen && !$posRegisterLocked) ? $loadCatalogProducts() : [];
 $catalogEtag = '"' . hash('sha256', json_encode($catalogProducts, JSON_THROW_ON_ERROR)) . '"';
 ?>
-const posCatalogPreload = <?= json_encode($catalogProducts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+const posCatalogPreload = <?= json_encode($catalogProducts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
 const posCatalogEtag = <?= json_encode($catalogEtag) ?>;
 const skuInput = document.getElementById('sku-input');
 if (skuInput && window.matchMedia('(pointer: fine)').matches) skuInput.focus();

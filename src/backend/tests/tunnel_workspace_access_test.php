@@ -39,6 +39,7 @@ if (!isset($argv[1])) {
 [$script, $role, $scenario, $host] = $argv;
 $_SERVER['HTTP_HOST'] = $host;
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$_ENV['RETAILMIND_TUNNEL_HOST'] = $host === 'localhost' ? '' : $host;
 $_SERVER['SCRIPT_NAME'] = '/dashboard.php';
 $_SESSION = [];
 

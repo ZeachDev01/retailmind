@@ -77,9 +77,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // Serialize issuance for the account, including requests from other sessions.
             $pdo->beginTransaction();
-            $lock = $pdo->prepare("SELECT user_id FROM users WHERE user_id = ? AND status = 'active' AND is_recovery_account = 0 FOR UPDATE");
+            $lock = $pdo->prepare("SELECT TRIM(email) FROM users WHERE user_id = ? AND status = 'active' AND is_recovery_account = 0 AND role_id IS NOT NULL FOR UPDATE");
             $lock->execute([(int)$user['user_id']]);
-            if (!$lock->fetchColumn()) {
+            if ($lock->fetchColumn() !== $userEmail) {
                 throw new InvalidArgumentException('This account is no longer eligible for password recovery.');
             }
             $recentStmt = $pdo->prepare("SELECT TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age
@@ -102,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $challengeKey = bin2hex(random_bytes(32));
             $tokenHash = 'pin:' . hash_hmac('sha256', $pin, $challengeKey);
 
-            $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ? AND token_hash LIKE 'pin:%'")->execute([(int)$user['user_id']]);
+            $pdo->prepare('DELETE FROM password_reset_tokens WHERE user_id = ? AND expires_at < NOW()')->execute([(int)$user['user_id']]);
             $pdo->prepare('INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))')
                 ->execute([(int)$user['user_id'], $tokenHash]);
             $resetId = (int)$pdo->lastInsertId();
@@ -200,6 +200,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->beginTransaction();
+            $account = $pdo->prepare("SELECT user_id FROM users WHERE user_id = ? AND status = 'active' AND is_recovery_account = 0 AND role_id IS NOT NULL FOR UPDATE");
+            $account->execute([$verifiedUserId]);
+            if (!$account->fetchColumn()) {
+                throw new DomainException('This reset code has already been used or expired.');
+            }
             $consume = $pdo->prepare("UPDATE password_reset_tokens SET used_at = NOW() WHERE reset_id = ? AND user_id = ? AND token_hash LIKE 'pin:%' AND used_at IS NULL AND expires_at >= NOW()");
             $consume->execute([$verifiedResetId, $verifiedUserId]);
             if ($consume->rowCount() !== 1) {
@@ -208,6 +213,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $pdo->prepare('UPDATE users SET password_hash = ?, password_changed_at = NOW(), must_change_password = 0, session_version = session_version + 1, failed_login_attempts = 0, locked_until = NULL WHERE user_id = ?')
                 ->execute([password_hash($password, PASSWORD_DEFAULT), $verifiedUserId]);
+            $pdo->prepare('DELETE FROM password_reset_tokens WHERE user_id = ? AND reset_id <> ?')->execute([$verifiedUserId, $verifiedResetId]);
 
             log_activity(
                 $pdo,

@@ -12,7 +12,7 @@ if ($token !== '' && !preg_match('/^[0-9]{6}$/D', $token)) {
         JOIN users u ON u.user_id = pr.user_id
         JOIN roles r ON r.role_id = u.role_id
         WHERE pr.token_hash = ? AND pr.used_at IS NULL AND pr.expires_at >= NOW()
-          AND u.is_recovery_account = 0
+          AND u.is_recovery_account = 0 AND u.status = 'active'
         LIMIT 1");
     $stmt->execute([hash('sha256', $token)]);
     $reset = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -30,6 +30,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         try {
             $pdo->beginTransaction();
+            $account = $pdo->prepare("SELECT user_id FROM users WHERE user_id = ? AND is_recovery_account = 0 AND status = 'active' AND role_id IS NOT NULL FOR UPDATE");
+            $account->execute([(int)$reset['user_id']]);
+            if (!$account->fetchColumn()) {
+                throw new DomainException('This reset link is invalid or expired.');
+            }
             $consume = $pdo->prepare('UPDATE password_reset_tokens SET used_at = NOW() WHERE reset_id = ? AND used_at IS NULL AND expires_at >= NOW()');
             $consume->execute([(int)$reset['reset_id']]);
             if ($consume->rowCount() !== 1) {
@@ -37,6 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $pdo->prepare('UPDATE users SET password_hash = ?, password_changed_at = NOW(), must_change_password = 0, session_version = session_version + 1, failed_login_attempts = 0, locked_until = NULL WHERE user_id = ?')
                 ->execute([password_hash($password, PASSWORD_DEFAULT), (int)$reset['user_id']]);
+            $pdo->prepare('DELETE FROM password_reset_tokens WHERE user_id = ? AND reset_id <> ?')->execute([(int)$reset['user_id'], (int)$reset['reset_id']]);
             log_activity(
                 $pdo,
                 (int)$reset['user_id'],

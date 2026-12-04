@@ -193,6 +193,9 @@ final class UserLifecycleService
             $params[] = $userId;
             $statement = $this->pdo->prepare('UPDATE users SET ' . implode(', ', $parts) . ' WHERE user_id = ?');
             $statement->execute($params);
+            if ($rolesChanged) {
+                $this->pdo->prepare('DELETE FROM password_reset_tokens WHERE user_id = ?')->execute([$userId]);
+            }
             $this->syncUserRoles($userId, $targetRoles, $targetRole);
 
             $after = $this->get($userId);
@@ -201,10 +204,10 @@ final class UserLifecycleService
         });
     }
 
-    public function requestRecoveryEmail(int $actorId, string $actorRole, string $email, string $password, array &$challenge, callable $deliver): void
+    public function requestRecoveryEmail(int $actorId, string $actorRole, string $email, string $password, array &$challenge, callable $deliver, bool $staffProfile = false): void
     {
         $user = $this->get($actorId);
-        $this->requireRecoveryEmailSetup($actorRole, $user);
+        $this->requireRecoveryEmailSetup($actorRole, $user, $staffProfile);
         $now = time();
         if (($challenge['sent_at'] ?? 0) > $now - 60) {
             throw new InvalidArgumentException('Please wait 60 seconds before requesting another code.');
@@ -236,7 +239,7 @@ final class UserLifecycleService
         ];
     }
 
-    public function verifyRecoveryEmail(int $actorId, string $actorRole, string $code, array &$challenge): array
+    public function verifyRecoveryEmail(int $actorId, string $actorRole, string $code, array &$challenge, bool $staffProfile = false): array
     {
         if (($challenge['user_id'] ?? 0) !== $actorId || ($challenge['expires_at'] ?? 0) <= time()
             || ($challenge['attempts'] ?? 0) >= 5 || !isset($challenge['code_hash'])) {
@@ -246,29 +249,41 @@ final class UserLifecycleService
         if (!preg_match('/^[0-9]{6}$/D', $code) || !hash_equals($challenge['code_hash'], hash('sha256', $code))) {
             throw new InvalidArgumentException('Incorrect verification code. Check your inbox or request a new code.');
         }
-        $after = $this->transaction(function () use ($actorId, $actorRole, $challenge): array {
+        $after = $this->transaction(function () use ($actorId, $actorRole, $challenge, $staffProfile): array {
             $user = $this->get($actorId, true);
-            $this->requireRecoveryEmailSetup($actorRole, $user);
+            $this->requireRecoveryEmailSetup($actorRole, $user, $staffProfile);
             if (!hash_equals($challenge['password_fingerprint'], hash('sha256', (string)$user['password_hash']))
                 || $challenge['session_version'] !== (int)$user['session_version']) {
                 throw new InvalidArgumentException('Your account security changed. Request a new verification code.');
             }
-            $statement = $this->pdo->prepare("UPDATE users SET email = ? WHERE user_id = ? AND (email IS NULL OR TRIM(email) = '')");
+            $statement = $this->pdo->prepare('UPDATE users SET email = ? WHERE user_id = ?'
+                . ($staffProfile ? '' : " AND (email IS NULL OR TRIM(email) = '')"));
             $statement->execute([$challenge['email'], $actorId]);
             if ($statement->rowCount() !== 1) {
                 throw new DomainException('This account already has an email address. It cannot be changed.');
             }
+            $this->pdo->prepare('DELETE FROM password_reset_tokens WHERE user_id = ?')->execute([$actorId]);
             $after = $this->get($actorId);
-            $this->audit($actorId, $actorRole, 'Super Administrator recovery email verified', $actorId,
-                ['email' => $user['email']], ['email' => $after['email'], 'role' => 'super_admin']);
+            $action = $staffProfile ? 'Staff recovery email verified' : 'Super Administrator recovery email verified';
+            $this->audit($actorId, $actorRole, $action, $actorId,
+                ['email' => $user['email'], 'role' => $user['role_name']],
+                ['email' => $after['email'], 'role' => $user['role_name']]);
             return $after;
         });
         $challenge = [];
         return $after;
     }
 
-    private function requireRecoveryEmailSetup(string $actorRole, array $user): void
+    private function requireRecoveryEmailSetup(string $actorRole, array $user, bool $staffProfile): void
     {
+        if ($staffProfile) {
+            if (!in_array($actorRole, ['admin', 'inventory_manager', 'cashier'], true)
+                || !in_array($user['role_name'], ['admin', 'inventory_manager', 'cashier'], true)
+                || (bool)$user['is_recovery_account'] || $user['status'] !== 'active') {
+                throw new DomainException('Recovery email changes are unavailable in this Workspace.');
+            }
+            return;
+        }
         if ($actorRole !== 'super_admin' || $user['role_name'] !== 'super_admin'
             || (bool)$user['is_recovery_account'] || $user['status'] !== 'active') {
             throw new DomainException('Only the primary Super Administrator can set its own recovery email.');
@@ -304,6 +319,7 @@ final class UserLifecycleService
                     );
                 }
                 $statement->execute([$status, $userId]);
+                $this->pdo->prepare('DELETE FROM password_reset_tokens WHERE user_id = ?')->execute([$userId]);
             }
             $after = $this->get($userId);
             $after['pending_duties'] = $this->pendingDuties($userId);
@@ -333,6 +349,7 @@ final class UserLifecycleService
                     must_change_password = 1, session_version = session_version + 1 WHERE user_id = ?'
             );
             $statement->execute([$passwordHash, $userId]);
+            $this->pdo->prepare('DELETE FROM password_reset_tokens WHERE user_id = ?')->execute([$userId]);
             $this->audit($actorId, $actorRole, 'Password reset', $userId, null, [
                 'target_role' => $before['role_name'],
                 'roles' => $before['roles'],

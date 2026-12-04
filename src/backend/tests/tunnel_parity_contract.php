@@ -35,6 +35,7 @@ foreach (['current_role', 'current_roles', 'current_workspace_roles'] as $functi
 }
 
 $serverKeys = ['HTTP_HOST', 'SERVER_NAME', 'HTTP_X_FORWARDED_HOST', 'HTTP_X_FORWARDED_FOR', 'HTTP_CF_RAY', 'HTTP_CF_CONNECTING_IP', 'HTTP_CF_VISITOR', 'RETAILMIND_REMOTE'];
+$serverKeys[] = 'REMOTE_ADDR';
 $resetEnv = static function () use ($serverKeys): void {
     foreach ($serverKeys as $key) {
         unset($_SERVER[$key], $_ENV[$key]);
@@ -44,10 +45,10 @@ $resetEnv = static function () use ($serverKeys): void {
 
 echo "\n=== 1. Tunnel host detection ===\n";
 
-foreach (['store.trycloudflare.com', 'abc.ngrok-free.app', 'abc.ngrok.io', 'abc.loca.lt', 'abc.lhr.life', 'abc.localtunnel.me'] as $tunnelHost) {
-    $assert(is_tunnel_host($tunnelHost), "{$tunnelHost} is a tunnel host");
-    $assert(is_tunnel_host(strtoupper($tunnelHost) . ':8443'), "{$tunnelHost} with port and casing is a tunnel host");
-}
+$_ENV['RETAILMIND_TUNNEL_HOST'] = 'store.trycloudflare.com';
+$assert(is_tunnel_host('STORE.TRYCLOUDFLARE.COM:8443'), 'Configured tunnel matches by exact hostname, regardless of case or port');
+$assert(!is_tunnel_host('other.trycloudflare.com'), 'Another hostname on the same tunnel provider is not approved');
+
 
 $assert(!is_tunnel_host('localhost'), 'localhost is not a tunnel host');
 $assert(!is_tunnel_host('192.168.1.20'), 'LAN address is not a tunnel host');
@@ -57,15 +58,17 @@ echo "\n=== 2. Tunnel requests are local, not remote ===\n";
 
 $resetEnv();
 $_SERVER['HTTP_HOST'] = 'store.trycloudflare.com';
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $assert(is_tunnel_request(), 'Tunnel request is detected as tunnel');
 $assert(!is_remote_request(), 'Tunnel request is not remote');
 
 $resetEnv();
 $_SERVER['HTTP_X_FORWARDED_HOST'] = 'store.trycloudflare.com';
-$assert(!is_remote_request(), 'Forwarded tunnel host is not remote');
+$assert(is_remote_request(), 'A forwarded tunnel hostname alone cannot authorize a tunnel request');
 
 $resetEnv();
 $_SERVER['HTTP_HOST'] = 'store.trycloudflare.com';
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $_SERVER['HTTP_CF_RAY'] = '8d1234567890abcd-NRT';
 $_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.9';
 $assert(!is_remote_request(), 'Tunnel host wins over Cloudflare edge headers');
@@ -118,7 +121,7 @@ $denialFile = __DIR__ . '/../includes/access_denied.php';
 $assert(is_file($denialFile), 'Shared access-denied surface exists');
 $assert(str_contains($bootstrapCode, 'function is_tunnel_host('), 'is_tunnel_host lives in bootstrap');
 $assert(str_contains($bootstrapCode, 'is_tunnel_request()) {'), 'Remote detection short-circuits tunnel requests');
-$assert(str_contains($databaseCode, 'is_tunnel_host($host)'), 'Database host classification reuses the tunnel helper');
+$assert(str_contains($databaseCode, 'is_tunnel_request()'), 'Database host classification reuses the trusted ingress helper');
 
 $assert(str_contains($authCode, "function require_any_capability("), 'Capability gate exists');
 

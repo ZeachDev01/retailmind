@@ -385,6 +385,18 @@ final class GCashExchangeReview
                 throw new DomainException('Cannot clear or resolve exchange without an accepted responsible role on file.', 422);
             }
 
+            $actorRole = function_exists('current_role') ? current_role() : null;
+            if ($actorRole === null) {
+                $userStmt = $this->pdo->prepare('SELECT r.role_name FROM users u JOIN roles r ON u.role_id = r.role_id WHERE u.user_id = ?');
+                $userStmt->execute([$actorId]);
+                $actorRole = (string)$userStmt->fetchColumn();
+            }
+            if ($action === 'complete' && $actorRole !== 'admin'
+                && ($actorRole !== 'cashier' || ($tx['responsible_role'] ?? 'cashier') !== 'cashier'
+                    || $actorId !== (int)($tx['responsible_user_id'] ?? $tx['cashier_id']))) {
+                throw new DomainException('Only the responsible Cashier or an Administrator can complete this exchange.', 403);
+            }
+
             $type = $tx['transaction_type'];
             $principal = (int)round((float)$tx['amount']);
             $feeMethodStr = $tx['fee_method'] === 'wallet' ? 'Fee via GCash' : 'Fee in cash';
@@ -434,8 +446,10 @@ final class GCashExchangeReview
                     $walletFinding = $priorConfirmedWallet ? 'Wallet transfer confirmed in GCash app at entry' : 'Wallet transfer confirmed in GCash app';
                 }
 
-                $cashCheckedBy = !empty($data['cash_checked_by']) ? (int)$data['cash_checked_by'] : ($priorConfirmedCash ? (int)$tx['cashier_id'] : $actorId);
-                $walletCheckedBy = !empty($data['wallet_checked_by']) ? (int)$data['wallet_checked_by'] : ($priorConfirmedWallet ? (int)$tx['cashier_id'] : $actorId);
+                $cashCheckedBy = $actorRole === 'admin' && !empty($data['cash_checked_by'])
+                    ? (int)$data['cash_checked_by'] : ($priorConfirmedCash ? (int)$tx['cashier_id'] : $actorId);
+                $walletCheckedBy = $actorRole === 'admin' && !empty($data['wallet_checked_by'])
+                    ? (int)$data['wallet_checked_by'] : ($priorConfirmedWallet ? (int)$tx['cashier_id'] : $actorId);
                 $refRaw = trim((string)($data['reference'] ?? $data['reference_number'] ?? ''));
                 if (!$priorConfirmedWallet) {
                     if ($refRaw === '') {
@@ -467,14 +481,18 @@ final class GCashExchangeReview
                 $recordedCashDelta = $targetCashDelta;
                 $recordedWalletDelta = $targetWalletDelta;
                 $completionAdjustmentId = null;
-                $currentSession = $this->custody->getCurrentSession();
+                $currentSession = $this->custody->lockCurrentSession();
+                $remainingCash = round($targetCashDelta - (float)$tx['service_cash_delta'], 2);
+                $remainingWallet = round($targetWalletDelta - (float)$tx['wallet_delta'], 2);
+                $hasRemainingMovement = $remainingCash != 0.0 || $remainingWallet != 0.0;
+                if ($hasRemainingMovement && !$currentSession) {
+                    throw new DomainException('Open a GCash service session before completing the remaining money movements.', 422);
+                }
+                if ($hasRemainingMovement && $actorRole === 'cashier' && $actorId !== (int)$currentSession['cashier_id']) {
+                    throw new DomainException('Only the current GCash Cashier or an Administrator can complete the remaining money movements.', 403);
+                }
                 if ($currentSession && (int)$currentSession['session_id'] !== (int)$tx['session_id']) {
-                    $remainingCash = round($targetCashDelta - (float)$tx['service_cash_delta'], 2);
-                    $remainingWallet = round($targetWalletDelta - (float)$tx['wallet_delta'], 2);
-                    if ($remainingCash != 0.0 || $remainingWallet != 0.0) {
-                        if ($actorId !== (int)$currentSession['cashier_id'] && $this->resolveEligibleRole($actorId) !== 'admin') {
-                            throw new DomainException('Only the current GCash Cashier or an Administrator can complete the remaining money movements.', 403);
-                        }
+                    if ($hasRemainingMovement) {
                         $expected = $this->custody->calculateSessionExpected((int)$currentSession['session_id']);
                         if ($expected['expected_service_cash'] + $remainingCash < 0 || $expected['expected_wallet_balance'] + $remainingWallet < 0) {
                             throw new DomainException('Insufficient service cash or wallet balance to complete this held exchange.', 422);
@@ -493,8 +511,6 @@ final class GCashExchangeReview
                     }
                     $recordedCashDelta = (float)$tx['service_cash_delta'];
                     $recordedWalletDelta = (float)$tx['wallet_delta'];
-                } elseif (!$currentSession && ((float)$tx['service_cash_delta'] !== $targetCashDelta || (float)$tx['wallet_delta'] !== $targetWalletDelta)) {
-                    throw new DomainException('Open a GCash service session before completing the remaining money movements.', 422);
                 }
 
                 $updateStmt = $this->pdo->prepare(
@@ -566,10 +582,6 @@ final class GCashExchangeReview
                     'verification_status' => 'Completed',
                 ];
             } else {
-                $userStmt = $this->pdo->prepare('SELECT r.role_name FROM users u JOIN roles r ON u.role_id = r.role_id WHERE u.user_id = ?');
-                $userStmt->execute([$actorId]);
-                $storedRole = (string)$userStmt->fetchColumn();
-                $actorRole = (function_exists('current_role') ? current_role() : null) ?? $storedRole;
                 if ($actorRole === 'admin' || $actorRole === 'super_admin') {
                     throw new DomainException('Cancellation authority belongs to the responsible Cashier in Cashier Workspace; Administrator has no cancellation authority.');
                 }

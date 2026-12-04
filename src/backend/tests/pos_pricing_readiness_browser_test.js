@@ -34,7 +34,7 @@ function query(code) {
         query(`$p->exec("UPDATE products SET product_name='Unpriced milk',unit_price=0,cost_price=0,cost_known=0 WHERE product_id=1");
             $p->exec("INSERT INTO products (product_id,sku,barcode,product_name,unit_price,cost_price,cost_known) VALUES
                 (2,'MISSING','MISSING','Missing cost',25,0,0),
-                (3,'FREE','FREE','Confirmed free goods',25,0,1),
+                (3,'FREE','FREE','Confirmed free goods <large>',25,0,1),
                 (4,'BATCH','BATCH','Recorded batch cost',25,0,0),
                 (5,'FALLBACK','FALLBACK','Saved product cost',25,10,1)");
             $p->exec('INSERT INTO inventory (product_id,quantity_on_hand) VALUES (2,12),(3,12),(4,12),(5,12)');
@@ -61,6 +61,15 @@ function query(code) {
         await Promise.all([page.waitForURL(url => !url.search.includes('login=1')), page.getByRole('button', {name: 'Log in', exact: true}).click()]);
         await page.goto(origin + '/components/cashier/pos.php');
         await page.locator('.quick-product-card[data-product-id="1"]').waitFor();
+        const productName = 'Confirmed free goods <large>';
+        assert.equal(
+            await page.locator('.quick-product-card[data-product-id="3"] .quick-product-name').textContent(),
+            productName,
+            'POS displays Product names containing angle brackets literally'
+        );
+        assert.equal(await page.locator('script:not([src])').evaluateAll(
+            (scripts, name) => scripts.some(script => script.textContent.includes(name)), productName
+        ), false, 'POS does not place raw Product markup inside an inline script');
         const csrf = await page.locator('#checkout-form [name=csrf_token]').inputValue();
         const scan = (code, form = null) => page.request.post(origin + '/components/cashier/pos.php', {
             form: {action: 'scan_lookup', code, csrf_token: csrf, quantities: '{}', ...(form ? {selling_form: form} : {})}

@@ -44,6 +44,9 @@ Options -Indexes
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteRule (^|/)\.(?:git|svn|hg|env)(?:/|$) - [F,L]
+    RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,NC,L]
+    RewriteRule ^(?:docs|designs|node_modules|output|outputs|test-results|tmp)(?:/|$) - [F,NC,L]
+    RewriteRule ^[^/]+\.(?:bat|cjs|docx|md|pdf|ps1|sh|ts)$ - [F,NC,L]
     RewriteRule ^backend(?:/|$) - [F,L]
     RewriteRule ^src/(?:backend|vendor|storage)(?:/|$) - [F,L]
     RewriteRule ^assets/bootstrap(?:/|$) - [F,L]

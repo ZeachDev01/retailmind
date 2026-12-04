@@ -55,6 +55,7 @@ $expectUniqueRejected = static function (callable $operation, string $message) u
 
 try {
     $pdo = new PDO('sqlite::memory:');
+    $pdo->exec('CREATE TABLE password_reset_tokens (reset_id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL)');
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->exec("CREATE TABLE branches (
         branch_id INTEGER PRIMARY KEY AUTOINCREMENT,

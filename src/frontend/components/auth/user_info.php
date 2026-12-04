@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../../backend/includes/auth.php';
 require_once __DIR__ . '/../../../backend/includes/functions.php';
 
 use App\Services\ProfileImageStorage;
+use App\Services\UserLifecycleService;
 
 if (!is_logged_in()) {
     header('Location: ' . app_url('?login=1'));
@@ -17,6 +18,9 @@ $message = '';
 $messageClass = '';
 $profileValues = null;
 $fieldErrors = [];
+$actorRole = (string)current_role();
+$canChangeRecoveryEmail = in_array($actorRole, ['admin', 'inventory_manager', 'cashier'], true)
+    && !in_array('super_admin', $_SESSION['roles'] ?? [], true);
 
 function account_format_datetime(?string $value): string
 {
@@ -45,7 +49,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify();
     $action = (string)($_POST['action'] ?? 'update_profile');
 
-    if (in_array($action, ['replace_profile_image', 'remove_profile_image'], true)) {
+    if ($canChangeRecoveryEmail && in_array($action, ['request_recovery_email', 'verify_recovery_email'], true)) {
+        $lifecycle = new UserLifecycleService($pdo, role_capability_policy());
+        $_SESSION['_profile_recovery_email_challenge'] ??= [];
+        $challenge = &$_SESSION['_profile_recovery_email_challenge'];
+        $actorId = (int)$_SESSION['user_id'];
+        try {
+            if ($action === 'request_recovery_email') {
+                $lifecycle->requestRecoveryEmail($actorId, $actorRole, (string)($_POST['email'] ?? ''),
+                    (string)($_POST['current_password'] ?? ''), $challenge,
+                    static fn(string $email, string $code): bool => send_email_notification(
+                        $email,
+                        'RetailMind recovery email verification',
+                        "Your RetailMind recovery email verification code is: {$code}\n\nThis code expires in 15 minutes. If you did not request this, do not share this code."
+                    ), staffProfile: true);
+                $message = 'Verification code sent. Enter it to save the new recovery email.';
+            } else {
+                $lifecycle->verifyRecoveryEmail($actorId, $actorRole, trim((string)($_POST['code'] ?? '')), $challenge, staffProfile: true);
+                $message = 'Recovery email verified and saved.';
+            }
+            $messageClass = 'tag-success';
+        } catch (DomainException | InvalidArgumentException $exception) {
+            $message = $exception->getMessage();
+            $messageClass = 'tag-warning';
+        } catch (Throwable $exception) {
+            $message = \App\Support\OperatorAlert::message($exception, 'The recovery email could not be saved or sent. Check email settings and try again.');
+            $messageClass = 'tag-warning';
+        }
+    } elseif (in_array($action, ['replace_profile_image', 'remove_profile_image'], true)) {
         if (!can_manage_own_profile_image()
             || isset($_POST['user_id']) || isset($_GET['user_id'])
         ) {
@@ -112,30 +143,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-    } else {
+    } elseif ($action === 'update_profile') {
         $firstName = trim((string)($_POST['first_name'] ?? ''));
         $lastName = trim((string)($_POST['last_name'] ?? ''));
         $displayName = trim($firstName . ' ' . $lastName);
-        $email = trim((string)($_POST['email'] ?? ''));
-        $emailValue = $email === '' ? null : $email;
-        $profileValues = ['first_name' => $firstName, 'last_name' => $lastName, 'email' => $email];
+        $profileValues = ['first_name' => $firstName, 'last_name' => $lastName];
 
         if ($firstName === '') $fieldErrors['first_name'] = 'First name is required.';
         elseif (mb_strlen($firstName, 'UTF-8') > 50) $fieldErrors['first_name'] = 'Use 50 characters or fewer.';
         if (mb_strlen($lastName, 'UTF-8') > 50) $fieldErrors['last_name'] = 'Use 50 characters or fewer.';
         if (mb_strlen($displayName, 'UTF-8') > 100) $fieldErrors['first_name'] = 'Keep the display name under 101 characters.';
-        if (mb_strlen($email, 'UTF-8') > 100) {
-            $fieldErrors['email'] = 'Use 100 characters or fewer for your email.';
-        } elseif ($emailValue !== null && !filter_var($emailValue, FILTER_VALIDATE_EMAIL)) {
-            $fieldErrors['email'] = 'Enter a valid email address.';
-        }
         if ($fieldErrors) {
             $message = 'Check the highlighted fields and save again.';
             $messageClass = 'tag-warning';
         } else {
             try {
-                $stmt = $pdo->prepare('UPDATE users SET first_name = ?, last_name = ?, display_name = ?, email = ? WHERE user_id = ?');
-                $stmt->execute([$firstName, $lastName, $displayName, $emailValue, (int)$_SESSION['user_id']]);
+                $stmt = $pdo->prepare('UPDATE users SET first_name = ?, last_name = ?, display_name = ? WHERE user_id = ?');
+                $stmt->execute([$firstName, $lastName, $displayName, (int)$_SESSION['user_id']]);
                 $_SESSION['display_name'] = $displayName;
                 log_activity(
                     $pdo,
@@ -144,12 +168,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'Users',
                     (int)$_SESSION['user_id'],
                     null,
-                    ['first_name' => $firstName, 'last_name' => $lastName, 'email' => $emailValue]
+                    ['first_name' => $firstName, 'last_name' => $lastName]
                 );
                 $message = 'Profile information updated.';
                 $messageClass = 'tag-success';
             } catch (PDOException $e) {
-                $message = 'Unable to update profile. Email may already be used by another account.';
+                $message = 'Unable to update profile.';
                 $messageClass = 'tag-warning';
             }
         }
@@ -276,15 +300,45 @@ $passwordStatus = (int)$account['must_change_password'] === 1 ? 'Change required
                             <input type="text" id="last_name" name="last_name" autocomplete="family-name" maxlength="50" value="<?= htmlspecialchars($profileValues['last_name'] ?? (string)($account['last_name'] ?? '')) ?>"<?= isset($fieldErrors['last_name']) ? ' aria-invalid="true" aria-describedby="last-name-error"' : '' ?>>
                             <?php if (isset($fieldErrors['last_name'])): ?><small class="field-error" id="last-name-error"><?= htmlspecialchars($fieldErrors['last_name']) ?></small><?php endif; ?>
                         </div>
-                        <div class="form-group full<?= isset($fieldErrors['email']) ? ' invalid' : '' ?>">
+                        <div class="form-group full">
                             <label for="email">Email address</label>
-                            <input type="email" id="email" name="email" autocomplete="email" spellcheck="false" maxlength="100" value="<?= htmlspecialchars((string)($profileValues['email'] ?? $account['email'] ?? '')) ?>" placeholder="name@example.com"<?= isset($fieldErrors['email']) ? ' aria-invalid="true" aria-describedby="email-error"' : '' ?>>
-                            <?php if (isset($fieldErrors['email'])): ?><small class="field-error" id="email-error"><?= htmlspecialchars($fieldErrors['email']) ?></small><?php endif; ?>
+                            <input type="email" id="email" value="<?= htmlspecialchars((string)($account['email'] ?? '')) ?>" readonly>
                         </div>
                         <div class="full profile-save-row">
                             <button class="btn btn-primary" type="submit">Save Details</button>
                         </div>
                     </form>
+                    <?php if ($canChangeRecoveryEmail): ?>
+                        <form method="post" class="form-grid profile-details-form">
+                            <?= csrf_field() ?>
+                            <h3 class="full">Change recovery email</h3>
+                            <input type="hidden" name="action" value="request_recovery_email">
+                            <div class="form-group">
+                                <label for="new-recovery-email">New recovery email</label>
+                                <input type="email" id="new-recovery-email" name="email" autocomplete="email" maxlength="100" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="recovery-email-password">Current password</label>
+                                <input type="password" id="recovery-email-password" name="current_password" autocomplete="current-password" required>
+                            </div>
+                            <div class="full profile-save-row">
+                                <button type="submit" class="btn btn-secondary">Send verification code</button>
+                            </div>
+                        </form>
+                        <?php if (isset($_SESSION['_profile_recovery_email_challenge']['email'])): ?>
+                            <form method="post" class="form-grid profile-details-form">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="action" value="verify_recovery_email">
+                                <div class="form-group full">
+                                    <label for="recovery-email-code">Verification code</label>
+                                    <input id="recovery-email-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+                                </div>
+                                <div class="full profile-save-row">
+                                    <button type="submit" class="btn btn-primary">Verify recovery email</button>
+                                </div>
+                            </form>
+                        <?php endif; ?>
+                    <?php endif; ?>
                 </section>
 
                 <section class="dashboard-section account-details-card">
