@@ -1910,6 +1910,7 @@ CREATE TABLE ml_jobs (
     completed_at DATETIME NULL,
     lease_expires_at DATETIME NULL,
     attempts INT NOT NULL DEFAULT 0,
+    training_checkpoints TINYINT UNSIGNED NULL,
     operator_message VARCHAR(255) NULL COMMENT 'Safe user-facing message',
     diagnostic_reference TEXT NULL COMMENT 'Technical failure details',
     INDEX (status, queued_at),
@@ -2229,3 +2230,4 @@ INSERT INTO schema_migrations (migration_key,description) VALUES ('202611240001_
 INSERT INTO schema_migrations (migration_key,description) VALUES ('202611260001_cashier_login_sessions','Track one active cashier login and device transfer approval') ON DUPLICATE KEY UPDATE description=VALUES(description);
 INSERT INTO schema_migrations (migration_key,description) VALUES ('202611300001_shift_email_deliveries','Durable bounded shift reminder dispatch and provider evidence') ON DUPLICATE KEY UPDATE description=VALUES(description);
 INSERT INTO schema_migrations (migration_key,description) VALUES ('202612010001_resolve_legacy_training_readiness','Resolve obsolete forecasting history notifications') ON DUPLICATE KEY UPDATE description=VALUES(description);
+INSERT INTO schema_migrations (migration_key,description) VALUES ('202612040001_training_checkpoints','Track completed model training checkpoints') ON DUPLICATE KEY UPDATE description=VALUES(description);

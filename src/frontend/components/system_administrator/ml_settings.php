@@ -2,6 +2,46 @@
 require_once __DIR__ . '/../../../backend/includes/auth.php';
 require_capability(\App\Authorization\RoleCapabilityPolicy::CONFIGURE_TRAINING_SETTINGS);
 
+$jobService = new \App\Services\MlJobService($pdo);
+$jobProgress = static function (array $job): array {
+    $status = $job['status'];
+    $steps = $status === 'succeeded' ? 7 : min(6, max(0, (int)($job['training_checkpoints'] ?? 0)));
+    $phase = match ($status) {
+        'queued' => 'Waiting for the background worker',
+        'running' => match ($steps) {
+            0 => 'Loading sales history',
+            1 => 'Preparing training data',
+            2, 3, 4 => 'Evaluating historical window ' . ($steps - 1) . ' of 3',
+            5 => 'Fitting the final model',
+            6 => 'Saving the model and results',
+        },
+        'succeeded' => 'Training complete',
+        default => 'Training failed',
+    };
+    return ['status' => $status, 'percent' => (int)round($steps * 100 / 7), 'phase' => $phase];
+};
+
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['training_status'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    $jobId = filter_input(INPUT_GET, 'training_status', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    try {
+        $job = $jobId ? $jobService->getJobStatus($jobId) : [];
+    } catch (RuntimeException $exception) {
+        if ($exception->getMessage() !== 'Job not found.') {
+            throw $exception;
+        }
+        $job = [];
+    }
+    if (($job['trigger_type'] ?? '') !== 'model_retraining') {
+        http_response_code(404);
+        echo json_encode(['error' => 'Training job not found.']);
+    } else {
+        echo json_encode($jobProgress($job));
+    }
+    exit;
+}
+
 $message = '';
 $messageClass = '';
 $governance = new \App\Forecasting\StoreModelGovernanceService($pdo);
@@ -16,7 +56,6 @@ $isHostedReplay = !$isLocalDemo
     && !empty(json_decode((string)$demoMetadata, true)['replay']);
 $latestCandidate = $pdo->query("SELECT model_version, metrics_json FROM model_training_runs
     WHERE status='completed' ORDER BY training_run_id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-$jobService = new \App\Services\MlJobService($pdo);
 $trainingJobs = $jobService->getRecentTrainingJobs();
 $trainingJob = $trainingJobs[0] ?? null;
 $isTraining = in_array($trainingJob['status'] ?? '', ['queued', 'running'], true);
@@ -39,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
             $trainingJob = $jobService->getJobStatus($jobId);
             $trainingJobs = $jobService->getRecentTrainingJobs();
             $isTraining = true;
-            $message = 'Training queued. Job #' . $jobId . '. This page refreshes while the background worker trains and evaluates the candidate.';
+            $message = 'Training queued. Job #' . $jobId . '.';
         } else {
             require_capability(\App\Authorization\RoleCapabilityPolicy::APPROVE_MODELS);
             $version = (string)($_POST['model_version'] ?? '');
@@ -161,7 +200,7 @@ $approvedVersion = (string)($pdo->query("SELECT setting_value FROM platform_sett
         <?php forecast_workflow('train'); ?>
         <?php
         if ($isTraining) {
-            forecast_status_summary('Training ' . (($trainingJob['status'] ?? '') === 'queued' ? 'queued' : 'in progress'), 'Results are not ready yet.', 'Wait for this job to finish. This page refreshes automatically.');
+            forecast_status_summary('Training requested', 'The background worker trains and evaluates the candidate.', 'Follow the training progress below.');
         } elseif (($trainingJob['status'] ?? '') === 'failed') {
             forecast_status_summary('Latest training attempt failed', 'The worker could not complete the latest job.', 'Review the training history and worker status before retrying. Any earlier model keeps its existing approval status.');
         } elseif (!$latestCandidate) {
@@ -210,7 +249,11 @@ $approvedVersion = (string)($pdo->query("SELECT setting_value FROM platform_sett
                             forecast_help('overview-training-requirements', $eligibilityHelp, 'About training requirements');
                             ?>
                         </div>
-                        <p class="ml-readiness-count"><?= count($eligibleTrainingProducts) ?> of <?= count($trainingReadiness) ?> Products ready</p>
+                        <?php if ($isLocalDemo): ?>
+                            <p class="ml-readiness-note">Training uses the imported Demo sales history.</p>
+                        <?php else: ?>
+                            <p class="ml-readiness-count"><?= count($eligibleTrainingProducts) ?> of <?= count($trainingReadiness) ?> Products ready</p>
+                        <?php endif; ?>
                         <?php if (!$isLocalDemo && !$isHostedReplay): ?>
                             <p class="ml-readiness-note"><?= $eligibleTrainingProducts === [] ? 'No Products meet the training requirements yet.' : 'Training uses ready Products only.' ?></p>
                         <?php endif; ?>
@@ -218,14 +261,18 @@ $approvedVersion = (string)($pdo->query("SELECT setting_value FROM platform_sett
                     <form class="ml-action-form" method="post">
                         <?= csrf_field() ?>
                         <button class="btn" type="submit" name="action" value="train" <?= $isTraining || $isHostedReplay || (!$isLocalDemo && !$isHostedReplay && $eligibleTrainingProducts === []) ? 'disabled' : '' ?>>
-                            <?= $isTraining ? 'Training in progress…' : 'Train candidate model' ?>
+                            <?= $isTraining ? 'Training in progressâ€¦' : 'Train candidate model' ?>
                         </button>
                     </form>
                 </div>
                 <div class="ml-training-status" aria-label="Training status">
-                    <div class="ml-job-status" role="status" aria-live="polite">
+                    <div class="ml-job-status"<?= $isTraining ? ' data-training-job="' . (int)$trainingJob['job_id'] . '"' : '' ?>>
                         <span>Latest training job</span>
-                        <strong><?= htmlspecialchars($trainingJob ? '#' . $trainingJob['job_id'] . ' · ' . (($trainingJob['status'] ?? '') === 'succeeded' ? 'Completed' : ucfirst($trainingJob['status'])) : 'Not started') ?></strong>
+                        <strong data-job-state><?= htmlspecialchars($trainingJob ? '#' . $trainingJob['job_id'] . ' Â· ' . (($trainingJob['status'] ?? '') === 'succeeded' ? 'Completed' : ucfirst($trainingJob['status'])) : 'Not started') ?></strong>
+                        <?php if ($trainingJob): $progress = $jobProgress($trainingJob); ?>
+                            <progress aria-label="Training checkpoints completed" max="100" value="<?= $progress['percent'] ?>"></progress>
+                            <p data-job-progress role="status"><?= $progress['percent'] ?>% Â· <?= htmlspecialchars($progress['phase']) ?></p>
+                        <?php endif; ?>
                     </div>
                     <?php
                     $schedulerHealth = \App\Forecasting\ForecastingSchedulerService::getSchedulerHealth();
@@ -234,12 +281,12 @@ $approvedVersion = (string)($pdo->query("SELECT setting_value FROM platform_sett
                     <div class="ml-job-status" role="status" aria-live="polite" data-scheduler-state="<?= htmlspecialchars($schedulerHealth['state']) ?>">
                         <span>Automatic training</span>
                         <strong><?= htmlspecialchars($schedulerLabels[$schedulerHealth['state']]) ?></strong>
-                        <p><?= $schedulerHealth['checked_at'] ? 'Last checked: ' . htmlspecialchars($schedulerHealth['checked_at']) . ' · Asia/Manila' : 'No check recorded yet.' ?></p>
+                        <p><?= $schedulerHealth['checked_at'] ? 'Last checked: ' . htmlspecialchars($schedulerHealth['checked_at']) . ' Â· Asia/Manila' : 'No check recorded yet.' ?></p>
                     </div>
                 </div>
             <?php if ($latestCandidate): ?>
                 <div class="candidate-card">
-                    <details class="forecast-details"><summary>Candidate data &amp; model version</summary>
+                    <details class="forecast-details"><summary><?= $isTraining ? 'Previous candidate' : 'Candidate' ?> data &amp; model version</summary>
                     <div class="candidate-meta-grid">
                         <div class="candidate-meta-item">
                             <span class="candidate-meta-label">Model version</span>
@@ -260,7 +307,7 @@ $approvedVersion = (string)($pdo->query("SELECT setting_value FROM platform_sett
                     </div>
                     </details>
 
-                    <details class="forecast-details"><summary>Accuracy results &amp; observation details</summary>
+                    <details class="forecast-details"><summary><?= $isTraining ? 'Previous candidate accuracy' : 'Accuracy' ?> results &amp; observation details</summary>
                     <div class="table-wrap" tabindex="0" role="region" aria-label="Candidate evaluation metrics">
                         <table aria-label="Candidate evaluation metrics" data-no-ghost-rows>
                             <thead>
@@ -378,7 +425,7 @@ $approvedVersion = (string)($pdo->query("SELECT setting_value FROM platform_sett
     </main>
 </div>
 <?php if ($isTraining): ?>
-    <script>setTimeout(() => window.location.replace(window.location.href), 5000);</script>
+    <script src="<?= htmlspecialchars(app_url('assets/js/model-training-progress.js')) ?>" defer></script>
 <?php endif; ?>
 </body>
 </html>

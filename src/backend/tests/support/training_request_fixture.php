@@ -13,7 +13,7 @@ if ($action === 'ready') {
     $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
     foreach (['sales', 'sale_items', 'stock_movements', 'store_calendar', 'store_weekly_schedule', 'scheduled_demand_drivers', 'forecast_sales_imports', 'ml_jobs', 'model_training_runs'] as $table) $pdo->exec("DELETE FROM `$table`");
     $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
-    $pdo->exec("INSERT INTO products (product_id,sku,product_name,base_unit,cost_price,unit_price,status) VALUES (2,'NOT-READY','Not ready','piece',1,2,'active') ON DUPLICATE KEY UPDATE status='active'");
+    $pdo->exec("INSERT INTO products (product_id,sku,barcode,product_name,base_unit,cost_price,unit_price,status) VALUES (2,'NOT-READY','NOT-READY','Not ready','piece',1,2,'active') ON DUPLICATE KEY UPDATE status='active'");
     $pdo->exec("INSERT INTO platform_settings (setting_key,setting_value) VALUES ('ml_max_wape_7d','0.20'),('ml_max_wape_14d','0.25'),('ml_max_wape_28d','0.30') ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)");
     $insert = $pdo->prepare('INSERT INTO forecast_sales_imports (product_id,sale_date,quantity,imported_by) VALUES (1,?,5,1)');
     $end = new DateTimeImmutable('yesterday', new DateTimeZone('Asia/Manila'));

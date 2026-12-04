@@ -116,36 +116,21 @@ def claim_job(conn):
     """Atomically claim a queued job or eligible expired lease."""
     recover_expired_leases(conn)
     with conn.cursor() as cursor:
-        try:
-            cursor.execute("""
-                SELECT job_id, trigger_type, attempts, model_version, evidence_cutoff 
-                FROM ml_jobs 
-                WHERE status = 'queued' 
-                   OR (status = 'running' AND lease_expires_at <= DATE_SUB(NOW(), INTERVAL 5 MINUTE) AND attempts < 3)
-                ORDER BY queued_at ASC 
-                LIMIT 1 
-                FOR UPDATE
-            """)
-        except Exception:
-            cursor.execute("""
-                SELECT job_id, trigger_type, attempts 
-                FROM ml_jobs 
-                WHERE status = 'queued' 
-                   OR (status = 'running' AND lease_expires_at <= DATE_SUB(NOW(), INTERVAL 5 MINUTE) AND attempts < 3)
-                ORDER BY queued_at ASC 
-                LIMIT 1 
-                FOR UPDATE
-            """)
+        cursor.execute("""
+            SELECT * FROM ml_jobs
+            WHERE status = 'queued'
+               OR (status = 'running' AND lease_expires_at <= DATE_SUB(NOW(), INTERVAL 5 MINUTE) AND attempts < 3)
+            ORDER BY queued_at ASC
+            LIMIT 1
+            FOR UPDATE
+        """)
         job = cursor.fetchone()
         if not job:
             conn.commit()
             return None
 
-        # Handle tuple vs dict return
         if isinstance(job, (tuple, list)):
-            job = {'job_id': job[0], 'trigger_type': job[1], 'attempts': job[2],
-                   'model_version': job[3] if len(job) > 3 else None,
-                   'evidence_cutoff': job[4] if len(job) > 4 else None}
+            job = dict(zip((column[0] for column in cursor.description), job))
 
         job_id = job['job_id']
         cursor.execute("""
@@ -156,6 +141,8 @@ def claim_job(conn):
                 lease_expires_at = DATE_ADD(NOW(), INTERVAL 30 MINUTE) 
             WHERE job_id = %s
         """, (job_id,))
+        if job['trigger_type'] == 'model_retraining' and 'training_checkpoints' in job:
+            cursor.execute("UPDATE ml_jobs SET training_checkpoints = 0 WHERE job_id = %s", (job_id,))
         conn.commit()
         job['attempts'] += 1
         return job
@@ -197,7 +184,7 @@ def process_job(conn, job):
                 run_forecast_generation(conn, cursor, job_id, observation_version=obs_ver, evidence_cutoff=evidence_cutoff)
             elif trigger == 'model_retraining':
                 renew_lease(conn, job_id)
-                artifact_file = run_model_retraining(conn, cursor, job_id)
+                artifact_file = run_model_retraining(conn, cursor, job_id, 'training_checkpoints' in job)
             else:
                 raise ValueError(f"Unknown job trigger type: {trigger}")
 
@@ -426,10 +413,17 @@ def _json_default(obj):
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 
-def run_model_retraining(conn, cursor, job_id):
+def run_model_retraining(conn, cursor, job_id, track_progress=False):
+    def report_progress(checkpoints):
+        if track_progress:
+            cursor.execute("UPDATE ml_jobs SET training_checkpoints = %s WHERE job_id = %s", (checkpoints, job_id))
+            conn.commit()
+
     context = dataset_context(cursor)
     data = load_history(cursor, context, training=True)
-    artifact = train_and_evaluate(data)
+    report_progress(1)
+    artifact = train_and_evaluate(data, report_progress)
+    report_progress(6)
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
     prefix = 'demo_' if context['dataset_kind'] == 'demo' else 'v'
     version = f"{prefix}{timestamp}_{uuid.uuid4().hex[:6]}"

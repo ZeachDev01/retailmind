@@ -179,6 +179,12 @@
     font-size: .8rem;
 }
 
+.ml-settings-page .ml-job-status progress {
+    width: 100%;
+    max-width: 16rem;
+    accent-color: var(--primary);
+}
+
 .ml-settings-page .ml-job-status strong {
     font-size: .95rem;
     font-weight: 650;

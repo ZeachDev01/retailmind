@@ -281,7 +281,7 @@ def _fit_model(rows):
     return model.fit(rows[FEATURE_COLUMNS], rows.units_sold)
 
 
-def train_and_evaluate(df):
+def train_and_evaluate(df, report_progress=None):
     """
     Three rolling 28-day holdouts; score per-product 7/14/28-day totals (#365, #366).
     Evaluates complete usable Product/horizon totals after worker's nonnegative daily rounding.
@@ -304,6 +304,8 @@ def train_and_evaluate(df):
     splits = rolling_origin_split(data, "date", 28, n_splits=3)
     if len(splits) != 3:
         raise ValueError("Insufficient history for three chronological holdouts")
+    if report_progress:
+        report_progress(2)
 
     all_products = [
         int(p) if (isinstance(p, (int, np.integer)) or (isinstance(p, str) and p.isdigit())) else str(p)
@@ -491,6 +493,8 @@ def train_and_evaluate(df):
             "excluded_products": fold_products_excluded,
             "evaluations": fold_evaluations,
         })
+        if report_progress:
+            report_progress(2 + len(folds))
 
     evaluations = {}
     eligible_pids = [p for p in all_products if product_holdout_complete.get(p, False)]

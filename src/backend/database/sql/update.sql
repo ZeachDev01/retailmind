@@ -2110,3 +2110,8 @@ PREPARE rm_stmt FROM @rm_sql; EXECUTE rm_stmt; DEALLOCATE PREPARE rm_stmt;
 SET @rm_sql = IF(NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='gcash_service_sessions' AND column_name='wallet_number'), 'ALTER TABLE `gcash_service_sessions` ADD COLUMN `wallet_number` VARCHAR(11) NULL', 'DO 0');
 PREPARE rm_stmt FROM @rm_sql; EXECUTE rm_stmt; DEALLOCATE PREPARE rm_stmt;
 INSERT INTO schema_migrations (migration_key,description) VALUES ('202611250002_gcash_cashier_recording','Retain GCash customer and wallet details and allow direct service funding records') ON DUPLICATE KEY UPDATE description=VALUES(description);
+
+-- 202612040001_training_checkpoints: persist model training progress per job.
+SET @rm_sql = IF(NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='ml_jobs' AND column_name='training_checkpoints'), 'ALTER TABLE `ml_jobs` ADD COLUMN `training_checkpoints` TINYINT UNSIGNED NULL', 'DO 0');
+PREPARE rm_stmt FROM @rm_sql; EXECUTE rm_stmt; DEALLOCATE PREPARE rm_stmt;
+INSERT INTO schema_migrations (migration_key,description) VALUES ('202612040001_training_checkpoints','Track completed model training checkpoints') ON DUPLICATE KEY UPDATE description=VALUES(description);

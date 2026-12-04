@@ -72,6 +72,7 @@ try {
         if (['cashier','inventory_manager'].includes(role)) {
             assert.equal(response.status(),403);
             assert.equal((await context.request.post(url,{form:{action:'train'}})).status(),403);
+            assert.equal((await context.request.get(url + '?training_status=1')).status(),403);
             assert.equal(fixture('state').jobs.length,0);
             await context.close(); continue;
         }
@@ -79,11 +80,17 @@ try {
         const form = await page.locator('form:has(button[value="train"])').evaluate(form => Object.fromEntries(new FormData(form)));
         form.action = 'train';
         assert.equal((await context.request.post(url,{form:{...form,csrf_token:''}})).status(),403);
+        await page.goto(url + '?history=jobs#history-heading', {waitUntil:'domcontentloaded'});
         await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.getByRole('button',{name:'Train candidate model',exact:true}).click()]);
         assert.match(await page.locator('main').innerText(),/Training queued/);
         assert.equal(fixture('state').jobs.length,1);
         const job = fixture('state').jobs[0];
         assert.match(await page.locator('.ml-training-status .ml-job-status:not([data-scheduler-state])').innerText(),new RegExp('#' + job.job_id + '.*Queued'));
+        const statusUrl = url + '?training_status=' + job.job_id;
+        assert.deepEqual(await (await context.request.get(statusUrl)).json(), {
+            status: 'queued', percent: 0, phase: 'Waiting for the background worker',
+        });
+        assert.equal((await context.request.get(url + '?training_status=invalid')).status(), 404);
         assert.equal(Number(job.requester_id),role === 'admin' ? 1 : 2);
         const audit = fixture('state').audit.at(-1);
         assert.equal(Number(audit.record_id),Number(job.job_id));
@@ -92,6 +99,12 @@ try {
         assert.match(await duplicate.text(),/already queued or running/);
         assert.equal(fixture('state').jobs.length,1);
         if (role === 'admin') {
+            const resultLoads = [];
+            page.on('request', request => {
+                if (request.isNavigationRequest() && request.method() === 'GET' && request.url().startsWith(url)) {
+                    resultLoads.push(request.url());
+                }
+            });
             const worker = spawnSync(process.env.PYTHON_BINARY || 'python',['-c',
                 'import sys,tempfile; from pathlib import Path; sys.path.insert(0,"src/backend/scripts"); import ml_worker; tmp=tempfile.TemporaryDirectory(); ml_worker.STORAGE_MODELS_DIR=Path(tmp.name); ml_worker.process_jobs(); tmp.cleanup()'],
                 {env:{...process.env,DB_NAME:db,DB_HOST:'127.0.0.1',DATABASE_ENV:'local',APP_ENV:'test'},encoding:'utf8',timeout:180000});
@@ -100,7 +113,11 @@ try {
             assert.equal(completed.status,'succeeded',JSON.stringify(completed));
             assert.deepEqual(completed.trained_product_ids,[1],'worker excludes Product without eligible history');
             assert.equal(completed.candidate_qualification,'failed','successful training can fail baseline quality');
-            await page.reload({waitUntil:'domcontentloaded'});
+            assert.deepEqual(await (await context.request.get(statusUrl)).json(), {
+                status: 'succeeded', percent: 100, phase: 'Training complete',
+            });
+            await page.waitForFunction(() => !document.querySelector('[data-training-job]'));
+            assert.equal(resultLoads.length, 1, 'only the completed result loads a new document');
             await page.getByRole('navigation', {name:'Training history',exact:true}).getByRole('link',{name:'Training jobs',exact:true}).click();
             const history = await page.getByRole('table',{name:'Recent training jobs',exact:true}).innerText();
             assert.match(history,/Completed/);
