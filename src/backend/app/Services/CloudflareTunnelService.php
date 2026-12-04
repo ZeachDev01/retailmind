@@ -246,7 +246,27 @@ class CloudflareTunnelService
         $config['updated_at'] = date('c');
 
         $encoded = json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-        return @file_put_contents($this->configPath, $encoded) !== false;
+        return $encoded !== false && $this->protectConfigFile()
+            && @file_put_contents($this->configPath, $encoded, LOCK_EX) !== false;
+    }
+
+    private function protectConfigFile(): bool
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            if (!is_file($this->configPath)) {
+                $handle = @fopen($this->configPath, 'x');
+                if ($handle === false) {
+                    return false;
+                }
+                fclose($handle);
+            }
+            return @chmod($this->configPath, 0600);
+        }
+
+        $powershell = rtrim((string)getenv('SystemRoot'), '\\/') . '/System32/WindowsPowerShell/v1.0/powershell.exe';
+        $script = dirname(__DIR__, 2) . '/scripts/tunnel/protect_credential_file.ps1';
+        $process = @proc_open([$powershell, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $script, '-Path', $this->configPath], [1 => ['file', 'NUL', 'w'], 2 => ['file', 'NUL', 'w']], $pipes, null, null, ['bypass_shell' => true]);
+        return is_resource($process) && proc_close($process) === 0;
     }
 
     public function clearToken(): bool

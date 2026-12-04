@@ -104,10 +104,8 @@ try {
             require_local_request();
             $token = trim((string)($input['token'] ?? ($_POST['token'] ?? '')));
             $hostname = trim((string)($input['hostname'] ?? ($_POST['hostname'] ?? '')));
-            if ($token === '') {
-                $service->clearToken();
-            } else {
-                $service->setToken($token, $hostname !== '' ? $hostname : null);
+            if (!$service->setToken($token, $hostname !== '' ? $hostname : null)) {
+                throw new RuntimeException('Could not save the tunnel configuration.');
             }
             $result = $service->getStatus();
             echo json_encode(['success' => true] + $result, JSON_UNESCAPED_SLASHES);
@@ -117,7 +115,9 @@ try {
         if ($action === 'clear_token') {
             require_capability(\App\Authorization\RoleCapabilityPolicy::PLATFORM_GOVERNANCE);
             require_local_request();
-            $service->clearToken();
+            if (!$service->clearToken()) {
+                throw new RuntimeException('Could not clear the tunnel configuration.');
+            }
             $result = $service->getStatus();
             echo json_encode(['success' => true] + $result, JSON_UNESCAPED_SLASHES);
             exit;

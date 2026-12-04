@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../../backend/includes/auth.php';
 
 $recoveryUrl = app_url() . '?login=1&recovery=1';
 $loginUrl = app_url() . '?login=1';
+$pinAttempts = 5;
 
 // Handle GET cancellations or resends
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
@@ -12,6 +13,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
             $_SESSION['_recovery_step'],
             $_SESSION['_recovery_identity'],
             $_SESSION['_recovery_masked_email'],
+            $_SESSION['_recovery_challenge'],
             $_SESSION['_recovery_verified_reset_id'],
             $_SESSION['_recovery_verified_user_id'],
             $_SESSION['_recovery_resend_cooldown'],
@@ -34,6 +36,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
         }
         $_SESSION['_recovery_step'] = 'request';
         unset(
+            $_SESSION['_recovery_challenge'],
             $_SESSION['_recovery_verified_reset_id'],
             $_SESSION['_recovery_verified_user_id'],
             $_SESSION['_recovery_message']
@@ -72,14 +75,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new InvalidArgumentException('This account does not have a registered email address. Please contact your store administrator.');
             }
 
-            // Enforce 60-second cooldown rate limit
+            // Serialize issuance for the account, including requests from other sessions.
+            $pdo->beginTransaction();
+            $lock = $pdo->prepare("SELECT user_id FROM users WHERE user_id = ? AND status = 'active' AND is_recovery_account = 0 FOR UPDATE");
+            $lock->execute([(int)$user['user_id']]);
+            if (!$lock->fetchColumn()) {
+                throw new InvalidArgumentException('This account is no longer eligible for password recovery.');
+            }
             $recentStmt = $pdo->prepare("SELECT TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age
                 FROM password_reset_tokens
-                WHERE user_id = ?
+                WHERE user_id = ? AND token_hash LIKE 'pin:%'
                 ORDER BY reset_id DESC LIMIT 1");
             $recentStmt->execute([(int)$user['user_id']]);
             $lastAge = $recentStmt->fetchColumn();
             if ($lastAge !== false && (int)$lastAge < 60) {
+                $pdo->rollBack();
                 $wait = 60 - (int)$lastAge;
                 $_SESSION['_recovery_step'] = 'verify_code';
                 $_SESSION['_recovery_resend_cooldown'] = time() + $wait;
@@ -89,12 +99,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Generate 6-digit numeric verification PIN
             $pin = sprintf('%06d', random_int(100000, 999999));
             $pinFormatted = substr($pin, 0, 3) . ' ' . substr($pin, 3, 3);
-            $tokenHash = hash('sha256', $pin);
+            $challengeKey = bin2hex(random_bytes(32));
+            $tokenHash = 'pin:' . hash_hmac('sha256', $pin, $challengeKey);
 
-            // Invalidate prior unconsumed reset tokens for this user
-            $pdo->prepare('DELETE FROM password_reset_tokens WHERE user_id = ? OR expires_at < NOW()')->execute([(int)$user['user_id']]);
+            $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ? AND token_hash LIKE 'pin:%'")->execute([(int)$user['user_id']]);
             $pdo->prepare('INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))')
                 ->execute([(int)$user['user_id'], $tokenHash]);
+            $resetId = (int)$pdo->lastInsertId();
+            $pdo->commit();
+            unset($_SESSION['_recovery_challenge'], $_SESSION['_recovery_verified_reset_id'], $_SESSION['_recovery_verified_user_id']);
 
             $plainBody = "Hello {$user['display_name']},\n\n"
                 . "Your RetailMind password reset code is: {$pinFormatted}\n\n"
@@ -113,6 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $maskedEmail = $maskedUser . '@' . $maskedDomain;
 
             $_SESSION['_recovery_step'] = 'verify_code';
+            $_SESSION['_recovery_challenge'] = ['id' => $resetId, 'user_id' => (int)$user['user_id'], 'key' => $challengeKey, 'attempts' => 0];
             $_SESSION['_recovery_identity'] = $identity;
             $_SESSION['_recovery_masked_email'] = $maskedEmail;
             $_SESSION['_recovery_resend_cooldown'] = time() + 60;
@@ -128,22 +142,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new InvalidArgumentException('Please enter the complete 6-digit numeric code.');
             }
 
-            $tokenHash = hash('sha256', $code);
-            $stmt = $pdo->prepare("SELECT pr.reset_id, pr.user_id, u.display_name, r.role_name
+            $challenge = $_SESSION['_recovery_challenge'] ?? null;
+            if ($challenge === null) {
+                $_SESSION['_recovery_step'] = 'request';
+                throw new InvalidArgumentException('Please request a new verification code.');
+            }
+            if (++$_SESSION['_recovery_challenge']['attempts'] >= $pinAttempts) {
+                unset($_SESSION['_recovery_challenge']);
+            }
+
+            $tokenHash = 'pin:' . hash_hmac('sha256', $code, $challenge['key']);
+            $stmt = $pdo->prepare("SELECT pr.reset_id, pr.user_id
                 FROM password_reset_tokens pr
                 JOIN users u ON u.user_id = pr.user_id
-                JOIN roles r ON r.role_id = u.role_id
-                WHERE pr.token_hash = ? AND pr.used_at IS NULL AND pr.expires_at >= NOW() AND u.is_recovery_account = 0
+                WHERE pr.reset_id = ? AND pr.user_id = ? AND pr.token_hash = ? AND pr.used_at IS NULL
+                  AND pr.expires_at >= NOW() AND u.is_recovery_account = 0 AND u.status = 'active' AND u.role_id IS NOT NULL
                 LIMIT 1");
-            $stmt->execute([$tokenHash]);
+            $stmt->execute([$challenge['id'], $challenge['user_id'], $tokenHash]);
             $reset = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$reset) {
-                $_SESSION['_recovery_step'] = 'verify_code';
+                $_SESSION['_recovery_step'] = isset($_SESSION['_recovery_challenge']) ? 'verify_code' : 'request';
                 throw new InvalidArgumentException('Invalid or expired 6-digit code. Please check your inbox or request a new code.');
             }
 
             // Step 2 complete: verified code unlocks password change
+            unset($_SESSION['_recovery_challenge']);
             $_SESSION['_recovery_step'] = 'set_password';
             $_SESSION['_recovery_verified_reset_id'] = (int)$reset['reset_id'];
             $_SESSION['_recovery_verified_user_id'] = (int)$reset['user_id'];
@@ -176,8 +200,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $pdo->beginTransaction();
-            $consume = $pdo->prepare('UPDATE password_reset_tokens SET used_at = NOW() WHERE reset_id = ? AND used_at IS NULL AND expires_at >= NOW()');
-            $consume->execute([$verifiedResetId]);
+            $consume = $pdo->prepare("UPDATE password_reset_tokens SET used_at = NOW() WHERE reset_id = ? AND user_id = ? AND token_hash LIKE 'pin:%' AND used_at IS NULL AND expires_at >= NOW()");
+            $consume->execute([$verifiedResetId, $verifiedUserId]);
             if ($consume->rowCount() !== 1) {
                 throw new DomainException('This reset code has already been used or expired.');
             }
@@ -213,6 +237,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
     } catch (InvalidArgumentException $invalid) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         $_SESSION['_recovery_message'] = $invalid->getMessage();
         $_SESSION['_recovery_message_class'] = 'tag-warning';
     } catch (Throwable $exception) {
@@ -220,7 +247,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->rollBack();
         }
         \App\Support\OperatorAlert::message($exception, 'The password reset could not be completed.');
-        $_SESSION['_recovery_message'] = 'Password reset failed: ' . $exception->getMessage();
+        $_SESSION['_recovery_message'] = 'The password reset could not be completed. Please request a new code or contact your store administrator.';
         $_SESSION['_recovery_message_class'] = 'tag-warning';
     }
 }

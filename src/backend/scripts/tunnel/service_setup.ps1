@@ -26,10 +26,7 @@ function Invoke-ServiceCommand([string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw 'Windows could not configure the tunnel service.' }
 }
 function Protect-SecretFile([string]$Path) {
-    if (-not (Test-Path -LiteralPath $Path)) { Write-Utf8 $Path '' }
-    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    & icacls.exe $Path /inheritance:r /grant:r '*S-1-5-18:(F)' '*S-1-5-32-544:(F)' "*$($sid):(F)" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Could not protect the tunnel credential file.' }
+    & (Join-Path $PSScriptRoot 'protect_credential_file.ps1') -Path $Path
 }
 function Remove-TunnelService([string]$Name) {
     $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
@@ -163,7 +160,10 @@ try {
     Write-Utf8 $ActivePath ($installation | ConvertTo-Json)
     Write-Utf8 (Join-Path $RunDir 'tunnel.url') $publicUrl
     Remove-Item -LiteralPath (Join-Path $RunDir 'health.json'), (Join-Path $RunDir 'tunnel.pid') -Force -ErrorAction SilentlyContinue
-    if ($Mode -eq 'Permanent') { Write-Utf8 $ConfigPath (@{ token = $Token; hostname = $Hostname } | ConvertTo-Json) }
+    if ($Mode -eq 'Permanent') {
+        Protect-SecretFile $ConfigPath
+        Write-Utf8 $ConfigPath (@{ token = $Token; hostname = $Hostname } | ConvertTo-Json)
+    }
     if (Get-ScheduledTask -TaskName 'RetailMindQuickTunnel' -ErrorAction SilentlyContinue) { & schtasks.exe /Delete /TN 'RetailMindQuickTunnel' /F | Out-Null }
     $appUrl = $publicUrl + $HealthPath.Substring(0, $HealthPath.LastIndexOf('/') + 1)
     Write-Host "Verified Remote Access: $appUrl" -ForegroundColor Green
@@ -174,7 +174,10 @@ try {
     try {
         if ($serviceChanged) { Remove-TunnelService $ServiceName }
         foreach ($path in $snapshots.Keys) {
-            if ($null -ne $snapshots[$path]) { Write-Utf8 $path $snapshots[$path] } else { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
+            if ($null -ne $snapshots[$path]) {
+                if ($path -ne $ActivePath) { Protect-SecretFile $path }
+                Write-Utf8 $path $snapshots[$path]
+            } else { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
         }
         if ($serviceChanged -and $oldService) {
             $startup = switch ($oldService.StartMode) { 'Auto' { 'auto' } 'Disabled' { 'disabled' } default { 'demand' } }

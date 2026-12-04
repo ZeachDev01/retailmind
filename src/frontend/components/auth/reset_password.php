@@ -5,7 +5,8 @@ $token = trim((string)($_GET['token'] ?? $_POST['token'] ?? ''));
 $error = '';
 $success = '';
 $reset = null;
-if ($token !== '') {
+// Historical PIN rows used plain SHA-256 and may still exist after an update.
+if ($token !== '' && !preg_match('/^[0-9]{6}$/D', $token)) {
     $stmt = $pdo->prepare("SELECT pr.reset_id, pr.user_id, r.role_name
         FROM password_reset_tokens pr
         JOIN users u ON u.user_id = pr.user_id
