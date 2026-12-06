@@ -104,7 +104,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['
 
 
 try {
-    $runs = $pdo->query("SELECT started_at, trigger_type, status, duration_seconds, eligible_products, sales_records_used, error_message FROM model_training_runs ORDER BY started_at DESC LIMIT 12")->fetchAll(PDO::FETCH_ASSOC);
+    $runs = $pdo->query("
+        SELECT run.started_at, run.trigger_type, run.status, run.eligible_products,
+               run.sales_records_used, run.error_message,
+               COALESCE(run.duration_seconds, TIMESTAMPDIFF(SECOND, job.started_at, job.completed_at)) AS duration_seconds
+        FROM model_training_runs AS run
+        LEFT JOIN ml_jobs AS job ON job.job_id = JSON_EXTRACT(
+            CASE WHEN JSON_VALID(run.metrics_json) THEN run.metrics_json END, '$.metadata.job_id'
+        )
+            AND job.trigger_type = 'model_retraining'
+            AND job.status = 'succeeded'
+            AND job.completed_at >= job.started_at
+        ORDER BY run.started_at DESC LIMIT 12
+    ")->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
     $runs = [];
 }

@@ -162,39 +162,47 @@ $reviewBars = static function (array $rows) use ($reviewEscape): void {
 <div class="app-shell">
     <?php include __DIR__ . '/../sidebar.php'; ?>
     <main class="main-content">
-        <header class="page-heading"><div><h1>Model Review</h1></div></header>
+        <header class="page-heading">
+            <div><h1>Model Review</h1></div>
+            <?php if ($hasCandidate): ?>
+                <div class="page-heading-actions">
+                    <a class="btn btn-secondary" href="<?= $reviewEscape(app_url('components/report/forecast_analytics.php') . '?model_version=' . rawurlencode($summary['candidate_version'])) ?>">View candidate Analytics</a>
+                </div>
+            <?php endif; ?>
+        </header>
         <?php forecast_workflow('review'); ?>
-        <?php if ($hasCandidate): ?><p><a class="btn btn-secondary" href="<?= htmlspecialchars(app_url('components/report/forecast_analytics.php') . '?model_version=' . rawurlencode($summary['candidate_version'])) ?>">View candidate Analytics</a></p><?php endif; ?>
 
         <div class="model-review-content">
-            <?php require __DIR__ . '/../report/forecast_scheduler_health.php'; ?>
             <?php if ($message): ?>
                 <div id="review-feedback" class="alert <?= $reviewEscape($messageClass) ?>" role="status"><?= $reviewEscape($message) ?></div>
             <?php endif; ?>
 
             <section class="dashboard-section model-review-panel" aria-labelledby="review-heading">
-                <header>
-                    <h2 id="review-heading"><?= $reviewEscape($statusTitle) ?></h2>
-                    <?php if ($canApprove): ?>
-                        <p>All checks passed · <?= (int)$observation['usable_days'] ?> usable days reviewed</p>
-                    <?php elseif ($hasCandidate && !$isApproved && !$isRejected && empty($observation['observation_complete'])): ?>
-                        <p><?= (int)$observation['usable_days'] ?> of <?= (int)$observation['required_days'] ?> usable Store days reviewed.
-                            <?php forecast_help('review-usable-days', 'Open days with reliable sales records count, including verified zero sales. Closed days and stockouts are excluded.', 'About usable Store days'); ?>
-                        </p>
-                        <progress class="model-review-progress" aria-label="Usable Store days reviewed" value="<?= (int)$observation['usable_days'] ?>" max="<?= (int)$observation['required_days'] ?>"></progress>
-                    <?php endif; ?>
-                    <?php if (!$isApproved && $blocker !== ''): ?>
-                        <p><?= $reviewEscape($blocker) ?></p>
-                    <?php endif; ?>
-                    <?php if ($isPaused || $isObservationMode || $approved === ''): ?>
-                        <p><?= $isPaused && !$isApproved ? 'Forecast-based suggestions are paused. Buying suggestions use stock rules.' : 'Buying suggestions currently use stock rules.' ?></p>
-                    <?php endif; ?>
-                    <?php if ($trainingMessage !== '' && !$canApprove): ?>
-                        <p class="model-review-system"><i class="bi bi-clock-history" aria-hidden="true"></i> <?= $reviewEscape($trainingMessage) ?></p>
-                    <?php endif; ?>
+                <header class="model-review-status">
+                    <div class="model-review-status-copy">
+                        <h2 id="review-heading"><?= $reviewEscape($statusTitle) ?></h2>
+                        <?php if ($canApprove): ?>
+                            <p>All checks passed · <?= (int)$observation['usable_days'] ?> usable days reviewed</p>
+                        <?php elseif ($hasCandidate && !$isApproved && !$isRejected && empty($observation['observation_complete'])): ?>
+                            <p><?= (int)$observation['usable_days'] ?> of <?= (int)$observation['required_days'] ?> usable Store days reviewed.
+                                <?php forecast_help('review-usable-days', 'Open days with reliable sales records count, including verified zero sales. Closed days and stockouts are excluded.', 'About usable Store days'); ?>
+                            </p>
+                            <progress class="model-review-progress" aria-label="Usable Store days reviewed" value="<?= (int)$observation['usable_days'] ?>" max="<?= (int)$observation['required_days'] ?>"></progress>
+                        <?php endif; ?>
+                        <?php if (!$isApproved && $blocker !== ''): ?>
+                            <p><?= $reviewEscape($blocker) ?></p>
+                        <?php endif; ?>
+                        <?php if ($isPaused || $isObservationMode || $approved === ''): ?>
+                            <p><?= $isPaused && !$isApproved ? 'Forecast-based suggestions are paused. Buying suggestions use stock rules.' : 'Buying suggestions currently use stock rules.' ?></p>
+                        <?php endif; ?>
+                        <?php if ($trainingMessage !== '' && !$canApprove): ?>
+                            <p class="model-review-system"><i class="bi bi-clock-history" aria-hidden="true"></i> <?= $reviewEscape($trainingMessage) ?></p>
+                        <?php endif; ?>
+                    </div>
                     <?php if (!$hasCandidate || $isApproved): ?>
                         <a class="btn btn-primary" href="<?= $reviewEscape(app_url($isApproved ? 'components/report/predictions.php' : 'components/report/data_readiness.php')) ?>">
                             <?= $isApproved ? 'View demand forecast' : 'Check data readiness' ?>
+                            <i class="bi bi-arrow-right" aria-hidden="true"></i>
                         </a>
                     <?php endif; ?>
                 </header>
@@ -307,6 +315,8 @@ $reviewBars = static function (array $rows) use ($reviewEscape): void {
                     </div>
                 <?php endif; ?>
             </section>
+
+            <?php require __DIR__ . '/../report/forecast_scheduler_health.php'; ?>
 
             <?php if ($recoveryAvailable): ?>
                 <details class="forecast-details model-review-recovery">

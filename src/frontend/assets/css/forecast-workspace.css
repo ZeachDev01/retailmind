@@ -133,11 +133,28 @@
 .forecast-workspace .page-heading-actions .btn { white-space: nowrap; width: auto; height: auto; min-height: 44px; }
 .forecast-workspace .forecast-field-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .forecast-workspace .forecast-field-label label { margin: 0; }
-.model-review-content { margin-top: 1rem; }
+.model-review-content { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; margin-top: 1rem; }
+.model-review-content > :is(.alert, .forecast-details) { grid-column: 1 / -1; }
 .model-review-content [hidden] { display: none; }
 .model-review-content :is(h2, h3, h4) { margin: 0 0 .35rem; }
 .model-review-content p { max-width: 72ch; margin: 0 0 .6rem; }
-.model-review-panel header > .btn { margin-top: .3rem; }
+.model-review-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+.model-review-status-copy { flex: 1 1 18rem; min-width: 0; overflow-wrap: anywhere; }
+.model-review-status h2 { font-size: 1.25rem; }
+.model-review-status p:last-child { margin-bottom: 0; }
+.model-review-status > .btn { min-height: 44px; gap: .5rem; }
+.model-review-content .model-review-scheduler { padding: 1rem; border: 1px solid var(--border); border-radius: 14px; background: var(--theme-surface-soft); }
+.model-review-scheduler h2 { font-size: 1rem; }
+.model-review-scheduler p { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.model-review-scheduler p:last-child { margin-bottom: 0; }
+.model-review-scheduler strong { display: inline-block; padding: .15rem .5rem; border-radius: 6px; background: var(--theme-success-surface, #dcfce7); color: var(--theme-success-text, #166534); }
+.model-review-scheduler:is([data-scheduler-state="stale"], [data-scheduler-state="unavailable"]) strong { background: var(--theme-warning-surface, #fef3c7); color: var(--theme-warning-text, #92400e); }
+@media (min-width: 1150px) {
+    .model-review-content { grid-template-columns: minmax(0, 1fr) minmax(16rem, 27%); }
+}
+@media (max-width: 480px) {
+    .model-review-status > .btn { width: 100%; }
+}
 .model-review-progress { display: block; width: min(100%, 24rem); margin: 0 0 .75rem; accent-color: var(--primary); }
 .model-review-system { color: var(--muted); }
 .model-review-system i { margin-right: .25rem; }
