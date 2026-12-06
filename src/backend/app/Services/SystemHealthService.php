@@ -37,7 +37,7 @@ final class SystemHealthService implements \App\Dashboard\PlatformHealthSource
         }
     }
 
-    private function migrationCheck(): array
+    public function migrationCheck(): array
     {
         try {
             $files = glob($this->backendPath . '/database/migrations/*.php') ?: [];

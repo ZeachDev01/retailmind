@@ -226,6 +226,10 @@ _Avoid_: Shifter (when referring to the counter)
 An operational period linked to a register and drawer where a cashier performs sales and refunds. It is separate from the cashier's authenticated access to RetailMind.
 _Avoid_: Work period, Session
 
+**Cashier Product Catalog**:
+The Store's list of Products and selling forms available for Cashier lookup. Prices and quantities shown during lookup do not guarantee the price or availability confirmed at checkout.
+_Avoid_: Quick product list, stock reservation
+
 **Open Cashier Shift**:
 A Cashier Shift that has not been closed, including one opened on an earlier date. Locking the shift or logging out does not close it.
 _Avoid_: Logged-in cashier, unlocked shift
@@ -487,8 +491,12 @@ _Avoid_: Feature tour, production workflow
 The active role context through which a user accesses RetailMind. A multi-role user switches Workspace to perform each role's permitted tasks; assigned privileges are not combined.
 _Avoid_: Combined permissions, role bundle
 
+**Store Address**:
+The Store's named web address for opening RetailMind. It identifies where staff enter the application, not whether their connection goes directly to the Store PC or through the Store's tunnel.
+_Avoid_: Tunnel (when referring to the address)
+
 **Tunnel Session**:
-A RetailMind session opened through the Store's tunnel link, away from the Store computer. All assigned Workspaces, including Super Administrator, have the same capabilities as on localhost; each user retains only their assigned Workspace permissions.
+A RetailMind session reached through the Store's tunnel, regardless of where the user is physically located. All assigned Workspaces, including Super Administrator, have the same capabilities as on localhost; each user retains only their assigned Workspace permissions.
 _Avoid_: Remote monitoring, read-only remote access, owner-only monitoring
 
 **Stock Status Indicator**:

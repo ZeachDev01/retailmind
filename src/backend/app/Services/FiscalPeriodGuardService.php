@@ -1,5 +1,6 @@
 <?php
 
+require_once __DIR__ . '/FiscalPeriodPostingBlockedException.php';
 require_once __DIR__ . '/../Store/StoreWriteGate.php';
 require_once __DIR__ . '/../Attention/Clock.php';
 require_once __DIR__ . '/../Attention/AttentionSettingsService.php';
@@ -58,34 +59,34 @@ class FiscalPeriodGuardService
         $day = $this->effectiveDay($date);
         $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
         $stmt = $this->pdo->prepare(
-            'SELECT period_id, period_name, status FROM fiscal_periods
+            'SELECT period_id, status FROM fiscal_periods
              WHERE start_date <= ? AND end_date >= ? ORDER BY start_date DESC, period_id DESC LIMIT 1' . $lock
         );
         $stmt->execute([$day, $day]);
         $period = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$period) {
-            throw new RuntimeException(sprintf(
-                'Cannot record %s dated %s because no open fiscal period covers that date.',
+            throw new FiscalPeriodPostingBlockedException(sprintf(
+                'Cannot record %s dated %s: no open Fiscal Period covers that date. Ask your Administrator to review Fiscal Periods.',
                 $operationLabel,
                 $day
             ));
         }
         if ($period['status'] !== 'open') {
-            throw new RuntimeException(sprintf(
-                'Cannot record %s dated %s because fiscal period "%s" is %s.',
+            throw new FiscalPeriodPostingBlockedException(sprintf(
+                'Cannot record %s dated %s: the Fiscal Period is %s. %s',
                 $operationLabel,
                 $day,
-                $period['period_name'],
-                $period['status']
+                $period['status'],
+                $period['status'] === self::STATUS_SCHEDULED
+                    ? 'Ask your Administrator to open the period when it is due.'
+                    : 'Ask your Administrator to check the transaction date.'
             ));
         }
         if ($this->hasLock((int)$period['period_id'], $tableName)) {
-            throw new RuntimeException(sprintf(
-                'Cannot record %s dated %s because fiscal period "%s" is locked for %s.',
+            throw new FiscalPeriodPostingBlockedException(sprintf(
+                'Cannot record %s dated %s: the Fiscal Period is locked for this activity. Ask your Administrator to review the lock in Fiscal Periods.',
                 $operationLabel,
-                $day,
-                $period['period_name'],
-                $tableName
+                $day
             ));
         }
     }
@@ -718,7 +719,7 @@ class FiscalPeriodGuardService
             $severity = 'critical';
             $title = 'Fiscal Period rollover is blocked';
             $message = sprintf(
-                'Cannot close "%s" (ended %s) automatically: %s. Resolve these, then close the period or wait for the next daily check.',
+                '"%s" ended on %s but is still open: %s. Resolve this work, then review Fiscal Periods to open a period that covers today.',
                 (string)$period['period_name'],
                 (string)$period['end_date'],
                 implode('; ', $result['blockers'])
@@ -726,11 +727,10 @@ class FiscalPeriodGuardService
         } elseif ($missingSuccessor) {
             $key = 'store.fiscal-period.rollover.orphan.' . $closedId;
             $severity = 'critical';
-            $title = 'Fiscal Period rolled over without a successor';
+            $title = 'No Fiscal Period opened after rollover';
             $message = sprintf(
-                '"%s" closed automatically, but no scheduled fiscal period starts on %s. Trading is blocked until you generate the next period.',
-                (string)$period['period_name'],
-                date('M j, Y', strtotime((string)$period['end_date'] . ' +1 day'))
+                '"%s" closed automatically, but no Fiscal Period was scheduled to follow it. New transactions are blocked until an open Fiscal Period covers today. Go to Fiscal Periods to create the missing period.',
+                (string)$period['period_name']
             );
         } elseif (!empty($result['rolled'])) {
             $key = 'store.fiscal-period.rollover.' . $closedId;

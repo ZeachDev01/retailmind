@@ -51,12 +51,12 @@
             if (work !== document.querySelector('.notification-required-work')) return;
             if (work && typeof status.work_html === 'string') refreshWork(work, status.work_html);
             for (const bell of document.querySelectorAll('.global-notification-button')) {
-                const label = 'Notifications' + (status.pending ? ': ' + status.pending + ' pending' : '');
+                const label = 'Notifications' + (status.unread ? ': ' + status.unread + ' unread' : '');
                 if (bell.getAttribute('aria-label') === label) continue;
                 bell.setAttribute('aria-label', label);
-                if (status.pending) {
+                if (status.unread) {
                     const badge = bell.querySelector('strong') ?? bell.appendChild(document.createElement('strong'));
-                    badge.textContent = status.pending > 99 ? '99+' : status.pending;
+                    badge.textContent = status.unread > 99 ? '99+' : status.unread;
                 } else {
                     bell.querySelector('strong')?.remove();
                 }

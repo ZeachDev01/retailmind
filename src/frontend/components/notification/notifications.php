@@ -17,7 +17,6 @@ try {
 } catch (Throwable $error) {
     error_log('Pending notifications unavailable: ' . $error->getMessage());
 }
-$notification_work_loaded = true;
 $batch_reminders = $actionNeeded['batches'] ?? [];
 if ($actionNeeded === null && $role === 'inventory_manager') {
     try {
@@ -36,18 +35,13 @@ $category_labels = [
     'attention' => 'Attention',
     'forecasting' => 'Forecasting',
 ];
-$notification_source = "notifications
-    LEFT JOIN products p ON notifications.reference_type = 'product' AND p.product_id = notifications.reference_id
-    LEFT JOIN attention_states history_state ON history_state.user_id = notifications.user_id AND history_state.attention_key = notifications.attention_key
-    LEFT JOIN inventory_adjustments history_issue ON notifications.reference_type = 'stock_issue' AND history_issue.adjustment_id = notifications.reference_id";
-$resolved_at = "COALESCE(notifications.resolved_at,
-    CASE WHEN history_state.is_active = 0 AND COALESCE(notifications.attention_severity, '') <> 'info' THEN history_state.resolved_at END,
-    CASE WHEN history_issue.status IN ('approved', 'rejected', 'cancelled') THEN COALESCE(history_issue.approved_at, notifications.created_at) END)";
+[$notification_source, $resolved_at, $unread_scope] = notification_history_sql();
+$notification_source .= " LEFT JOIN products p ON notifications.reference_type = 'product' AND p.product_id = notifications.reference_id";
 $workspace_scope = notification_workspace_scope($pdo);
 $visible_notifications = notification_visibility_scope(true);
 $inbox_scope = 'notifications.dismissed_at IS NULL';
 $stmt = $pdo->prepare('SELECT notifications.type, SUM(CASE WHEN ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS total,
-    SUM(CASE WHEN notifications.is_read = FALSE AND ' . $resolved_at . ' IS NULL AND ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS unread,
+    SUM(CASE WHEN ' . $unread_scope . ' THEN 1 ELSE 0 END) AS unread,
     SUM(CASE WHEN ' . $resolved_at . ' IS NOT NULL AND ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS resolved
     FROM ' . $notification_source . ' WHERE notifications.user_id = ? AND ' . $workspace_scope . ' AND ' . $visible_notifications . ' GROUP BY notifications.type ORDER BY notifications.type');
 $stmt->execute([$user_id]);
@@ -71,7 +65,8 @@ if (!is_string($view) || !in_array($view, ['all', 'unread', 'resolved'], true)) 
 }
 $batch = filter_var($_GET['batch'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
 $view_query = http_build_query(['category' => $category, 'view' => $view, 'batch' => $batch]);
-$unread_count = $category === '' ? array_sum(array_column($categories, 'unread')) : (int)$categories[$category]['unread'];
+$notification_workspace_unread = (int)array_sum(array_column($categories, 'unread'));
+$unread_count = $category === '' ? $notification_workspace_unread : (int)$categories[$category]['unread'];
 $count_column = $view === 'all' ? 'total' : $view;
 $total = $category === '' ? array_sum(array_column($categories, $count_column)) : (int)$categories[$category][$count_column];
 $batch = min($batch, max(1, (int)ceil($total / 10)));
@@ -170,7 +165,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 }
 
 $list_where = $where . ' AND ' . $visible_notifications . ' AND ' . $inbox_scope . match ($view) {
-    'unread' => ' AND notifications.is_read = FALSE AND ' . $resolved_at . ' IS NULL',
+    'unread' => ' AND ' . $unread_scope,
     'resolved' => ' AND ' . $resolved_at . ' IS NOT NULL',
     default => '',
 };

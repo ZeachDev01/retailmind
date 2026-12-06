@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Attention\AttentionCenter;
 use App\Attention\Clock;
 use App\Attention\SystemClock;
 use DateTimeZone;
 use NotificationService;
 use PDO;
+use SystemHealthService;
 
 require_once __DIR__ . '/NotificationService.php';
 
@@ -14,6 +16,7 @@ final class ActionNeeded
 {
     private const GROUP_ORDER = ['blocked' => 0, 'overdue' => 1, 'today' => 2, 'tomorrow' => 3, 'upcoming' => 4, 'review' => 5];
     private const PRIORITY = ['critical' => 0, 'warning' => 1];
+    private const LIVE_PLATFORM_KEYS = ['platform.backup.scheduled-failure', 'platform.recovery.failures', 'platform.database.setup'];
 
     private Clock $clock;
 
@@ -34,7 +37,11 @@ final class ActionNeeded
         }
 
         $work = (new FiscalPeriodClosingReminder($this->pdo, $this->clock))->refresh($userId, $workspace, $now);
-        foreach ($notifications->requiredWork($userId, $workspace) as $item) {
+        $required = $notifications->requiredWork($userId, $workspace);
+        if ($workspace === 'super_admin') {
+            $required = $this->resolveCompletedPlatformWork($userId, $required);
+        }
+        foreach ($required as $item) {
             $key = $item['attention_key'] ?? '';
             if (str_contains($key, '.fiscal-closing.') || str_starts_with($key, 'store.fiscal-period.')) {
                 continue;
@@ -108,6 +115,29 @@ final class ActionNeeded
         }
         $result['count'] = count($seen);
         return $result;
+    }
+
+    private function resolveCompletedPlatformWork(int $userId, array $required): array
+    {
+        $pending = array_intersect(self::LIVE_PLATFORM_KEYS, array_column($required, 'attention_key'));
+        if (!$pending) {
+            return $required;
+        }
+        $checks = [];
+        if (in_array('platform.database.setup', $pending, true)) {
+            require_once __DIR__ . '/SystemHealthService.php';
+            $checks[] = (new SystemHealthService($this->pdo, dirname(__DIR__, 2)))->migrationCheck();
+        }
+        $attention = new AttentionCenter($this->pdo, $this->clock);
+        $active = array_column($attention->getAttention($userId, 'super_admin', $checks), 'key');
+        $resolved = array_diff($pending, $active);
+        foreach ($resolved as $key) {
+            // Resolve existing history without creating or escalating unrelated worker notices.
+            $attention->synchronizeItems($userId, [], true, $key);
+        }
+        return $resolved
+            ? array_values(array_filter($required, static fn(array $item): bool => !in_array($item['attention_key'], $resolved, true)))
+            : $required;
     }
 
     private static function reviewAction(string $key): string

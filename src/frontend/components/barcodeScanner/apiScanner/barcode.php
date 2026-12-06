@@ -117,7 +117,12 @@ try {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    error_log((string)$exception);
-    http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'The barcode request could not be completed.']);
+    if ($exception instanceof FiscalPeriodPostingBlockedException) {
+        http_response_code(409);
+        echo json_encode(['success' => false, 'message' => $exception->getMessage()]);
+    } else {
+        error_log((string)$exception);
+        http_response_code(500);
+        echo json_encode(['success' => false, 'message' => 'The barcode request could not be completed.']);
+    }
 }

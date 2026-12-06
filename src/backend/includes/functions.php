@@ -345,13 +345,25 @@ function get_unread_notifications(PDO $pdo, int $user_id): array
     return $stmt->fetchAll();
 }
 
-/**
- * Get notification count for user
- */
+/** Current eligibility shared by the notification bell and History. */
+function notification_history_sql(): array
+{
+    $source = "notifications
+        LEFT JOIN attention_states history_state ON history_state.user_id = notifications.user_id AND history_state.attention_key = notifications.attention_key
+        LEFT JOIN inventory_adjustments history_issue ON notifications.reference_type = 'stock_issue' AND history_issue.adjustment_id = notifications.reference_id";
+    $resolvedAt = "COALESCE(notifications.resolved_at,
+        CASE WHEN history_state.is_active = 0 AND COALESCE(notifications.attention_severity, '') <> 'info' THEN history_state.resolved_at END,
+        CASE WHEN history_issue.status IN ('approved', 'rejected', 'cancelled') THEN COALESCE(history_issue.approved_at, notifications.created_at) END)";
+    return [$source, $resolvedAt, "notifications.is_read = FALSE AND notifications.dismissed_at IS NULL AND $resolvedAt IS NULL"];
+}
+
+/** Count unread notifications in the active Workspace, not unfinished work. */
 function get_notification_count(PDO $pdo, int $user_id): int
 {
     reconcile_notification_stock($pdo, $user_id);
-    $stmt = $pdo->prepare("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND " . notification_workspace_scope($pdo) . " AND " . notification_visibility_scope() . " AND resolved_at IS NULL AND is_read = FALSE");
+    [$source, , $unread] = notification_history_sql();
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM $source WHERE notifications.user_id = ? AND "
+        . notification_workspace_scope($pdo) . ' AND ' . notification_visibility_scope(true) . " AND $unread");
     $stmt->execute([$user_id]);
     return (int)$stmt->fetchColumn();
 }

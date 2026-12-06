@@ -91,8 +91,8 @@ try {
 
     $pdo->exec("CREATE TABLE users (user_id INTEGER PRIMARY KEY, status TEXT, locked_until TEXT);
         CREATE TABLE login_attempts (attempt_id INTEGER PRIMARY KEY, was_successful INTEGER, attempted_at TEXT);
-        CREATE TABLE activity_log (record_id INTEGER, category TEXT, action TEXT, created_at TEXT);
-        CREATE TABLE backup_history (status TEXT, backup_type TEXT, created_at TEXT);
+        CREATE TABLE activity_log (record_id INTEGER, category TEXT, action TEXT, created_at TEXT, module TEXT);
+        CREATE TABLE backup_history (backup_id INTEGER PRIMARY KEY, status TEXT, backup_type TEXT, created_at TEXT);
         CREATE TABLE model_training_runs (training_run_id INTEGER, status TEXT, completed_at TEXT, model_version TEXT);
         CREATE TABLE recovery_accounts (user_id INTEGER, sealed_at TEXT);
         CREATE TABLE cashier_shifts (shift_id INTEGER PRIMARY KEY, status TEXT, reviewed_at TEXT, cash_variance REAL);
@@ -101,9 +101,9 @@ try {
         CREATE TABLE fiscal_periods (status TEXT, end_date TEXT);
         INSERT INTO users VALUES (1,'active',NULL);
         INSERT INTO recovery_accounts VALUES (1,NULL);
-        INSERT INTO backup_history VALUES ('completed','manual','2026-09-09 08:00:00');
+        INSERT INTO backup_history (status, backup_type, created_at) VALUES ('completed','manual','2026-09-09 08:00:00');
         INSERT INTO model_training_runs VALUES (1,'completed','2026-09-08 08:00:00',NULL);
-        INSERT INTO activity_log VALUES (1,'platform_setting','Updated settings','2026-09-18 09:00:00')");
+        INSERT INTO activity_log (record_id, category, action, created_at) VALUES (1,'platform_setting','Updated settings','2026-09-18 09:00:00')");
     for ($attempt = 1; $attempt <= 6; $attempt++) {
         $pdo->exec("INSERT INTO login_attempts VALUES ($attempt,0,'2026-09-18 09:10:00')");
     }
@@ -142,7 +142,7 @@ try {
         ($settings->thresholdsFor('super_admin')['scheduled_backup_failure_count'] ?? null) === 1.0,
         'Scheduled Backup failure attention should default to a threshold of one'
     );
-    $pdo->exec("INSERT INTO backup_history VALUES ('failed','scheduled','2026-09-18 09:00:00')");
+    $pdo->exec("INSERT INTO backup_history (status, backup_type, created_at) VALUES ('failed','scheduled','2026-09-18 09:00:00')");
     $scheduledFailureItems = $center->getAttention(1, 'super_admin', $healthChecks);
     $scheduledFailure = null;
     foreach ($scheduledFailureItems as $item) {
@@ -165,14 +165,55 @@ try {
     );
     $assert(!in_array('platform.backup.scheduled-failure', $resolvedFailureKeys, true),
         'Removing the failed scheduled row should resolve the Scheduled Backup condition');
-    $pdo->exec("INSERT INTO backup_history VALUES ('failed','manual','2026-09-18 09:00:00')");
+    $pdo->exec("INSERT INTO backup_history (status, backup_type, created_at) VALUES ('failed','manual','2026-09-18 09:00:00')");
     $manualOnlyKeys = array_map(
         static fn($item): string => $item->key,
         $center->getAttention(1, 'super_admin', $healthChecks)
     );
     $assert(!in_array('platform.backup.scheduled-failure', $manualOnlyKeys, true),
         'A failed manual backup must not raise the Scheduled Backup condition');
+    $assert(!in_array('platform.recovery.failures', $manualOnlyKeys, true),
+        'A failed manual backup is not a Database Restore failure');
     $pdo->exec("DELETE FROM backup_history WHERE backup_type = 'manual' AND status = 'failed'");
+
+    // Use the same worker-to-request lifecycle as the Notifications page and header badge.
+    $pdo->exec("CREATE TABLE roles (role_id INTEGER PRIMARY KEY, role_name TEXT);
+        CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER);
+        ALTER TABLE users ADD COLUMN role_id INTEGER;
+        INSERT INTO roles VALUES (1,'super_admin');
+        UPDATE users SET role_id = 1 WHERE user_id = 1;
+        INSERT INTO backup_history (status, backup_type, created_at) VALUES ('failed','scheduled','2026-09-18 09:12:00'),
+            ('failed','restore','2026-09-18 09:13:00');
+        CREATE TABLE schema_migrations (migration_key TEXT PRIMARY KEY)");
+    $pdo->sqliteCreateFunction('DATABASE', static fn(): string => 'retailmind');
+    $pdo->exec("ATTACH DATABASE ':memory:' AS information_schema;
+        CREATE TABLE information_schema.tables (table_schema TEXT, table_name TEXT);
+        INSERT INTO information_schema.tables VALUES ('retailmind','schema_migrations')");
+    $reportedChecks = [...$healthChecks, ['name' => 'Database migrations', 'status' => 'warning', 'category' => 'Core']];
+    $center->synchronize(1, 'super_admin', $reportedChecks);
+    $actionNeeded = new \App\Services\ActionNeeded($pdo, $clock);
+    $reviewKeys = static fn(): array => array_column($actionNeeded->current(1, 'super_admin')['groups']['review'] ?? [], 'id');
+    $completedKeys = ['platform.backup.scheduled-failure', 'platform.recovery.failures', 'platform.database.setup'];
+    $assert(array_diff($completedKeys, $reviewKeys()) === [], 'Unresolved backup, restore and setup issues must appear in Action needed');
+    $pdo->exec("INSERT INTO backup_history (status, backup_type, created_at)
+        VALUES ('completed','manual','2026-09-18 09:14:00'), ('skipped','scheduled','2026-09-18 09:14:00')");
+    $assert(array_diff($completedKeys, $reviewKeys()) === [], 'Manual backup and scheduled skip must not clear unrelated failures');
+    $pdo->exec("INSERT INTO backup_history (status, backup_type, created_at) VALUES ('completed','scheduled','2026-09-18 09:12:00');
+        INSERT INTO activity_log (category, action, created_at, module)
+        VALUES ('security','Recovery store reopened','2026-09-18 09:15:00','Database Restore')");
+    $apply = $pdo->prepare('INSERT INTO schema_migrations VALUES (?)');
+    foreach (glob(__DIR__ . '/../database/migrations/*.php') as $file) {
+        $apply->execute([(require $file)['key']]);
+    }
+    $assert(array_intersect($completedKeys, $reviewKeys()) === [], 'Completed backup, restore and setup must leave Action needed without waiting for the notification worker');
+    $assert((int)$pdo->query("SELECT COUNT(DISTINCT attention_key) FROM notifications WHERE resolved_at IS NOT NULL
+        AND attention_key IN ('platform.backup.scheduled-failure', 'platform.recovery.failures', 'platform.database.setup')")->fetchColumn() === 3,
+        'Completed backup, restore and setup must remain in resolved history');
+    $pdo->exec("INSERT INTO backup_history (status, backup_type, created_at)
+        VALUES ('failed','scheduled','2026-09-18 09:12:00'), ('failed','restore','2026-09-18 09:16:00')");
+    $center->synchronize(1, 'super_admin', $healthChecks);
+    $assert(array_intersect($completedKeys, $reviewKeys()) === array_slice($completedKeys, 0, 2),
+        'Failures after the successful run must be actionable again');
 
     $pdo->exec("INSERT INTO cashier_shifts VALUES (1,'closed',NULL,600);
         INSERT INTO fiscal_periods VALUES ('open','2026-09-17')");

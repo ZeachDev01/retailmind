@@ -66,7 +66,7 @@ const query = sql => {
             const bells = await page.locator('.global-notification-button').all();
             assert.ok(bells.length, 'The signed-in header has a notification bell');
             for (const bell of bells) {
-                assert.equal(await bell.getAttribute('aria-label'), 'Notifications' + (count ? ': ' + count + ' pending' : ''));
+                assert.equal(await bell.getAttribute('aria-label'), 'Notifications' + (count ? ': ' + count + ' unread' : ''));
                 assert.equal(await bell.locator('strong').count(), count ? 1 : 0, 'Zero hides every bell badge');
                 if (count) assert.equal(await bell.locator('strong').textContent(), String(count));
             }
@@ -125,7 +125,7 @@ const query = sql => {
         assert.equal(await page.locator('.notification-item.unread').count(), 0);
         await page.goto(url);
         assert.equal(await page.locator('.notification-item').count(), 10);
-        await assertBells(1);
+        await assertBells(27);
         assert.deepEqual(await page.locator('.notification-content h2').allTextContents(), Array.from({length: 10}, (_, i) => 'Notice ' + (27 - i)));
         assert.deepEqual((await page.locator('#notification-category option').allTextContents()).sort(), ['All', 'Fiscal periods', 'Inventory adjustments', 'Low stock', 'System']);
         await submit(page.getByRole('link', {name: 'Show More', exact: true}));
@@ -133,14 +133,14 @@ const query = sql => {
         await submit(page.getByRole('button', {name: 'Mark as read', exact: true}).first());
         assert.equal(await page.locator('.notification-item').count(), 20);
         assert.equal(await page.locator('.notification-item').first().getAttribute('class'), 'notification-item ');
-        await assertBells(1);
+        await assertBells(26);
         const dismissibleNotice = page.locator('.notification-item').filter({has: page.getByRole('heading', {name: 'Notice 27', exact: true})});
         const dismiss = dismissibleNotice.getByRole('button', {name: 'Dismiss', exact: true});
         assert.equal(await page.locator('.notification-item.unread .notification-dismiss').count(), 0);
         await submit(dismiss);
         assert.equal(await dismissibleNotice.count(), 0, 'Dismissed updates disappear from All');
         assert.equal((await query('SELECT dismissed_at IS NOT NULL AS dismissed FROM notifications WHERE notification_id = 27'))[0].dismissed, 1);
-        await assertBells(1);
+        await assertBells(26);
         await submit(page.getByRole('button', {name: 'Undo', exact: true}));
         assert.equal(await dismissibleNotice.count(), 1, 'Undo restores the same update');
 
@@ -182,7 +182,7 @@ const query = sql => {
         assert.equal(await page.locator('.notification-item').count(), 13);
         await submit(page.getByRole('button', {name: 'Mark as read', exact: true}).first());
         assert.equal(await page.locator('.notification-item').count(), 12, 'Marked item disappears from Unread');
-        await assertBells(1);
+        await assertBells(25);
         assert.equal(await page.locator('.notification-content h2').first().textContent(), 'Notice 12');
         assert.equal(await page.locator('#notification-category').inputValue(), 'low_stock');
         assert.equal(new URL(page.url()).searchParams.get('batch'), '2', 'Read preserves expansion');
@@ -201,12 +201,12 @@ const query = sql => {
         assert.equal(await page.locator('#product-search').inputValue(), 'NOTICE-12', 'Notification automatically searches the product SKU');
         assert.equal(await page.locator('tr[data-product-id="1012"]').isVisible(), true);
         assert.equal(await page.locator('tr[data-product-id="1013"]').isVisible(), false);
-        await assertBells(1);
+        await assertBells(24);
         await page.goto(url + '?category=low_stock&view=unread');
         assert.equal(await productNotice.count(), 0, 'Opening a notification removes it from Unread');
         await page.goto(url + '?category=low_stock');
         await submit(productNotice);
-        await assertBells(1);
+        await assertBells(24);
         await page.goto(url + '?category=low_stock');
         await submit(page.locator('.notification-views a').filter({hasText: 'Unread'}));
         await submit(page.getByRole('button', {name: 'Mark category as read', exact: true}));
@@ -214,7 +214,7 @@ const query = sql => {
         assert.equal(new URL(page.url()).searchParams.get('view'), 'unread');
         assert.equal(await page.locator('.notification-item').count(), 0);
         assert.equal(await page.getByRole('heading', {name: 'You’re all caught up'}).count(), 1);
-        await assertBells(1);
+        await assertBells(13);
         assert.deepEqual((await page.locator('#notification-category option').allTextContents()).sort(), ['All', 'Fiscal periods', 'Inventory adjustments', 'Low stock', 'System'], 'Read and resolved categories remain selectable');
         await submit(page.getByRole('link', {name: 'View All Notifications', exact: true}));
         assert.equal(await page.locator('#notification-category').inputValue(), 'low_stock');
@@ -286,7 +286,7 @@ const query = sql => {
         await submit(page.locator('.notification-views a').filter({hasText: 'Unread'}));
         await submit(page.getByRole('button', {name: 'Mark all as read', exact: true}));
         assert.equal(await page.locator('.notification-item.unread').count(), 0);
-        await assertBells(1);
+        await assertBells(0);
         assert.equal(await page.getByRole('heading', {name: 'You’re all caught up'}).count(), 1);
         await submit(page.getByRole('link', {name: 'View All Notifications', exact: true}));
         await submit(page.getByRole('link', {name: 'Show More', exact: true}));
@@ -313,6 +313,19 @@ const query = sql => {
         await submit(page.getByRole('button', {name: 'Mark as read', exact: true}));
         assert.equal(await page.locator('.notification-item').count(), 0, 'Last individual unread item reaches caught-up state');
         assert.equal(await page.getByRole('heading', {name: 'You’re all caught up'}).count(), 1);
+        fixture('platform_report_failures');
+        await page.goto(url);
+        const completedTitles = ['Scheduled Backup did not complete', 'Recovery operation failed', 'Database setup incomplete'];
+        const requiredWork = page.locator('.notification-required-work');
+        for (const title of completedTitles) await requiredWork.getByRole('heading', {name: title, exact: true}).waitFor();
+        await assertBells(3);
+        fixture('platform_complete_work');
+        await page.goto(url + '?view=resolved');
+        await requiredWork.getByRole('heading', {name: 'No actions needed'}).waitFor();
+        await assertBells(0);
+        for (const title of completedTitles) {
+            await page.locator('.notification-item').getByRole('heading', {name: title, exact: true}).waitFor();
+        }
         }
         fixture('bread_create');
         const active = page.locator('[data-batch-reminder]');
@@ -373,7 +386,7 @@ const query = sql => {
 
         // 1. A multi-role user sees only the signed-in Workspace's rows, category counts, and bell count.
         await page.goto(url);
-        await assertBells(0);
+        await assertBells(1);
         await page.goto(url + '?category=system');
         assert.match(await page.locator('.notification-more').innerText(), /Showing 1 of 1/, 'Category counts follow the active Workspace');
 
@@ -382,7 +395,7 @@ const query = sql => {
         assert.deepEqual(await page.locator('.notification-content h2').allTextContents(), ['Inventory notice two', 'Inventory notice one'], 'Secondary-role recipient sees the secondary Workspace rows');
         assert.deepEqual(await page.locator('#notification-category option').allTextContents(), ['All', 'System'], 'Secondary Workspace exposes only its own categories');
         assert.equal(await page.locator('.notification-view-count').textContent(), '2', 'Unread count follows the active Workspace');
-        await assertBells(1);
+        await assertBells(2);
         const otherWorkspace = await page.request.post(url, {
             form: {action: 'open_notification', notification_id: '9310', csrf_token: await page.locator('input[name="csrf_token"]').first().inputValue()},
             maxRedirects: 0
@@ -400,7 +413,7 @@ const query = sql => {
         assert.equal(await page.locator('.notification-item').count(), 2, 'Administrator Workspace lists only its own rows');
         assert.equal(await page.locator('.notification-item.unread').count(), 1, 'Read state is preserved per Workspace');
         assert.deepEqual(await page.locator('#notification-category option').allTextContents(), ['All', 'Inventory adjustments', 'System']);
-        await assertBells(0);
+        await assertBells(1);
         await page.goto(url + '?category=adjustment');
         assert.deepEqual(await page.locator('.notification-content h2').allTextContents(), ['Admin adjustment notice'], 'Category list never widens across Workspaces');
         assert.match(await page.locator('.notification-more').innerText(), /Showing 1 of 1/);
@@ -409,7 +422,7 @@ const query = sql => {
         await page.goto(url);
         assert.deepEqual(await page.locator('.notification-content h2').allTextContents(), ['Cashier notice'], 'Cashier Workspace lists only its own rows');
         assert.deepEqual(await page.locator('#notification-category option').allTextContents(), ['All', 'Inventory adjustments']);
-        await assertBells(0);
+        await assertBells(1);
 
         // 2. Role removal revokes that Workspace's visibility.
         await switchWorkspace('inventory_manager');
@@ -433,13 +446,13 @@ const query = sql => {
         await submit(page.getByRole('button', {name: 'Mark all as read', exact: true}));
         await page.goto(url);
         assert.equal(await page.locator('.notification-item.unread').count(), 0, 'Bulk read clears only the active Workspace');
-        await assertBells(1);
+        await assertBells(0);
         assert.deepEqual(await readState(), {9310: 0, 9311: 1, 9320: 1, 9321: 1, 9330: 0}, 'Reading Inventory leaves other Workspace rows unread');
         await switchWorkspace('admin');
         await page.goto(url);
         assert.equal(await page.locator('.notification-item.unread').count(), 1, 'Administrator unread work survives the Inventory bulk read');
         assert.equal(await page.locator('.notification-item.unread .notification-content h2').textContent(), 'Admin adjustment notice');
-        await assertBells(0);
+        await assertBells(1);
         await switchWorkspace('cashier');
         await page.goto(url);
         assert.equal(await page.locator('.notification-item.unread').count(), 1, 'Cashier unread work survives the Inventory bulk read');
@@ -454,7 +467,7 @@ const query = sql => {
         await switchWorkspace('admin');
         await page.goto(url);
         assert.deepEqual(await page.locator('.notification-content h2').allTextContents(), ['Admin system notice', 'Admin adjustment notice'], 'Re-enabled account regains only its scoped rows');
-        await assertBells(0);
+        await assertBells(1);
 
         // 5. One account's reads never touch another account's rows (extends the 9000 "Private notice" coverage).
         const csrfToken = await page.locator('input[name="csrf_token"]').first().inputValue();

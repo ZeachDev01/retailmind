@@ -77,7 +77,7 @@ try {
         http_response_code(405);
         echo json_encode(['error' => 'Method not allowed.']);
     }
-} catch (DomainException $e) {
+} catch (DomainException | FiscalPeriodPostingBlockedException $e) {
     http_response_code($e->getCode() >= 400 && $e->getCode() < 600 ? $e->getCode() : 400);
     echo json_encode(['error' => $e->getMessage()]);
 } catch (Throwable $e) {

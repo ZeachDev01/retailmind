@@ -41,6 +41,7 @@ try {
         'locked' => !empty($shift['locked_at']),
         'reminders' => $actionNeeded['reminders'],
         'pending' => $actionNeeded['count'],
+        'unread' => get_notification_count($pdo, $userId),
         'work_html' => $workHtml,
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $error) {

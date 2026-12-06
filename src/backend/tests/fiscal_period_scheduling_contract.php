@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../bootstrap/app.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../app/Services/FiscalPeriodGuardService.php';
+require_once __DIR__ . '/support/notification_schema.php';
 
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -218,6 +219,7 @@ $pdo->exec('
     INSERT INTO roles (role_id, role_name) VALUES (1, \'admin\');
     INSERT INTO users (user_id, status, role_id) VALUES (10, \'active\', 1);
 ');
+notification_test_schema($pdo);
 
 $notified = $guard->rolloverIfDue('2027-02-01', 1);
 $assert($notified['rolled'] === true, 'Rollover runs when a notification test account exists');

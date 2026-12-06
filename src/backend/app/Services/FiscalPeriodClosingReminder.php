@@ -79,9 +79,9 @@ final class FiscalPeriodClosingReminder
                 'period' => ['Review fiscal period', $work['kind'] === null
                     ? 'Review this fiscal period and confirm the next one is ready.'
                     : 'Review open Cashier Shifts, GCash sessions and pending Inventory Counts.', 'components/system_administrator/fiscal_periods.php'],
-                default => ['Ask the Administrator', 'Ask the Administrator to open a fiscal period so work can continue.', 'components/notification/notifications.php?category=fiscal_period'],
+                default => ['Ask the Administrator', 'Ask the Administrator to open a Fiscal Period that covers today.', 'components/notification/notifications.php?category=fiscal_period'],
             };
-            $transactionNote = 'New transactions need an open fiscal period.';
+            $transactionNote = $kind === null ? 'New transactions are blocked.' : 'New transactions need an open Fiscal Period.';
             $lastOpenShiftDay = $kind === 'shift' && $work['end_date'] === $today && $work['status'] === 'open';
             if ($lastOpenShiftDay) {
                 $action = 'At the end of your shift, count your drawer and close your Cashier Shift.';

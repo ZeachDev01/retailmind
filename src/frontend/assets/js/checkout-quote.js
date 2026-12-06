@@ -65,14 +65,15 @@ class CheckoutQuote {
         data.set('promotion_preview', '1');
         const status = this.form.querySelector('#promotion-status');
         status.textContent = 'Loading eligible promotions…';
+        let outcome;
         try {
-            const outcome = await this.request(data);
-            if (version !== this.refreshVersion || inputs !== this.inputSnapshot(false)) return;
-            this.showPromotions(outcome.quote.eligible_promotions);
+            outcome = await this.request(data);
         } catch (error) {
-            if (version === this.refreshVersion) status.textContent = 'Promotions unavailable. Review checkout to try again before collecting payment.';
+            if (version === this.refreshVersion && inputs === this.inputSnapshot(false)) status.textContent = error.message;
             throw error;
         }
+        if (version !== this.refreshVersion || inputs !== this.inputSnapshot(false)) return;
+        this.showPromotions(outcome.quote.eligible_promotions);
     }
 
     async review(requireUnchanged = false) {

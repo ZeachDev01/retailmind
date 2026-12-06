@@ -11,6 +11,7 @@ set_exception_handler(static function (Throwable $exception): void {
     exit(1);
 });
 require_once dirname(__DIR__) . '/includes/functions.php';
+require_once dirname(__DIR__) . '/includes/backup.php';
 $pdo = App\Core\Database::connection();
 $clock ??= new App\Attention\SystemClock();
 

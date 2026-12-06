@@ -79,6 +79,32 @@ try {
         (require __DIR__ . '/../database/migrations/202609240002_dormancy_policy_settings.php')['up']($db);
         (require __DIR__ . '/../database/migrations/202611100002_scheduled_backup_settings.php')['up']($db);
     }
+    // Run the actual entrypoint in a fresh process so this fixture's includes cannot mask missing dependencies.
+    $cliDestination = $private . '/scheduled-cli';
+    $setting = $target->prepare('UPDATE platform_settings SET setting_value = ? WHERE setting_key = ?');
+    foreach (['backup_schedule_weekday' => '0', 'backup_schedule_time' => '00:00', 'backup_destination_path' => $cliDestination] as $key => $value) {
+        $setting->execute([$value, $key]);
+    }
+    $cli = proc_open([PHP_BINARY, __DIR__ . '/../scripts/run_scheduled_backup.php'], [
+        1 => ['pipe', 'w'],
+        2 => ['redirect', 1],
+    ], $pipes, null, [
+        'DB_NAME' => $names[1],
+        'BACKUP_STORAGE_PATH' => $private . '/cli-recovery',
+    ] + getenv());
+    $assert(is_resource($cli), 'Scheduled Backup CLI process must start');
+    $output = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $cliExit = proc_close($cli);
+    $cliRow = $target->query("SELECT status, artifact_path, verified_at, notes FROM backup_history WHERE trigger_source='scheduled' ORDER BY backup_id DESC LIMIT 1")->fetch();
+    $assert($cliExit === 0 && str_starts_with($output, 'completed: '),
+        'Scheduled Backup CLI must complete a due run: ' . ($cliRow['notes'] ?? trim($output)));
+    $cliArtifact = realpath((string)($cliRow['artifact_path'] ?? ''));
+    $assert(($cliRow['status'] ?? null) === 'completed' && !empty($cliRow['verified_at'])
+        && $cliArtifact !== false && is_file($cliArtifact) && str_ends_with($cliArtifact, '.rmpkg')
+        && dirname($cliArtifact) === realpath($cliDestination),
+        'Scheduled Backup CLI must verify and retain an encrypted package in the configured destination');
+
     $text = "O'Brien; DROP DATABASE not_a_command;\nüñicode \\ test";
     $source->prepare('INSERT INTO products VALUES (1, ?, NULL, ?, 42)')->execute([$text, "\x00\xff\x01"]);
     $target->exec("INSERT INTO products VALUES (9, 'Old data', NULL, NULL, 3)");

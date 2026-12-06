@@ -370,7 +370,7 @@ final class GCashExchangeReview
 
         try {
             StoreWriteGate::begin($this->pdo);
-            $this->fiscalPeriodGuard()->assertOpenNow('gcash_service_sessions', 'GCash emergency handover');
+            $this->fiscalPeriodGuard()->assertOpenNow('gcash_service_sessions', 'GCash exchange resolution');
             $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $txStmt = $this->pdo->prepare("SELECT * FROM gcash_transactions WHERE transaction_id = ?" . $lock);
             $txStmt->execute([$transactionId]);

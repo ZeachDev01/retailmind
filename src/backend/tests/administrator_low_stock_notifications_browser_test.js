@@ -101,7 +101,7 @@ const query = sql => {
         }
         const assertBells = async count => {
             for (const bell of await page.locator('.global-notification-button').all()) {
-                assert.equal(await bell.getAttribute('aria-label'), 'Notifications' + (count ? ': ' + count + ' pending' : ''));
+                assert.equal(await bell.getAttribute('aria-label'), 'Notifications' + (count ? ': ' + count + ' unread' : ''));
                 assert.equal(await bell.locator('strong').count(), count ? 1 : 0);
             }
         };
@@ -133,7 +133,7 @@ const query = sql => {
         await page.goto(url + '?category=low_stock&view=unread&batch=10');
         assert.equal(await inventoryStock.count(), 0, 'Successful Stock Receiving clears unread stock before any scheduled run');
         await page.goto(url + '?view=unread&batch=10');
-        await assertBells(Number(await page.locator('.notification-required-count').textContent()));
+        await assertBells(Number(await page.locator('.notification-view-count').textContent()));
         assert.equal(await page.locator('.notification-required-item, .active-batch-reminders article').filter({hasText: 'Theme Test Item'}).count(), 0,
             'Recovered product has no active reminder after receiving');
         await page.goto(url + '?category=low_stock&batch=10');

@@ -54,7 +54,7 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await expect(alert).toContainText('GCash session');
         const own = await (await context.request.get(statusURL)).json();
         assert.equal(own.reminders.length, 1);
-        for (const bell of await page.locator('.global-notification-button').all()) await expect(bell).toHaveAttribute('aria-label', 'Notifications: 2 pending');
+        for (const bell of await page.locator('.global-notification-button').all()) await expect(bell).toHaveAttribute('aria-label', 'Notifications: 2 unread');
         for (const theme of ['light', 'dark']) {
             await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
             for (const width of [390, 1280]) {
@@ -99,16 +99,44 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await page.getByRole('button', {name: 'Review closing tasks'}).click();
         await page.waitForURL('**/notification/notifications.php?category=fiscal_period');
         await expect(page.locator('.main-content')).toContainText('Reconcile and close your GCash session');
+        fixture('due_today');
+        await page.reload();
         const work = page.getByRole('region', {name: 'Action needed'});
+        await expect(work.locator('.notification-required-count')).toHaveText('2');
+        const bell = page.locator('.global-topbar .global-notification-button');
+        const liveStatus = statusURL + '?include_work=1';
+        const checkLive = () => Promise.all([
+            page.waitForResponse(response => response.url().endsWith(liveStatus)),
+            page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))),
+        ]);
+        const shiftTask = work.getByRole('article').filter({has: page.getByRole('link', {name: 'Close Cashier Shift'})});
+        await expect(shiftTask).toContainText('Fiscal period ends today');
+        const shiftNotice = page.locator('.notification-item').filter({hasText: 'Count your drawer and close your Cashier Shift.'});
+        await shiftNotice.getByRole('button', {name: 'Mark as read', exact: true}).click();
+        await expect(bell).toHaveAttribute('aria-label', 'Notifications: 1 unread');
+        await expect(work.getByRole('link', {name: 'Close Cashier Shift'})).toBeVisible();
         await expect(work.locator('.notification-required-count')).toHaveText('2');
         const read = page.getByRole('button', {name: 'Mark category as read', exact: true});
         await read.click();
         await expect(read).toBeHidden();
         await expect(work.getByRole('link', {name: 'Reconcile GCash', exact: true})).toBeVisible();
         await expect(work.locator('.notification-required-count')).toHaveText('2');
-        await expect(page.locator('.global-topbar .global-notification-button')).toHaveAttribute('aria-label', 'Notifications: 2 pending');
+        await expect(page.locator('.global-topbar .global-notification-button strong')).toHaveCount(0);
+        const [readStatus] = await checkLive();
+        assert.equal((await readStatus.json()).unread, 0, 'Polling an unchanged reminder keeps it read');
+        await page.reload();
+        await expect(bell).toHaveAttribute('aria-label', 'Notifications');
+        await expect(bell.locator('strong')).toHaveCount(0);
+        await expect(work.getByRole('link', {name: 'Close Cashier Shift'})).toBeVisible();
+        await page.screenshot({path: path.join(output, 'fiscal-reminder-acknowledged.png')});
         fixture('expired');
         await page.goto('/components/cashier/gcash.php');
+        const blockedGCash = await context.request.post('/components/cashier/gcash_api.php', {
+            headers: {'X-CSRF-Token': await page.locator('#gcash-workspace').getAttribute('data-csrf')},
+            data: {action: 'save', reference: '1234567890123', amount: '100', type: 'Cash-In'}
+        });
+        assert.equal(blockedGCash.status(), 409);
+        assert.match((await blockedGCash.json()).message, /the Fiscal Period is scheduled.*Ask your Administrator/);
         await page.locator('#gcash-close-session-btn').click();
         await page.locator('#gcash-close-cash').fill('100');
         await page.locator('#gcash-close-wallet').fill('100');
@@ -123,6 +151,27 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await page.waitForURL('**/notification/notifications.php?category=fiscal_period');
         await work.getByRole('link', {name: 'Review Inventory Counts', exact: true}).click();
         await page.waitForURL('**/inventory_management/inventory_counts.php');
+        const csrf = await page.locator('input[name=csrf_token]').first().inputValue();
+        const scanner = await context.newPage({viewport: {width: 390, height: 850}});
+        const scannerApi = '/components/barcodeScanner/apiScanner/barcode.php';
+        await scanner.route('**' + scannerApi, route => route.continue({
+            headers: {...route.request().headers(), 'x-csrf-token': csrf}
+        }));
+        await scanner.goto('/components/barcodeScanner/index.html?api=' + encodeURIComponent(scannerApi));
+        await scanner.locator('#settingsBtn2').click();
+        await scanner.locator('#scanAction').selectOption('update_stock');
+        await scanner.locator('#saveSettings').click();
+        const [blockedStock] = await Promise.all([
+            scanner.waitForResponse(response => response.url().endsWith(scannerApi)),
+            scanner.evaluate(() => sendBarcodeToServer('THEME-BARCODE'))
+        ]);
+        assert.equal(blockedStock.status(), 409);
+        await expect(scanner.locator('#resultTitle')).toHaveText('Stock update blocked');
+        await expect(scanner.locator('#resultSub')).toContainText(/the Fiscal Period is scheduled.*Ask your Administrator/);
+        await scanner.locator('#resultCard').screenshot({path: path.join(output, 'scanner-fiscal-blocker.png')});
+        await scanner.evaluate(() => sendBarcodeToServer('MISSING-BARCODE-FIXTURE'));
+        await expect(scanner.locator('#resultTitle')).toHaveText('Product not found');
+        await scanner.close();
         assert.equal((await context.request.post(statusURL)).status(), 405);
         await page.goto('/components/notification/notifications.php?category=fiscal_period');
         const reviewCount = work.getByRole('link', {name: 'Review Inventory Counts', exact: true});
@@ -130,11 +179,6 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await expect(reviewCount).toBeVisible();
         await expect(sectionCount).toHaveText('2');
         await reviewCount.focus();
-        const liveStatus = statusURL + '?include_work=1';
-        const checkLive = () => Promise.all([
-            page.waitForResponse(response => response.url().endsWith(liveStatus)),
-            page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))),
-        ]);
         await checkLive();
         const interrupted = '**' + statusURL + '?include_work=1';
         await page.route(interrupted, route => route.fulfill({status: 503}));
@@ -145,17 +189,17 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await page.unroute(interrupted);
         await checkLive();
         await expect(reviewCount).toHaveCount(0);
-        await expect(work).toContainText('Ask the Administrator to open a fiscal period');
+        await expect(work).toContainText('Ask the Administrator to open a Fiscal Period that covers today.');
         await expect(work.getByRole('heading', {name: 'Action needed', exact: true})).toBeFocused();
         await expect(sectionCount).toHaveText('2');
-        await expect(page.locator('.global-topbar .global-notification-button')).toHaveAttribute('aria-label', 'Notifications: 2 pending');
+        await expect(bell).toHaveAttribute('aria-label', 'Notifications: 1 unread');
         const status = await (await context.request.get(statusURL)).json();
         assert.equal(status.reminders.length, 0, 'An affected-staff advisory does not open a closing modal');
         assert.equal(status.pending, 2, 'One affected-period advisory and the unrelated open Stock Issue remain pending');
         await page.reload();
         await expect(alert).toBeHidden();
         await page.goto('/components/notification/notifications.php?category=fiscal_period&view=resolved');
-        await expect(work).toContainText('Ask the Administrator to open a fiscal period');
+        await expect(work).toContainText('Ask the Administrator to open a Fiscal Period that covers today.');
         await expect(work.getByRole('link', {name: 'Review Inventory Counts', exact: true})).toHaveCount(0);
         await expect(page.getByRole('region', {name: 'Resolved notifications: Fiscal periods'})).toContainText('Closing reminder fixture');
         await login('admin');
@@ -175,6 +219,26 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         await retry.click();
         await expect(page.locator('#period-heading-1')).toBeFocused();
         assert.equal(new URL(page.url()).hash, '#period-heading-1');
+        fixture('rollover_blocked');
+        await page.goto('/components/system_administrator/fiscal_periods.php');
+        await expect(page.locator('#rm-toast-stack').getByText(/Automatic rollover is blocked by open Cashier Shifts/)).toBeVisible();
+        const blockedResolution = await context.request.post('/components/administrator/gcash_overview_api.php', {
+            headers: {'X-CSRF-Token': await page.locator('input[name=csrf_token]').first().inputValue()},
+            data: {action: 'resolve_exchange', transaction_id: 1, confirmed_wallet: true, confirmed_cash: true}
+        });
+        assert.equal(blockedResolution.status(), 409);
+        assert.match((await blockedResolution.json()).error, /GCash exchange resolution.*Fiscal Period is scheduled/);
+        fixture('rollover_without_successor');
+        await page.goto('/components/system_administrator/fiscal_periods.php');
+        await expect(page.locator('#rm-toast-stack').getByText(/closed without a replacement\. Create the missing Fiscal Period/)).toBeVisible();
+        await page.goto('/components/notification/notifications.php?category=fiscal_period');
+        const notices = page.getByRole('region', {name: 'All notifications: Fiscal periods'});
+        await expect(notices.getByRole('heading', {name: 'Fiscal Period rollover is blocked'})).toBeVisible();
+        await expect(notices).toContainText('open Cashier Shifts');
+        await expect(notices).toContainText('Resolve this work, then review Fiscal Periods to open a period that covers today.');
+        await expect(notices.getByRole('heading', {name: 'No Fiscal Period opened after rollover'})).toBeVisible();
+        await expect(notices).toContainText('New transactions are blocked until an open Fiscal Period covers today.');
+        await expect(notices).toContainText('Go to Fiscal Periods to create the missing period.');
         await login('super_admin');
         await page.goto('/components/notification/notifications.php');
         const platformResponse = await context.request.get(liveStatus);
@@ -185,7 +249,7 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         assert.ok(platform.work_html.includes('Action needed'));
         await expect(work.locator('.notification-required-count')).toHaveText(String(platform.pending));
         assert.deepEqual(errors, []);
-        console.log('Fiscal closing browser: passed (Workspace routing, live list and bell parity, retry, focus, popup, themes, GCash closure)');
+        console.log('Fiscal closing browser: passed (Workspace routing, unread bell, persistent work, retry, focus, popup, themes, GCash closure)');
     } finally {
         if (browser) await browser.close();
         if (server) server.kill();

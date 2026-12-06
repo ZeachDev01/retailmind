@@ -353,7 +353,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'scan_
         $product['product_image'] = product_image_url($product['product_image'] ?? null);
 
         echo json_encode(['success' => true, 'product' => $product], JSON_THROW_ON_ERROR);
-    } catch (InvalidArgumentException | DomainException $e) {
+    } catch (InvalidArgumentException | DomainException | FiscalPeriodPostingBlockedException $e) {
         http_response_code(409);
         echo json_encode(['success' => false, 'message' => $e->getMessage()]);
     } catch (Throwable $e) {

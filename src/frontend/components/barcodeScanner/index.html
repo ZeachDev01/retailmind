@@ -292,8 +292,11 @@
         showResult('success', '✅', name, data.product ? `₱${Number(data.product.unit_price).toFixed(2)} · Stock ${data.product.quantity_on_hand}` : data.message);
         pushHistory({ ok: true, title: name, code: barcodeData, time });
       } else {
-        showResult('warn', '⚠️', 'Not found', data.message || barcodeData);
-        pushHistory({ ok: false, title: 'Not found', code: barcodeData, time });
+        const title = response.status === 404 ? 'Product not found'
+          : response.status === 409 && settings.scanAction === 'update_stock' ? 'Stock update blocked'
+          : 'Scan failed';
+        showResult('warn', '⚠️', title, data.message || barcodeData);
+        pushHistory({ ok: false, title, code: barcodeData, time });
       }
     } catch (err) {
       showResult('error', '❌', 'Server error', err.message);

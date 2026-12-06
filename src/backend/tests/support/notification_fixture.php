@@ -43,7 +43,7 @@ if (str_starts_with($argv[1] ?? '', 'forecasting_')) {
     exit;
 }
 
-if (str_starts_with($argv[1] ?? '', 'bread_') || str_starts_with($argv[1] ?? '', 'workspace_')) {
+if (str_starts_with($argv[1] ?? '', 'bread_') || str_starts_with($argv[1] ?? '', 'workspace_') || str_starts_with($argv[1] ?? '', 'platform_')) {
     require_once __DIR__ . '/../../bootstrap/app.php';
     require_once __DIR__ . '/../../app/Services/NotificationService.php';
     require_once __DIR__ . '/../../app/Services/SupplierPulloutService.php';
@@ -53,7 +53,28 @@ if (str_starts_with($argv[1] ?? '', 'bread_') || str_starts_with($argv[1] ?? '',
     $config = require __DIR__ . '/../../config/database.php';
     $pdo = new PDO("mysql:host={$config['host']};port={$config['port']};dbname={$database};charset=utf8mb4", $config['username'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $pdo->exec("SET time_zone = '+08:00'");
-    if ($argv[1] === 'bread_create') {
+    if (str_starts_with($argv[1], 'platform_')) {
+        $files = glob(__DIR__ . '/../../database/migrations/*.php');
+        $migration = require end($files);
+        if ($argv[1] === 'platform_report_failures') {
+            $pdo->prepare('DELETE FROM schema_migrations WHERE migration_key = ?')->execute([$migration['key']]);
+            $pdo->exec("INSERT INTO backup_history (filename, backup_type, status, created_at) VALUES
+                ('scheduled-test.rmpkg','scheduled','failed',NOW() - INTERVAL 2 MINUTE),
+                ('restore-test.rmpkg','restore','failed',NOW() - INTERVAL 2 MINUTE)");
+            require_once __DIR__ . '/../../app/Services/SystemHealthService.php';
+            $checks = [(new SystemHealthService($pdo, dirname(__DIR__, 2)))->migrationCheck()];
+            $center = new \App\Attention\AttentionCenter($pdo);
+            $keys = ['platform.backup.scheduled-failure', 'platform.recovery.failures', 'platform.database.setup'];
+            $items = array_filter($center->getAttention(2, 'super_admin', $checks), static fn($item) => in_array($item->key, $keys, true));
+            $center->synchronizeItems(2, $items, true, 'platform.');
+        } elseif ($argv[1] === 'platform_complete_work') {
+            $pdo->prepare('INSERT INTO schema_migrations (migration_key, description) VALUES (?, ?)')->execute([$migration['key'], $migration['description']]);
+            $pdo->exec("INSERT INTO backup_history (filename, backup_type, status)
+                VALUES ('scheduled-test.rmpkg','scheduled','completed');
+                INSERT INTO activity_log (user_id, category, action, module)
+                VALUES (2,'security','Recovery store reopened','Database Restore')");
+        }
+    } elseif ($argv[1] === 'bread_create') {
         $pdo->exec("INSERT INTO products (product_id,sku,barcode,product_name,unit_price,cost_price,supplier_pullout_eligible,warning_lead_time_days) VALUES (901,'REMINDER-BREAD','REMINDER-BREAD','Reminder Bread',25,3,1,2)");
         $pdo->exec('INSERT INTO inventory (product_id,quantity_on_hand) VALUES (901,10)');
         $pdo->exec("INSERT INTO product_batches (batch_id,product_id,batch_number,quantity,remaining_quantity,expiration_date) VALUES (901,901,'COLLECT-10',10,10,'2000-10-25')");

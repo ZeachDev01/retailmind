@@ -2,12 +2,12 @@
 // components/sidebar.php
 // Include after auth.php has run. Uses the active workspace for navigation.
 $role = current_role();
-$notificationCount = null;
+$notificationCount = $notification_workspace_unread ?? null;
 try {
-    if (isset($pdo, $_SESSION['user_id'])) {
-        $sidebarWork = !empty($notification_work_loaded) ? $actionNeeded
-            : (new \App\Services\ActionNeeded($pdo))->current((int)$_SESSION['user_id'], (string)$role);
-        $notificationCount = $sidebarWork['count'] ?? null;
+    if ($notificationCount === null && isset($pdo, $_SESSION['user_id'])) {
+        $notificationUserId = (int)$_SESSION['user_id'];
+        (new \App\Services\ActionNeeded($pdo))->current($notificationUserId, (string)$role);
+        $notificationCount = get_notification_count($pdo, $notificationUserId);
     }
 } catch (Throwable $e) {
     error_log('Pending notifications unavailable: ' . $e->getMessage());
@@ -490,7 +490,7 @@ $GLOBALS['rm_navigation_shell'] = [
         <span>Search products, reports, settings, and pages…</span>
         <kbd>Ctrl&nbsp;K</kbd>
     </button>
-    <a class="global-notification-button" href="<?= sidebar_e(app_url('components/notification/notifications.php')) ?>" aria-label="Notifications<?= $notificationCount > 0 ? ': ' . (int)$notificationCount . ' pending' : '' ?>">
+    <a class="global-notification-button" href="<?= sidebar_e(app_url('components/notification/notifications.php')) ?>" aria-label="Notifications<?= $notificationCount > 0 ? ': ' . (int)$notificationCount . ' unread' : '' ?>">
         <?= sidebar_icon('notification') ?>
         <span>Notifications</span>
         <?php if ($notificationCount > 0): ?><strong><?= $notificationCount > 99 ? '99+' : (int)$notificationCount ?></strong><?php endif; ?>

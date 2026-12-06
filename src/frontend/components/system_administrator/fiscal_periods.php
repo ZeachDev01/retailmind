@@ -17,16 +17,14 @@ $guard = new FiscalPeriodGuardService($pdo);
 try {
     $rollover = $guard->rolloverIfDue(null, $actorId);
     if (!empty($rollover['rolled'])) {
-        $message = sprintf(
-            'Fiscal period "%s" closed automatically. %s',
-            (string)$rollover['period_name'],
-            $rollover['opened_period_id'] !== null
-                ? 'The next scheduled period is now open.'
-                : 'Add the next fiscal period to resume trading coverage.'
-        );
+        if ($rollover['opened_period_id'] !== null) {
+            $message = sprintf('Fiscal Period "%s" closed automatically. The next scheduled period is now open.', $rollover['period_name']);
+        } else {
+            $error = sprintf('Fiscal Period "%s" closed without a replacement. Create the missing Fiscal Period so new transactions can resume.', $rollover['period_name']);
+        }
     } elseif (!empty($rollover['blockers'])) {
         $error = sprintf(
-            'Automatic rollover is waiting on %s before "%s" can close.',
+            'Automatic rollover is blocked by %s. Resolve this work before closing "%s" and opening the next Fiscal Period.',
             implode('; ', $rollover['blockers']),
             (string)$rollover['period_name']
         );
@@ -152,7 +150,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $settings = new App\Attention\AttentionSettingsService($pdo, new App\Attention\SystemClock());
                 $settings->updateStore('admin', [FiscalPeriodGuardService::AUTO_ROLLOVER_SETTING => $value], $actorId);
                 $message = $value > 0
-                    ? 'Automatic rollover is now on. Due periods close and the next scheduled period opens.'
+                    ? 'Automatic rollover is now on. Due periods close after closing work is complete. The next period opens if it is scheduled.'
                     : 'Automatic rollover is now off. Periods close only when you close them.';
                 log_activity(
                     $pdo,

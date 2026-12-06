@@ -371,7 +371,7 @@
                     if (payload.shell?.notifications === undefined) continue;
                     notification.querySelector('strong')?.remove();
                     const count = payload.shell.notifications;
-                    notification.setAttribute('aria-label', 'Notifications' + (count ? ': ' + count + ' pending' : ''));
+                    notification.setAttribute('aria-label', 'Notifications' + (count ? ': ' + count + ' unread' : ''));
                     if (count) { const badge = document.createElement('strong'); badge.textContent = count > 99 ? '99+' : count; notification.append(badge); }
                 }
                 committed = true;
