@@ -24,6 +24,8 @@ Keep this in the existing refund details. Do not send staff to another workspace
 
 Show the product name, returned quantity and selling form, current effective condition, and new condition. Staff cannot change the product, returned quantity, batch, price, or refund amount through this action. For a multi-item refund, the action applies to the selected returned line, not every item on the refund.
 
+In Cash Refunds and Receipt History, start **New condition** at **Choose condition**. Offer only **Restockable** for an effective condition of Damaged and only **Damaged** for an effective condition of Restockable. Each saved correction determines the next available choice.
+
 The correction applies to the full quantity on that returned line. A mixed physical result requiring only part of the line to change uses the existing Inventory Manager stock reconciliation workflow; do not introduce a quantity editor in this action.
 
 Use these preview messages, with the actual product and quantity:

@@ -245,7 +245,7 @@ section('Resolve a pending or held exchange', 'Cashier > GCash > Transaction his
 'When money was returned or recovered, enter the actual returned or recovered cash and wallet amounts. Obtain the requested Administrator authorization.',
 'Refresh history after an uncertain response before trying again. Do not reuse a reference for a different transaction.']),
 section('Move funds or hand over GCash', 'Cashier > GCash', [
-'Use Move funds for an actual service-fund movement. Select the movement type, fund, direction, and amount; enter the reason and evidence reference.',
+'Use Move funds for an actual service-fund movement. Select the movement type, fund, direction, and amount. For a wallet movement, enter the GCash reference number. For cash replenishment or withdrawal, select the cash source or destination. For a Product Drawer Transfer, check the drawer and confirm you moved the cash.',
 'Provide Administrator authorization when requested. Confirm that funds were physically received or handed over before recording the movement.',
 'Use Hand over to identify the incoming staff member. Count the service cash, check the wallet balance, and record the required notes before confirming.',
 'Keep service-fund movements separate from POS sales and ordinary drawer movements.']),

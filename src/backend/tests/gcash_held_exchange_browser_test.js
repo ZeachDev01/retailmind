@@ -59,8 +59,15 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
             assert.equal(response.status(), 200, await response.text());
             return response.json();
         };
+        const resolve = page.locator('#gcash-resolve-dialog');
+        const actions = resolve.getByLabel('Action', {exact: true}).locator('option:not([hidden]):not([disabled])');
+        const followUp = id => page.locator('#gcash-follow-up p').filter({hasText: '#' + id + ' ·'});
         const held = await post({action: 'record_cash_in', principal: 100, outcome: 'Needs checking',
             confirmed_cash: false, confirmed_wallet: false, notes: ''});
+        await page.reload();
+        await followUp(held.id).getByRole('button').click();
+        assert.deepEqual(await actions.allTextContents(), ['Complete transaction', 'Cancel transaction']);
+        await page.locator('#gcash-resolve-cancel').click();
         await post({action: 'resolve_needs_checking', transaction_id: held.id, resolve_action: 'cancel', notes: '', reason: ''});
         const history = await (await context.request.get(api + '?action=history')).json();
         assert.equal(history.transactions.find(tx => tx.transaction_id === held.id).verification_status, 'Rejected',
@@ -70,13 +77,33 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         await post({action: 'resolve_needs_checking', transaction_id: blankOut.id, resolve_action: 'cancel', notes: '', reason: ''});
         const cashHeld = await post({action: 'record_cash_in', principal: 100, outcome: 'Needs checking',
             confirmed_cash: true, confirmed_wallet: false, notes: 'Wallet transfer could not be confirmed'});
-        await post({action: 'record_return', transaction_id: cashHeld.id, returned_cash: 105, returned_wallet: 0,
+        await page.reload();
+        await followUp(cashHeld.id).getByRole('button').click();
+        assert.deepEqual(await actions.allTextContents(), ['Complete transaction', 'Record return / recovery']);
+        await page.locator('#gcash-resolve-cancel').click();
+        await post({action: 'record_return', transaction_id: cashHeld.id, returned_cash: 25, returned_wallet: 0,
+            evidence: 'Partial cash return acknowledged', operation_token: randomBytes(24).toString('hex'),
+            approver_username: 'theme_admin', approver_password: data.password});
+        await page.reload();
+        await page.locator('#tab-history').click();
+        await page.locator('#gcash-history-body tr').first().getByRole('button', {name: 'Resolve'}).click();
+        assert.deepEqual(await actions.allTextContents(), ['Record return / recovery']);
+        assert.match(await resolve.locator('#gcash-resolve-remaining').innerText(), /Remaining cash .*80\.00.*Remaining wallet .*0\.00/);
+        await page.setViewportSize({width: 390, height: 844});
+        assert.equal(await resolve.evaluate(node => node.scrollWidth <= node.clientWidth), true);
+        await page.screenshot({path: path.join(output, 'resolve-partial-return-mobile.png')});
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.locator('#gcash-resolve-cancel').click();
+        await post({action: 'record_return', transaction_id: cashHeld.id, returned_cash: 80, returned_wallet: 0,
             fee_returned: 5, evidence: 'Cash return acknowledged', reason: '',
             operation_token: randomBytes(24).toString('hex'),
             approver_username: 'theme_admin', approver_password: data.password});
         const returnedHistory = await (await context.request.get(api + '?action=history')).json();
         assert.equal(returnedHistory.transactions.find(tx => tx.transaction_id === cashHeld.id).verification_status, 'Rejected',
             'An evidenced and approved full return does not require extra resolution notes');
+        const overview = await (await context.request.get(api + '?action=overview')).json();
+        assert.equal(overview.needs_checking.some(tx => tx.transaction_id === cashHeld.id), false);
+        await page.locator('#tab-new-transaction').click();
         for (const invalid of [{customer_name: 'x'.repeat(101)}, {customer_name: []},
             {customer_gcash_number: '123'}, {customer_gcash_number: []}]) {
             const refused = await context.request.post(api, {
@@ -95,7 +122,6 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         assert.equal(saved.customer_gcash_number, '09171234567', 'Held exchange history retains the recipient GCash number');
         await page.reload();
         await page.locator('#gcash-follow-up p').filter({hasText: '#' + identified.id + ' ·'}).getByRole('button').click();
-        const resolve = page.locator('#gcash-resolve-dialog');
         for (const name of ['Take photo', 'Choose photo']) {
             const button = resolve.getByRole('button', {name, exact: true});
             assert.equal((await button.innerText()).trim(), '', name + ' uses an icon with an accessible name');

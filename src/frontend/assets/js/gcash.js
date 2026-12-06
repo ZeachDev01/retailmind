@@ -1385,10 +1385,18 @@
         const submitBtn = el('funding-submit');
         const checkBtn = el('funding-check');
         const checkStatus = el('funding-check-status');
+        const checkTitle = el('funding-check-title');
+        const checkDetail = el('funding-check-detail');
+        const details = el('funding-details');
         const isDrawerTransfer = () => form.movement_type.value === 'product_drawer_transfer';
         let checkRequest;
         let drawerChecked = false;
         let saving = false;
+        const showDrawerCheck = (state, title, detail = '') => {
+            checkStatus.dataset.state = state;
+            if (checkTitle.textContent !== title) checkTitle.textContent = title;
+            if (checkDetail.textContent !== detail) checkDetail.textContent = detail;
+        };
         const updateFundingActions = () => {
             const requiresCheck = isDrawerTransfer();
             form.receipt_confirmed.disabled = requiresCheck && !drawerChecked;
@@ -1401,10 +1409,20 @@
             checkRequest = null;
             if (isDrawerTransfer() || drawerChecked) form.receipt_confirmed.checked = false;
             drawerChecked = false;
-            checkStatus.textContent = 'Check the drawer before moving cash.';
+            showDrawerCheck('pending', 'Drawer check required', 'Check the drawer before moving cash.');
             updateFundingActions();
         };
+        const updateOtherCashSource = () => {
+            const showOther = !form.source_choice.disabled && form.source_choice.value === 'other';
+            form.other_source.parentElement.hidden = !showOther;
+            form.other_source.disabled = !showOther;
+            form.other_source.required = showOther;
+        };
         const updateFundingFields = () => {
+            const type = form.movement_type.value;
+            const fixedDirection = {replenishment: 'in', withdrawal: 'out'}[type];
+            if (fixedDirection) form.direction.value = fixedDirection;
+            form.direction.disabled = Boolean(fixedDirection);
             const drawerTransfer = isDrawerTransfer();
             if (drawerTransfer) form.fund_type.value = 'cash';
             form.fund_type.disabled = drawerTransfer;
@@ -1413,36 +1431,40 @@
                 ? 'I confirm I moved the cash.'
                 : 'I confirm the cash or wallet funds have been received or sent.';
             const cash = form.fund_type.value === 'cash';
-            const type = el('funding-type').value;
-            const special = ['product_drawer_transfer', 'shortage_recovery'].includes(type);
-            el('funding-reason').required = special;
-            el('funding-reason-label').textContent = special ? 'Reason' : 'Reason (optional)';
-            el('funding-reason').placeholder = special ? 'Minimum 5 characters' : 'Add details if needed';
-            el('funding-evidence').required = !cash || ['owner_capital', 'product_drawer_transfer'].includes(type);
-            el('funding-evidence').placeholder = el('funding-evidence').required ? 'Transaction reference, transfer slip, or receipt' : 'Optional slip or receipt number';
-            el('funding-source').parentElement.hidden = !cash || special;
-            el('funding-source').disabled = !cash || special;
-            el('funding-source').required = cash && !special;
-            el('funding-source-label').textContent = el('funding-direction').value === 'in' ? 'Cash source' : 'Cash destination';
+            const chooseCashSource = cash && !drawerTransfer && type !== 'owner_capital';
+            form.source_choice.parentElement.hidden = !chooseCashSource;
+            form.source_choice.disabled = !chooseCashSource;
+            form.source_choice.required = chooseCashSource;
+            const incoming = form.direction.value === 'in';
+            el('funding-source-label').textContent = incoming ? 'Cash source' : 'Cash destination';
+            el('funding-other-source-label').textContent = incoming ? 'Other cash source' : 'Other cash destination';
+            updateOtherCashSource();
+            form.wallet_reference.parentElement.hidden = cash;
+            form.wallet_reference.disabled = cash;
+            form.wallet_reference.required = !cash;
+            form.cash_reference.parentElement.hidden = !cash || drawerTransfer;
+            form.cash_reference.disabled = !cash || drawerTransfer;
             resetDrawerCheck();
         };
         for (const field of ['funding-type', 'funding-fund-type', 'funding-direction']) el(field).addEventListener('change', updateFundingFields);
+        form.source_choice.addEventListener('change', updateOtherCashSource);
+        form.reason.addEventListener('invalid', () => { details.open = true; });
         form.amount.addEventListener('input', resetDrawerCheck);
         checkBtn.addEventListener('click', async () => {
             if (!form.amount.reportValidity()) return;
             resetDrawerCheck();
             const controller = new AbortController();
             checkRequest = controller;
-            checkStatus.textContent = 'Checking the drawer…';
+            showDrawerCheck('pending', 'Checking the drawer…');
             updateFundingActions();
             try {
                 await request({action: 'preview_product_drawer_funding', amount: form.amount.value, direction: form.direction.value}, null, controller.signal);
                 if (checkRequest !== controller) return;
                 drawerChecked = true;
                 const destination = form.direction.value === 'in' ? 'GCash Service Cash' : 'the Product drawer';
-                checkStatus.textContent = 'Drawer check passed. Move the cash to ' + destination + ', then confirm.';
+                showDrawerCheck('passed', 'Drawer check passed', 'Count the cash, move it to ' + destination + ', then confirm.');
             } catch (error) {
-                if (checkRequest === controller) checkStatus.textContent = error.message;
+                if (checkRequest === controller) showDrawerCheck('failed', 'Drawer check failed', error.message);
             } finally {
                 if (checkRequest === controller) {
                     checkRequest = null;
@@ -1452,6 +1474,7 @@
         });
         el('funding-btn').addEventListener('click', () => {
             form.reset();
+            details.open = false;
             updateFundingFields();
             el('funding-dialog').showModal();
         });
@@ -1463,15 +1486,18 @@
             saving = true;
             updateFundingActions();
             try {
+                const source = form.source_choice.disabled ? '' : form.source_choice.value;
                 const body = {
                     action: 'funding_movement',
                     receipt_confirmed: form.receipt_confirmed.checked,
                     movement_type: form.movement_type.value,
                     fund_type: form.fund_type.value,
                     direction: form.direction.value,
-                    source_destination: form.source_destination.disabled ? '' : form.source_destination.value,
+                    source_destination: source === 'other' ? form.other_source.value : source,
                     amount: form.amount.value,
-                    evidence_reference: form.evidence_reference.value,
+                    evidence_reference: form.wallet_reference.disabled
+                        ? (form.cash_reference.disabled ? '' : form.cash_reference.value)
+                        : form.wallet_reference.value,
                     reason: form.reason.value,
                 };
                 const res = await request(null, body);
@@ -1503,9 +1529,16 @@
         ].join(' · ');
         el('resolve-ref-group').hidden = false;
         el('resolve-auth-group').hidden = true;
-        const hasReturns = Boolean(tx.has_returns || tx.adjustments?.some(adjustment => Number(adjustment.service_cash_delta) !== 0 || Number(adjustment.wallet_delta) !== 0));
-        el('resolve-action').querySelector('[value="complete"]').disabled = hasReturns;
-        el('resolve-action').value = hasReturns ? 'return' : 'complete';
+        const remainingCash = Number(tx.remaining_cash);
+        const remainingWallet = Number(tx.remaining_wallet);
+        const hasRemaining = remainingCash > 0 || remainingWallet > 0;
+        const action = el('resolve-action');
+        const available = {complete: !tx.has_returns, return: hasRemaining, cancel: !hasRemaining};
+        for (const option of action.options) {
+            option.hidden = option.disabled = !available[option.value];
+        }
+        action.value = Array.from(action.options).find(option => !option.disabled).value;
+        el('resolve-remaining').textContent = `Remaining cash ${formatPhp(remainingCash)} · Remaining wallet ${formatPhp(remainingWallet)}`;
         el('resolve-reference').value = tx.reference_number || '';
         updateResolutionFields();
         el('resolve-dialog').showModal();

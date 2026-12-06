@@ -1651,6 +1651,42 @@ dialog[id^="gcash-"]::backdrop {
     resize: vertical;
 }
 
+#gcash-funding-drawer-check {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-soft);
+    color: var(--text);
+}
+
+#gcash-funding-drawer-check:has([data-state="passed"]) {
+    background: var(--theme-success-surface, #dcfce7);
+    color: var(--theme-success-text, #166534);
+}
+
+#gcash-funding-drawer-check:has([data-state="failed"]) {
+    background: var(--theme-danger-surface, #fee2e2);
+    color: var(--theme-danger-text, #991b1b);
+}
+
+#gcash-funding-check-status {
+    flex: 1 1 14rem;
+    min-width: 0;
+    margin: 0;
+    color: inherit;
+    font-size: 0.95rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+#gcash-funding-check-status strong {
+    display: block;
+}
+
 .gcash-close-summary {
     margin: 0;
 }

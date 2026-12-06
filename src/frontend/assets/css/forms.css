@@ -23,6 +23,16 @@ textarea {
     font: inherit;
 }
 
+input[type="number"] {
+    appearance: textfield;
+}
+
+/* Removing the native spinner also prevents mouse-wheel stepping in Chromium. */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+    display: none;
+}
+
 .login-wrapper {
     min-height: 100vh;
     display: flex;

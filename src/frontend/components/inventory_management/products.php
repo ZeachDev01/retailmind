@@ -517,10 +517,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($categoryId <= 0) {
                 throw new RuntimeException('Choose a category.');
             }
-            $stmt = $pdo->prepare("UPDATE products SET category_id = ? WHERE product_id IN ($placeholders){$bulkScopeSql}");
-            App\Store\StoreWriteGate::execute($pdo,$stmt, array_merge([$categoryId], $productIds, $bulkScopeParams));
-            log_activity($pdo, (int)$_SESSION['user_id'], 'Bulk product category updated for ' . count($productIds) . ' products');
-            redirect_products('success', 'Category updated for ' . count($productIds) . ' product(s).');
+            $stmt = $pdo->prepare("UPDATE products SET category_id = ? WHERE (category_id IS NULL OR category_id <> ?) AND product_id IN ($placeholders){$bulkScopeSql}");
+            App\Store\StoreWriteGate::execute($pdo, $stmt, array_merge([$categoryId, $categoryId], $productIds, $bulkScopeParams));
+            $changed = $stmt->rowCount();
+            if ($changed === 0) {
+                redirect_products('warning', 'No selected products needed a category change.');
+            }
+            log_activity($pdo, (int)$_SESSION['user_id'], 'Bulk product category updated for ' . $changed . ' products');
+            redirect_products('success', 'Category updated for ' . ($changed === 1 ? '1 product.' : $changed . ' products.'));
         } catch (Throwable $e) {
             redirect_products('error', \App\Support\OperatorAlert::message($e, 'The products could not be updated. Check the selection and try again. Tell your Administrator if this keeps happening.'));
         }
@@ -2015,6 +2019,7 @@ foreach ($products as $product) {
                     <div class="form-group"><label for="bulk-category-select">New Category</label><select data-search-dropdown name="category_id" id="bulk-category-select" required>
                             <option value="">Select category</option><?php foreach ($categories as $category): ?><option value="<?= (int)$category['category_id'] ?>"><?= htmlspecialchars($category['category_name']) ?></option><?php endforeach; ?>
                         </select></div>
+                    <p id="bulk-category-empty" hidden>No category is available for this selection.</p>
                 </div>
                 <footer class="rm-modal-actions"><button type="button" class="btn btn-quiet" data-close-modal>Cancel</button><button class="btn" type="submit">Update Category</button></footer>
             </form>
@@ -2274,6 +2279,19 @@ foreach ($products as $product) {
             });
         }
         document.getElementById('bulk-category')?.addEventListener('click', () => {
+            const currentCategories = new Set(productRows
+                .filter(row => selectedIds.has(Number(row.dataset.productId)))
+                .map(row => row.dataset.category));
+            const currentCategory = currentCategories.size === 1 ? currentCategories.values().next().value : null;
+            const select = document.getElementById('bulk-category-select');
+            select.value = '';
+            for (const option of select.options) {
+                option.hidden = option.disabled = option.value === currentCategory;
+            }
+            const hasTarget = Array.from(select.options).some(option => option.value && !option.disabled);
+            select.disabled = !hasTarget;
+            select.form.querySelector('[type="submit"]').disabled = !hasTarget;
+            document.getElementById('bulk-category-empty').hidden = hasTarget;
             appendSelectedInputs(document.getElementById('bulk-category-ids'));
             openModal('bulk-category-modal');
         });

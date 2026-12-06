@@ -218,8 +218,6 @@ $transfer = [
     'fund_type' => 'cash',
     'direction' => 'in',
     'amount' => 500.0,
-    'reason' => 'Transfer from own drawer to GCash cash',
-    'evidence' => 'Slip-001',
     'receipt_confirmed' => true,
 ];
 $ledgerCounts = static fn(): array => [
@@ -248,6 +246,7 @@ $assert($fRow['authorized_by'] === null, 'Direct recording has no Administrator 
 $assert((int)$fRow['recorded_by'] === 2, 'Recorded by Alice');
 $assert((int)$fRow['receipt_confirmed'] === 1, 'Receipt confirmed');
 $assert((int)$fRow['received_by'] === 2, 'Received by responsible Cashier Alice');
+$assert($fRow['evidence_reference'] === null && $fRow['reason'] === '', 'Drawer transfer permits blank evidence and reason');
 
 // Verify drawer movement linked to Alice's shift
 $dMove = $pdo->query("SELECT * FROM cash_drawer_movements WHERE shift_id = 1 ORDER BY drawer_movement_id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
@@ -287,14 +286,20 @@ $routineHistory = $service->getMoneyHistory(['funding_only' => true, 'recorded_b
 $routineRow = array_values(array_filter($routineHistory, fn($row) => $row['id'] === $routineId))[0];
 $assert($routineRow['reason'] === '', 'Routine wallet movement permits an optional reason');
 $cashRoutine = array_replace($routine, ['fund_type' => 'cash', 'evidence_reference' => '']);
+foreach ([$routine, $cashRoutine + ['source_destination' => 'Store safe']] as $funding) {
+    $refuse(fn() => $service->recordFundingMovement(3, 'cashier', array_replace($funding, ['direction' => 'out'])), '/Replenishment must use In/i');
+    $refuse(fn() => $service->recordFundingMovement(3, 'cashier', array_replace($funding, ['movement_type' => 'withdrawal'])), '/Withdrawal must use Out/i');
+}
 $refuse(fn() => $service->recordFundingMovement(3, 'cashier', $cashRoutine), '/source|destination/i');
 $cashId = $service->recordFundingMovement(3, 'cashier', $cashRoutine + ['source_destination' => 'Store safe']);
 $cashHistory = $service->getMoneyHistory(['funding_only' => true, 'recorded_by' => 3]);
 $cashRow = array_values(array_filter($cashHistory, fn($row) => $row['id'] === $cashId))[0];
 $assert($cashRow['reason'] === 'From: Store safe', 'Cash source is retained in movement history without an optional reason or invented reference');
-$refuse(fn() => $service->recordFundingMovement(3, 'cashier', array_replace($routine, ['evidence_reference' => ''])), '/evidence/i');
-foreach (['product_drawer_transfer', 'shortage_recovery'] as $specialType) {
-    $refuse(fn() => $service->recordFundingMovement(3, 'cashier', array_replace($routine, ['movement_type' => $specialType, 'fund_type' => 'cash', 'source_destination' => 'Store safe'])), '/reason/i');
-}
+$refuse(fn() => $service->recordFundingMovement(3, 'cashier', array_replace($routine, ['evidence_reference' => ''])), '/GCash reference/i');
+$ownerCashId = $service->recordFundingMovement(3, 'cashier', array_replace($cashRoutine, ['movement_type' => 'owner_capital']));
+$ownerCash = $pdo->query("SELECT evidence_reference, reason FROM gcash_funding_movements WHERE movement_id = {$ownerCashId}")->fetch(PDO::FETCH_ASSOC);
+$assert($ownerCash['evidence_reference'] === null && $ownerCash['reason'] === 'From: Owner', 'Physical Owner Capital records the implied source without evidence');
+$refuse(fn() => $service->recordFundingMovement(3, 'cashier', array_replace($routine, ['movement_type' => 'owner_capital', 'evidence_reference' => ''])), '/GCash reference/i');
+$refuse(fn() => $service->recordFundingMovement(3, 'cashier', array_replace($cashRoutine, ['movement_type' => 'shortage_recovery'])), '/reason/i');
 
 echo "Confirmed receipt for GCash funding contract: passed\n";

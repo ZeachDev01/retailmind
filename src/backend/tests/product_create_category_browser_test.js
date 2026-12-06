@@ -85,8 +85,38 @@ function fixture(action) {
         await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), save.click()]);
         await page.getByRole('button', { name: 'Manage Fixture Tea' }).click();
         await page.locator('#product-drawer').getByText('Tea & Coffee', { exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Close product details' }).click();
+
+        const tea = page.getByRole('checkbox', { name: 'Select Fixture Tea', exact: true });
+        const uncategorized = page.getByRole('checkbox', { name: 'Select Theme Test Item', exact: true });
+        const changeCategory = page.locator('#bulk-category');
+        const bulkDialog = page.getByRole('dialog', { name: 'Change Category', exact: true });
+        const bulkPicker = bulkDialog.getByRole('combobox', { name: 'New Category', exact: true });
+        const updateCategory = bulkDialog.getByRole('button', { name: 'Update Category' });
+        await tea.check();
+        assert.equal(await page.locator('#selected-count').textContent(), '1');
+        await changeCategory.click();
+        await bulkPicker.click();
+        assert.ok(await page.getByRole('listbox', { name: 'New Category' }).getByRole('option').count() > 0);
+        await bulkPicker.fill('Tea & Coffee');
+        await bulkDialog.getByText('No matches found', { exact: true }).waitFor();
+        await bulkDialog.getByRole('button', { name: 'Close change category' }).click();
 
         await page.setViewportSize({ width: 390, height: 844 });
+        await uncategorized.check();
+        await changeCategory.click();
+        await bulkPicker.fill('Tea & Coffee');
+        const teaCategory = page.getByRole('option', { name: 'Tea & Coffee', exact: true });
+        await teaCategory.waitFor();
+        if (process.env.RM_CATEGORY_REVIEW_DIR) await page.screenshot({ path: path.join(process.env.RM_CATEGORY_REVIEW_DIR, 'bulk-category-mobile.png') });
+        await teaCategory.click();
+        await Promise.all([
+            page.waitForURL(url => url.searchParams.get('success') === 'Category updated for 1 product.'),
+            updateCategory.click()
+        ]);
+        assert.equal(await tea.locator('xpath=ancestor::tr').getAttribute('data-category'), await uncategorized.locator('xpath=ancestor::tr').getAttribute('data-category'));
+        console.log('Bulk Change Category: passed (same category, mixed category, actual update count)');
+
         const receivingUrl = origin + '/components/report/stock_receiving.php';
         await page.goto(receivingUrl);
         const receivingScan = page.locator('#product_search_scan');

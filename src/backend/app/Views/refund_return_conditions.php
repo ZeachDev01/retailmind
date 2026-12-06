@@ -29,7 +29,14 @@ usort($history,static fn($a,$b)=>strcmp($b['created_at'],$a['created_at']) ?: ((
 <input type="hidden" name="request_token" value="<?= bin2hex(random_bytes(24)) ?>">
 <div class="refund-condition-field">
 <label for="condition-<?= $item ?>">New condition</label>
-<select id="condition-<?= $item ?>" name="new_condition" required><option value="">Choose condition</option><option value="damaged">Damaged</option><option value="restockable">Restockable</option></select>
+<select id="condition-<?= $item ?>" name="new_condition" required>
+    <option value="">Choose condition</option>
+    <?php if ($condition === 'damaged'): ?>
+        <option value="restockable">Restockable</option>
+    <?php else: ?>
+        <option value="damaged">Damaged</option>
+    <?php endif; ?>
+</select>
 </div>
 <div class="refund-condition-field">
 <label for="condition-reason-<?= $item ?>">Reason</label>

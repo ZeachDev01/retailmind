@@ -41,7 +41,11 @@ const { chromium } = require('playwright');
             }), true, 'Correction button sits beside the item with a touch-sized target');
             await page.locator('summary').first().click();
             const form = page.locator('.refund-condition-form').first();
-            await form.locator('select').selectOption('restockable');
+            const condition = form.getByLabel('New condition');
+            assert.deepEqual(await condition.locator('option').allTextContents(), ['Choose condition', 'Restockable']);
+            assert.equal(await condition.inputValue(), '', 'The cashier must choose the new condition');
+            assert.equal(await form.getByRole('button', { name: 'Save correction' }).isDisabled(), true);
+            await condition.selectOption('restockable');
             assert.equal(await form.locator('.refund-condition-preview').innerText(), 'Barnats — Damaged → Restockable. Return 1 piece to available stock.');
             await form.locator('input[name=correction_reason]').fill('Inspected fit for sale');
             assert.equal(await form.evaluate(el => el.checkValidity()), false, 'Physical confirmation is required');
@@ -61,6 +65,11 @@ const { chromium } = require('playwright');
             assert.equal(await page.locator('.refund-condition-line .refund-condition-history').count(), 0, 'History is separate from editable items');
             assert.equal(await page.locator('.refund-condition-history').evaluate(el => el.getBoundingClientRect().top >= el.previousElementSibling.getBoundingClientRect().bottom), true, 'All history follows returned items');
             await page.screenshot({ path: path.join(output, `history-${width}.png`), fullPage: true });
+            await page.locator('summary').first().click();
+            assert.deepEqual(await condition.locator('option').allTextContents(), ['Choose condition', 'Damaged']);
+            assert.equal(await condition.inputValue(), '');
+            await condition.selectOption('damaged');
+            assert.equal(await form.locator('.refund-condition-preview').innerText(), 'Barnats — Restockable → Damaged. Remove 1 piece from available stock.');
         }
         for (const width of [1440, 768, 390, 320]) {
             await page.setViewportSize({ width, height: 900 });

@@ -72,11 +72,17 @@ final class GCashExchangeReview
     {
         $stmt = $this->pdo->prepare('SELECT * FROM gcash_adjustments WHERE transaction_id = ?');
         $stmt->execute([(int)$tx['transaction_id']]);
+        return self::calculateFailedExchangeBalance($tx, $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** @return array{remaining_cash: float, remaining_wallet: float, fees_returned: float, has_returns: bool} */
+    public static function calculateFailedExchangeBalance(array $tx, array $adjustments): array
+    {
         $cash = (float)$tx['service_cash_delta'];
         $wallet = (float)$tx['wallet_delta'];
         $feesReturned = 0.0;
         $hasReturns = false;
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $adjustment) {
+        foreach ($adjustments as $adjustment) {
             if (($adjustment['correction_mode'] ?? 'money_movement') !== 'money_movement') continue;
             $hasReturns = $hasReturns || (float)$adjustment['service_cash_delta'] != 0.0 || (float)$adjustment['wallet_delta'] != 0.0;
             $cash += (float)$adjustment['service_cash_delta'];

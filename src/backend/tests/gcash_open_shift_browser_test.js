@@ -42,8 +42,20 @@ const {chromium} = require('playwright');
         assert.equal(await page.locator('#gcash-open-wallet').inputValue(), '', 'Opening wallet is not remembered');
         await page.evaluate(() => { window.RetailMindUI = {toast: () => {}, renderPageButtons: () => {}}; });
         await page.locator('#gcash-open-number').fill('09181234567');
-        await page.locator('#gcash-open-cash').fill('100');
-        await page.locator('#gcash-open-wallet').fill('200');
+        for (const [id, amount] of [['gcash-open-cash', '100.25'], ['gcash-open-wallet', '200.50']]) {
+            const field = page.locator(`#${id}`);
+            await field.fill(amount);
+            await field.hover();
+            await field.evaluate(input => {
+                input.addEventListener('wheel', () => {
+                    requestAnimationFrame(() => { input.dataset.wheelChecked = 'true'; });
+                }, {once: true, passive: true});
+            });
+            await page.mouse.wheel(0, 100);
+            await field.and(page.locator('[data-wheel-checked="true"]')).waitFor();
+            assert.equal(await field.inputValue(), amount, `${id} keeps its amount on mouse-wheel scroll`);
+            assert.equal(await field.evaluate(input => input.matches(':focus') && input.checkValidity()), true);
+        }
         await page.locator('#gcash-open-submit').click();
         await page.waitForFunction(() => !document.getElementById('gcash-open-dialog').open);
         assert.equal(await page.evaluate(() => localStorage.getItem('retailmind.gcash.walletNumber')), '09181234567', 'Successful opening saves the number');

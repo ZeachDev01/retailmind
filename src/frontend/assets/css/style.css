@@ -165,7 +165,11 @@ td, .stat-card .value { font-variant-numeric: tabular-nums; }
 }
 
 /* SweetAlert must not wait for a reduced-motion transition that never starts. */
-.swal2-popup { transition: none !important; }
+body .swal2-popup { transition: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    .swal2-popup { animation-duration: 0s !important; }
+}
 
 /* forms.css */
 :root {
@@ -191,6 +195,16 @@ select,
 textarea {
     max-width: 100%;
     font: inherit;
+}
+
+input[type="number"] {
+    appearance: textfield;
+}
+
+/* Removing the native spinner also prevents mouse-wheel stepping in Chromium. */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+    display: none;
 }
 
 .login-wrapper {
@@ -5130,6 +5144,59 @@ body.system-health-open {
   word-break: break-word;
 }
 
+.swal2-popup:not(.swal2-toast, .rm-fiscal-closing) {
+  --swal2-width: 28rem;
+  --swal2-padding: 1.5rem;
+  --swal2-border-radius: 18px;
+  --swal2-background: var(--theme-surface, #fff);
+  --swal2-color: var(--theme-ink, #1f2937);
+  --swal2-title-padding: 0 0.75rem;
+  --swal2-html-container-padding: 0.5rem 0 0;
+  --swal2-actions-margin: 1.25rem auto 0;
+  --swal2-icon-zoom: 0.6;
+  box-shadow: var(--shadow-lg);
+}
+
+.swal2-popup:not(.swal2-toast, .rm-fiscal-closing) .swal2-icon {
+  margin: 0 auto 1.25rem;
+}
+
+.swal2-popup:not(.swal2-toast, .rm-fiscal-closing) .swal2-info {
+  color: var(--theme-info-text, #1d4ed8);
+  border-color: currentColor;
+}
+
+.swal2-popup:not(.swal2-toast, .rm-fiscal-closing) .swal2-title {
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.swal2-popup:not(.swal2-toast, .rm-fiscal-closing) .swal2-html-container {
+  color: var(--theme-muted, #475569);
+  font-size: 1rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.swal2-popup:not(.swal2-toast) .swal2-actions {
+  gap: 0.75rem;
+  max-width: 100%;
+}
+
+.swal2-popup:not(.swal2-toast) .swal2-actions > button {
+  min-height: 44px;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.swal2-popup:not(.swal2-toast) .swal2-actions > button:focus-visible {
+  outline: 2px solid var(--theme-info-text, #1d4ed8);
+  outline-offset: 2px;
+}
+
 .swal2-popup.rm-fiscal-closing {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
@@ -5182,10 +5249,6 @@ body.system-health-open {
   justify-content: flex-start;
   gap: 0.5rem;
   margin: 0;
-}
-
-.rm-fiscal-closing .swal2-actions .btn {
-  min-height: 44px;
 }
 
 .rm-fiscal-closing .swal2-cancel {

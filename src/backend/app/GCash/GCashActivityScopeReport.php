@@ -53,6 +53,9 @@ final class GCashActivityScopeReport
                 $tx['has_receipt'] = $tx['verification_status'] === 'Completed' && $tx['receipt_details_json'] !== null;
                 unset($tx['receipt_details_json']);
                 $tx['adjustments'] = $adjsByTx[$tx['transaction_id']] ?? [];
+                if ($tx['verification_status'] === 'Needs checking') {
+                    $tx += GCashExchangeReview::calculateFailedExchangeBalance($tx, $tx['adjustments']);
+                }
                 $isLegacy = ($tx['session_id'] === null);
                 $tx['is_legacy'] = $isLegacy;
                 if ($isLegacy) {

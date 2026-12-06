@@ -785,6 +785,12 @@ final class GCashExchangeWorkflow
         if (!in_array($direction, ['in', 'out'], true)) {
             throw new DomainException('Select in or out direction.');
         }
+        if ($type === 'replenishment' && $direction !== 'in') {
+            throw new DomainException('Replenishment must use In (Add).', 422);
+        }
+        if ($type === 'withdrawal' && $direction !== 'out') {
+            throw new DomainException('Withdrawal must use Out (Deduct).', 422);
+        }
         $amount = filter_var($data['amount'] ?? null, FILTER_VALIDATE_FLOAT);
         if ($amount === false || $amount <= 0 || !is_finite($amount) || round($amount, 2) !== round($amount, 4) || round($amount, 2) <= 0) {
             throw new DomainException('Enter a positive funding amount in pesos and centavos.');
@@ -792,14 +798,18 @@ final class GCashExchangeWorkflow
         $amount = round($amount, 2);
 
         $reason = trim((string)($data['reason'] ?? ''));
-        $requiresReason = in_array($type, ['product_drawer_transfer', 'shortage_recovery'], true);
+        $requiresReason = $type === 'shortage_recovery';
         if (($requiresReason || $reason !== '') && (mb_strlen($reason) < 5 || mb_strlen($reason) > 255)) {
             throw new DomainException('Enter a reason between 5 and 255 characters.');
         }
         $source = trim((string)($data['source_destination'] ?? ''));
         if (mb_strlen($source) > 100) throw new DomainException('Source or destination must be 100 characters or fewer.');
-        if ($fundType === 'cash' && !$requiresReason && $source === '' && $reason === '') {
-            throw new DomainException('Enter where the cash came from or where it is going. A source or destination is required.');
+        if ($fundType === 'cash' && $source === '') {
+            if ($type === 'owner_capital') {
+                $source = 'Owner';
+            } elseif (in_array($type, ['replenishment', 'withdrawal'], true) && $reason === '') {
+                throw new DomainException('Enter where the cash came from or where it is going. A source or destination is required.');
+            }
         }
         if ($source !== '') {
             $reason = ($direction === 'in' ? 'From: ' : 'To: ') . $source . ($reason !== '' ? ' · ' . $reason : '');
@@ -807,10 +817,8 @@ final class GCashExchangeWorkflow
         }
 
         $evidence = trim((string)($data['evidence_reference'] ?? $data['evidence'] ?? ''));
-        if ($fundType === 'wallet' || in_array($type, ['owner_capital', 'product_drawer_transfer'], true)) {
-            if ($evidence === '') {
-                throw new DomainException('Evidence reference (transaction reference, transfer slip, or receipt) is required.');
-            }
+        if ($fundType === 'wallet' && $evidence === '') {
+            throw new DomainException('Enter the GCash reference number for this wallet movement.');
         }
         if (strlen($evidence) > 120) {
             throw new DomainException('Evidence reference must be 120 characters or fewer.');
@@ -849,7 +857,8 @@ final class GCashExchangeWorkflow
 
             if ($type === 'product_drawer_transfer') {
                 $drawerType = $direction === 'in' ? 'cash_out' : 'cash_in';
-                $drawerNote = 'GCash funding transfer (Session #' . $sessionId . '): ' . mb_strcut($reason, 0, 180);
+                $drawerNote = 'GCash funding transfer (Session #' . $sessionId . ')';
+                if ($reason !== '') $drawerNote .= ': ' . mb_strcut($reason, 0, 180);
                 (new \App\Services\CashierShiftService($this->pdo))->recordProductDrawerTransfer($actorId, $drawerType, $amount, $drawerNote);
             }
 

@@ -150,16 +150,16 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         const check = cashierPage.getByRole('button', {name: 'Check drawer', exact: true});
         const checkStatus = cashierPage.locator('#gcash-funding-check-status');
         const confirmation = cashierPage.locator('#gcash-funding-confirmation');
-        await cashierPage.locator('#gcash-funding-evidence').fill('TRANSFER-26');
-        await cashierPage.locator('#gcash-funding-reason').fill('Move physical cash to GCash');
         await amount.fill('200');
         assert.equal(await confirmation.isVisible(), false, 'Confirmation is hidden until the drawer passes its check');
         await check.click();
         await checkStatus.filter({hasText: 'Insufficient expected drawer cash'}).waitFor();
+        assert.equal(await checkStatus.getAttribute('data-state'), 'failed');
         assert.equal(await cashierPage.locator('#gcash-funding-submit').isDisabled(), true, 'A failed drawer check blocks submission');
         await amount.fill('25');
         await check.click();
         await checkStatus.filter({hasText: 'Drawer check passed'}).waitFor();
+        assert.equal(await checkStatus.getAttribute('data-state'), 'passed');
         assert.equal(await confirmation.isVisible(), true);
         await cashierPage.locator('#gcash-funding-receipt').check();
         for (const width of [390, 1440]) {
@@ -169,6 +169,7 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
             await dialog.screenshot({path: path.join(output, 'drawer-check-' + width + '.png')});
         }
         await amount.fill('26');
+        assert.equal(await checkStatus.getAttribute('data-state'), 'pending', 'Editing the amount clears the passed status');
         assert.equal(await confirmation.isVisible(), false, 'Editing the amount invalidates the previous drawer check');
         assert.equal(await cashierPage.locator('#gcash-funding-receipt').isChecked(), false);
         await check.click();

@@ -649,22 +649,43 @@ $gcashRules = require __DIR__ . '/../../../backend/config/gcash.php';
                         <input class="pos-input" id="gcash-funding-amount" name="amount" type="number" step="0.01" min="0.01" required placeholder="0.00" autocomplete="off" inputmode="decimal">
                     </div>
                 </div>
+                <div id="gcash-funding-drawer-check" hidden>
+                    <p id="gcash-funding-check-status" role="status">
+                        <strong id="gcash-funding-check-title">Drawer check required</strong>
+                        <span id="gcash-funding-check-detail">Check the drawer before moving cash.</span>
+                    </p>
+                    <button class="btn btn-secondary" type="button" id="gcash-funding-check">Check drawer</button>
+                </div>
                 <div class="gcash-field">
                     <label class="pos-field-label" for="gcash-funding-source" id="gcash-funding-source-label">Cash source</label>
-                    <input class="pos-input" id="gcash-funding-source" name="source_destination" type="text" maxlength="100" required placeholder="e.g. Store safe or owner" autocomplete="off">
+                    <select class="pos-input" id="gcash-funding-source" name="source_choice" required>
+                        <option value="">Select an option</option>
+                        <option value="Store safe">Store safe</option>
+                        <option value="Owner">Owner</option>
+                        <option value="other">Other</option>
+                    </select>
                 </div>
-                <div class="gcash-field">
-                    <label class="pos-field-label" for="gcash-funding-evidence">Evidence reference</label>
-                    <input class="pos-input" id="gcash-funding-evidence" name="evidence_reference" type="text" maxlength="120" placeholder="Required for wallet, transfer, or owner capital" autocomplete="off">
+                <div class="gcash-field" hidden>
+                    <label class="pos-field-label" for="gcash-funding-other-source" id="gcash-funding-other-source-label">Other cash source</label>
+                    <input class="pos-input" id="gcash-funding-other-source" name="other_source" type="text" maxlength="100" autocomplete="off" disabled>
                 </div>
-                <div class="gcash-field">
-                    <label class="pos-field-label" for="gcash-funding-reason" id="gcash-funding-reason-label">Reason (optional)</label>
-                    <input class="pos-input" id="gcash-funding-reason" name="reason" type="text" minlength="5" maxlength="255" placeholder="Add details if needed" autocomplete="off">
+                <div class="gcash-field" hidden>
+                    <label class="pos-field-label" for="gcash-funding-evidence">GCash reference number</label>
+                    <input class="pos-input" id="gcash-funding-evidence" name="wallet_reference" type="text" maxlength="120" autocomplete="off" disabled>
                 </div>
-                <div class="gcash-field" id="gcash-funding-drawer-check" hidden>
-                    <button class="btn btn-secondary" type="button" id="gcash-funding-check">Check drawer</button>
-                    <p id="gcash-funding-check-status" role="status"></p>
-                </div>
+                <details class="gcash-balance-details" id="gcash-funding-details">
+                    <summary>Add details</summary>
+                    <div class="gcash-field">
+                        <div class="gcash-field">
+                            <label class="pos-field-label" for="gcash-funding-cash-reference">Receipt reference (optional)</label>
+                            <input class="pos-input" id="gcash-funding-cash-reference" name="cash_reference" type="text" maxlength="120" autocomplete="off">
+                        </div>
+                        <div class="gcash-field">
+                            <label class="pos-field-label" for="gcash-funding-reason">Reason (optional)</label>
+                            <input class="pos-input" id="gcash-funding-reason" name="reason" type="text" minlength="5" maxlength="255" autocomplete="off">
+                        </div>
+                    </div>
+                </details>
                 <label class="gcash-confirm" id="gcash-funding-confirmation"><input type="checkbox" id="gcash-funding-receipt" name="receipt_confirmed" required> <span id="gcash-funding-confirmation-text">I confirm the cash or wallet funds have been received or sent.</span></label>
                 <div class="gcash-actions">
                     <button class="btn btn-primary" type="submit" id="gcash-funding-submit">Record Movement</button>
@@ -706,6 +727,7 @@ $gcashRules = require __DIR__ . '/../../../backend/config/gcash.php';
                     <input class="pos-input" id="gcash-resolve-notes" name="notes" type="text" maxlength="255" placeholder="Add details if needed" autocomplete="off">
                 </div>
                 <div id="gcash-return-fields" class="gcash-return-fields" hidden>
+                    <p id="gcash-resolve-remaining" class="gcash-dialog-summary"></p>
                     <div class="gcash-correction-amounts">
                         <div class="gcash-field">
                             <label class="pos-field-label">Cash returned/recovered (PHP)

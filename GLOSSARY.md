@@ -150,6 +150,12 @@ _Avoid_: Cashier Shift, GCash exchange
 A recorded addition to or withdrawal from GCash Service Cash or the GCash Service Wallet, such as replenishment, owner capital, a product-drawer transfer, or shortage recovery. It is separate from a customer's Cash-In or Cash-Out exchange.
 _Avoid_: Customer transaction, Cash-In (when referring to replenishment)
 
+**Service Fund Replenishment**:
+An addition to GCash Service Cash or the GCash Service Wallet to top up the selected fund.
+
+**Service Fund Withdrawal**:
+A removal of money from GCash Service Cash or the GCash Service Wallet that reduces the selected fund.
+
 **GCash Live Custody**:
 The physical cash in the service cash box and digital balance in the GCash merchant app for the active shift session. It reflects real-time operational money currently held by the store and is unaffected by historical date range filters.
 _Avoid_: Filtered balance, historical balance, period balance
@@ -217,6 +223,9 @@ _Avoid_: Bill, Invoice (when referring to retail customer sales)
 **Cash Refund**:
 The authorized correction workflow for returning goods and refunding payment against a completed sale within an active Cashier Shift.
 _Avoid_: Reversal, Return (when referring to the transaction record)
+
+**Effective Return Condition**:
+The current condition of an item line on a Cash Refund, based on its most recent condition correction or the original condition recorded with the refund.
 
 **Register**:
 The named checkout counter associated with a Cashier Shift and its drawer.
