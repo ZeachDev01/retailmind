@@ -157,7 +157,6 @@ final class ReceiptEngine
         return [
             'name' => $settings['store_name'] !== '' ? $settings['store_name'] : ($logo !== '' ? '' : 'Shalom Store'),
             'logo' => $logo,
-            'tagline' => 'Official sales receipt',
             'address' => $settings['store_address'] ?: 'Address not configured',
             'contact' => $contact ? implode(' / ', $contact) : 'Contact not configured',
             'tin' => $settings['business_identifier'] ?: 'Business ID not configured',
@@ -211,7 +210,7 @@ final class ReceiptEngine
     public static function computeSaleETag(array $sale, int $paperWidthMm = 80): string
     {
         $material = ($sale['receipt_cache_hash'] ?? json_encode($sale, JSON_THROW_ON_ERROR))
-            . '|' . ($paperWidthMm === 58 ? 58 : 80) . '|receipt-v2';
+            . '|' . ($paperWidthMm === 58 ? 58 : 80) . '|receipt-v3';
         return '"sale-' . (int)$sale['sale_id'] . '-' . substr(hash('sha256', $material), 0, 24) . '"';
     }
 
@@ -305,7 +304,6 @@ final class ReceiptEngine
             'store' => [
                 'name' => $escape($store['name'] ?? ''),
                 'logo' => empty($sale['receipt_historical_notice']) ? ReceiptLogo::source($store['logo'] ?? '') : '',
-                'tagline' => $escape($store['tagline'] ?? ''),
                 'address' => $escape($store['address'] ?? ''),
                 'contact' => $escape($store['contact'] ?? ''),
                 'tin' => $escape($store['tin'] ?? ''),

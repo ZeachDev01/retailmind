@@ -217,7 +217,7 @@ A completed sale whose combined issued Cash Refunds have reached its original pa
 _Avoid_: Canceled sale, single full refund
 
 **Sale Receipt**:
-The customer-facing proof of purchase generated upon checkout completion, formatted for 80mm or 58mm thermal reprinting.
+The customer-facing proof of purchase generated upon checkout completion, labeled **Receipt** and formatted for 80mm or 58mm thermal reprinting.
 _Avoid_: Bill, Invoice (when referring to retail customer sales)
 
 **Cash Refund**:

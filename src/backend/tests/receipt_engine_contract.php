@@ -138,7 +138,7 @@ $assert($denied === false, 'Unowned sale does not produce 304 for unauthorized c
 $viewData = ReceiptEngine::prepareSaleViewData(
     $reprintedSale,
     $reprintedItems,
-    $reprintedSale['receipt_store'],
+    array_replace($reprintedSale['receipt_store'], ['tagline' => 'Official sales receipt']),
     58
 );
 
@@ -157,6 +157,8 @@ require __DIR__ . '/../app/Views/sale_receipt.php';
 $html = ob_get_clean();
 
 $assert(str_contains($html, 'data-paper-width-mm="58"'), 'Template renders 58mm paper width attribute');
+$assert(str_contains($html, '<div class="receipt-store-line">Receipt</div>')
+    && !str_contains($html, 'Official sales receipt'), 'Reprint uses the current label even with a legacy tagline');
 $assert(str_contains($html, 'Original Grocer'), 'Template renders store name from structured view data');
 $assert(str_contains($html, 'Fresh Apple'), 'Template renders item name from structured view data');
 $assert(str_contains($html, '₱25.00'), 'Template renders formatted totals');
