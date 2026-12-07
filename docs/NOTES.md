@@ -1,6 +1,30 @@
-# RetailMind Workspace & Component Map
+# Notes
 
 Quick navigation reference for roles, frontend views, modals, backing client scripts, and backend services.
+
+## Common screen changes
+
+Use `Ctrl+Shift+F` with **Use Exclude Settings and Ignore Files** enabled. Search the screen text, such as `Low stock`, or search the entry number with its `#`. If several files match, use the exact text below or narrow **Files to include** to the linked file. Open this reference directly with `Ctrl+P` → `NOTES.md`. To search all docs, clear **Files to include** and turn off **Use Exclude Settings and Ignore Files**.
+
+Use these entries for a label, empty-state message, badge, filter, or small interaction. Keep entry numbers stable as new rows are added.
+
+In Codex on your phone, open the RetailMind workspace with this file and use this prompt.
+
+> Basaha ang `docs/NOTES.md`. Sa Notifications, ang 0 stock nagpakita og Low stock. Tubaga ra ko sa numero sa pinakaduol nga entry. Kung walay match, tubaga og `Walay entry`.
+
+| No. | Screen or requested change | Exact search text | Where to look | Check in the app |
+| --- | --- | --- | --- | --- |
+| #01 | Notifications shows **Low stock** for zero stock | `notification-category rounded-md` | [notifications.php](../src/frontend/components/notification/notifications.php) renders the badge using the category label. Search `Out of stock:` in [NotificationService.php](../src/backend/app/Services/NotificationService.php) for how the stock alert title is generated. | Check **Out of stock** for 0 units as Administrator and **Low stock** for a positive quantity at or below the reorder level as Cashier. Check that the category filter still finds the matching stock alerts. |
+| #02 | Replenishment Queue shows an unexpected **Low stock** or **Out of stock** status | `$stock <= 0 ? 'Out of stock'` | [ReplenishmentQueueService.php](../src/backend/app/Forecasting/ReplenishmentQueueService.php) assigns the status. Search `queue-priority` in [replenishment_queue.php](../src/frontend/components/inventory_management/replenishment_queue.php) for the row label and `queue-stock` for the filter. | Check the status badge and filter at 0 units, at the reorder level, and above the reorder level. |
+| #03 | Change the Notifications **Show More** link text | `Show More` | [notifications.php](../src/frontend/components/notification/notifications.php), inside `notification-more`. | With more than 10 results, click the renamed link and check that more results appear with the same filter. |
+| #04 | Change the Notifications heading for an empty category | `No notifications in this category` | [notifications.php](../src/frontend/components/notification/notifications.php), where it picks the empty heading. | Open an empty category, then check **No notifications** on an entirely empty list without a category. |
+| #05 | Adjust the Notifications swipe-to-dismiss distance | `distance < 72` | [notification-dismissal.js](../src/frontend/assets/js/notification-dismissal.js), inside `pointerup`. | On a touch viewport in **All**, try a short and a long left swipe on a read notification with a **Dismiss** button. Check that the long swipe dismisses it and **Undo** restores it. |
+| #06 | Change the **Search products** text in Stock Overview | `id="overview-product-search"` | [inventory_overview.php](../src/frontend/components/inventory_management/inventory_overview.php), in the product table search. | Open the product table, check the updated text, and type a product name to verify filtering. |
+| #07 | Change the POS **Barcode, product name, or SKU** hint | `Barcode, product name, or SKU` | [pos.php](../src/frontend/components/cashier/pos.php), on the `sku-input` field. | Open POS with an unlocked register, check the new hint, and search for a demo product. |
+
+For **Stock Overview**, the sidebar opens [`src/frontend/components/inventory_management/inventory_overview.php`](../src/frontend/components/inventory_management/inventory_overview.php). Use that path if a search also returns `src/backend/legacy/routes/manager/inventory_overview.php`.
+
+Practice on local demo data. Give each member one text change and one small behavior change. Start with two minutes to find the code and three minutes to edit and verify. Have each member explain what they searched and how they checked the result.
 
 ---
 

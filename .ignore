@@ -1,0 +1,4 @@
+# Keep Notes searchable alongside code.
+*.md
+/docs/*
+!/docs/NOTES.md

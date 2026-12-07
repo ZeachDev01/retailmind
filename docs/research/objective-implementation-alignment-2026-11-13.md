@@ -14,7 +14,7 @@ Scope: objectives nga gihatag sa user; kasamtangang working-tree code ug anaa ng
 | 2: User creation, updates, deactivation ug role assignment | Naa sa code | `UserLifecycleService.php:126,195,237`; `RoleCapabilityPolicy.php:56`. Fixed role templates ang permissions; dili arbitrary permission editor. |
 | 2: Audit ug activity tracking | Naa sa code, bulag ang authority | Operational ug protected audit access gibulag. Tan-awa [role decision](../adr/0001-single-store-administrator-boundaries.md). Dili angay ipasabut nga literal tanang system event siguradong ma-log. |
 | 2: Fiscal opening, closure ug ledger locking | Naa sa code | `fiscal_periods.php:114,140`; `FiscalPeriodGuardService.php:56`. Administrator Store operations kini, lahi sa Super Administrator governance. |
-| 2: Products, categories, manual/barcode registration | Naa ang workflows | Product management ug barcode workflows naa sa [workspace map](../WORKSPACE_MAP.md); ang presensya sa code dili full hardware acceptance. |
+| 2: Products, categories, manual/barcode registration | Naa ang workflows | Product management ug barcode workflows naa sa [Notes](../NOTES.md); ang presensya sa code dili full hardware acceptance. |
 | 2: Stock-in, checkout stock-out, receiving ug adjustments | Naa ang workflows | Shared inventory/sales services; Stock Issue review ug physical counts. Isolated integration evidence naa sa [November 3 validation](../verification/forecasting-integrated-validation-20261103.md). |
 | 2: CSV upload ug update | Naa sa code | Existing SKU gi-update, bag-o gi-insert: `src/frontend/components/inventory_management/csv_import.php:92`. |
 | 2: Forecast access ug replenishment | Naa, conditional ang RF basis | Eligible saved forecasts gamiton; adunay stock-rule fallback. Dili tanang recommendation RF output. [Acceptance matrix](../verification/forecasting-target-acceptance-20261103.md:30). |
@@ -25,7 +25,7 @@ Scope: objectives nga gihatag sa user; kasamtangang working-tree code ug anaa ng
 | 4: UAT, responsiveness, processing speed ug forecast accuracy | Partial nga ebidensya | Naay responsive checks ug gamayng timing experiment; walay complete UAT certification. [Responsive limits](../verification/responsive-ui-verification.md:76), [October 30 results](../verification/beta-questionnaire-transaction-browser-20261030.md:5). |
 | Katapusang objective: cloud deployment ug improved stock outcomes | Scope conflict ug evidence gap | Current deployment direction kay Store PC; historical Hostinger demo dili production cloud acceptance. Wala pay established genuine Store usefulness o measured reduction sa stockouts/overstocks. |
 
-Ang file references nga basename ra sa table makita pinaagi sa [workspace map](../WORKSPACE_MAP.md). Line numbers inspection anchors lamang, dili stable API.
+Ang file references nga basename ra sa table makita pinaagi sa [Notes](../NOTES.md). Line numbers inspection anchors lamang, dili stable API.
 
 ## Mga kalainan nga kinahanglan husayon
 

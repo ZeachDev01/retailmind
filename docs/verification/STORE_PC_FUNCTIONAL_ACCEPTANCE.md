@@ -431,7 +431,7 @@ Irekord ang exact result; ayaw ilhon nga passed ang suite nga adunay known/basel
 
 ## Coverage basis
 
-Kini gi-map sa current [Workspace Map](../WORKSPACE_MAP.md), `src/frontend/components/sidebar.php`, `RoleCapabilityPolicy.php`, ug `ReportAccessService.php`; dili lang sa karaang screenshots/manual. Apil ang shared account/profile/preferences/help/notifications, upat ka Workspace, report catalog, hardware ug network/recovery behavior.
+Kini gi-map sa current [Notes](../NOTES.md), `src/frontend/components/sidebar.php`, `RoleCapabilityPolicy.php`, ug `ReportAccessService.php`; dili lang sa karaang screenshots/manual. Apil ang shared account/profile/preferences/help/notifications, upat ka Workspace, report catalog, hardware ug network/recovery behavior.
 
 Mga supporting reference:
 
