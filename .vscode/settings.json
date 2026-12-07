@@ -1,0 +1,29 @@
+{
+    "files.exclude": {
+        "**/*.md": true,
+        ".agents": true,
+        ".codex": true,
+        "skills-lock.json": true,
+        ".github": true,
+        ".impeccable": true,
+        ".kilo": true,
+        ".scratch": true,
+        ".taste-skill": true,
+        ".venv": true,
+        ".vscode": true,
+        ".worktrees": true,
+        ".zwork": true,
+        "designs": true,
+        "docs": true,
+        "node_modules": true,
+        "output": true,
+        "outputs": true,
+        "tmp": true,
+        "test-results": true,
+        "tests": true,
+        ".receiving-history-review.png": true,
+        "package-lock.json": true,
+        "retailmind-products-import-sample.csv": true,
+        "setup_scheduled_tasks.bat": true
+    }
+}
