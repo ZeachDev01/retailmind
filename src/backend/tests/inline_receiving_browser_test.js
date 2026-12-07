@@ -202,6 +202,9 @@ function fixture(action) {
         before = state();
         await page.goto(url);
         await scan('THEME-CASE');
+        assert.equal(await page.getByText('Previous batch / lot: AUG · Expiry: 2027-08-31', {exact:true}).isVisible(), true);
+        assert.equal(await page.locator('#batch_number').inputValue(), '');
+        assert.equal(await page.locator('#expiration_date').inputValue(), '');
         assert.equal(await page.locator('.receiving-line').count(), 1, JSON.stringify({errors, scan:await page.locator('#scan_status').innerText()}));
         assert.equal(await page.locator('#quantity_mode').inputValue(), 'packages');
         assert.equal(await page.evaluate(() => document.activeElement.id), 'received_packages');

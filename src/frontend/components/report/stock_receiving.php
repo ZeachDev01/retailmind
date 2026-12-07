@@ -367,6 +367,7 @@ $categoryIcon = static function (string $categoryName): string {
                             </button>
                         </h3>
                         <div class="receiving-group-editor" hidden>
+                            <p class="receiving-previous-batch" hidden></p>
                             <div class="receiving-allocations"></div>
                             <button type="button" class="btn btn-secondary add-receiving-batch" <?= !$canReceive ? 'disabled' : '' ?>>Add another batch</button>
                         </div>
@@ -1271,6 +1272,11 @@ function refreshGroups(quotes) {
     for (const group of lineContainer.children) {
         const rows = Array.from(group.querySelectorAll('.receiving-line'));
         const product = productMap.get(group.dataset.productId);
+        const previousBatch = group.querySelector('.receiving-previous-batch');
+        previousBatch.hidden = !product.previous_batch_id;
+        if (!previousBatch.hidden) {
+            previousBatch.textContent = `Previous batch / lot: ${product.previous_batch_number || 'Not recorded'} · Expiry: ${product.previous_batch_expiry || 'Not recorded'}`;
+        }
         const batches = rows.map(row => quotes?.get(row) ?? draftCost(row, product));
         const quantities = rows.map(row => getLineQuantities(row, product));
         const problem = quantities.find(quantity => quantity.issue && !quantity.issue.missing) ?? quantities.find(quantity => quantity.issue);
