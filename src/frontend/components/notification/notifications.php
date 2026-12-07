@@ -205,33 +205,33 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
             <h2 id="notifications-history" class="notification-history-title" tabindex="-1">History</h2>
 
             <div class="notification-toolbar">
-            <nav class="notification-views" aria-label="Notification view">
-                <a href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'all'])) ?>#notifications-history" <?= $view === 'all' ? 'aria-current="page"' : '' ?>>All</a>
-                <a href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'unread'])) ?>#notifications-history" <?= $view === 'unread' ? 'aria-current="page"' : '' ?>>Unread <span class="notification-view-count"><?= (int)$unread_count ?></span></a>
-                <a href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'resolved'])) ?>#notifications-history" <?= $view === 'resolved' ? 'aria-current="page"' : '' ?>>Resolved</a>
-            </nav>
-            <form class="notification-filter" method="GET" action="#notifications-history">
-                <input type="hidden" name="view" value="<?= htmlspecialchars($view) ?>">
-                <label for="notification-category">Category</label>
-                <select id="notification-category" name="category">
-                    <option value="">All</option>
-                    <?php foreach ($categories as $type => $counts): ?>
-                        <?php if ((int)$counts['total'] === 0 && $category !== $type) continue; ?>
-                        <option value="<?= htmlspecialchars($type) ?>" <?= $category === $type ? 'selected' : '' ?>><?= htmlspecialchars($category_labels[$type] ?? ucfirst(str_replace('_', ' ', $type))) ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <button type="submit" class="mark-all-btn btn-secondary">Apply Filter</button>
-            </form>
+                <nav class="notification-views" aria-label="Notification view">
+                    <a href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'all'])) ?>#notifications-history" <?= $view === 'all' ? 'aria-current="page"' : '' ?>>All</a>
+                    <a href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'unread'])) ?>#notifications-history" <?= $view === 'unread' ? 'aria-current="page"' : '' ?>>Unread <span class="notification-view-count"><?= (int)$unread_count ?></span></a>
+                    <a href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'resolved'])) ?>#notifications-history" <?= $view === 'resolved' ? 'aria-current="page"' : '' ?>>Resolved</a>
+                </nav>
+                <form class="notification-filter" method="GET" action="#notifications-history">
+                    <input type="hidden" name="view" value="<?= htmlspecialchars($view) ?>">
+                    <label for="notification-category">Category</label>
+                    <select id="notification-category" name="category">
+                        <option value="">All</option>
+                        <?php foreach ($categories as $type => $counts): ?>
+                            <?php if ((int)$counts['total'] === 0 && $category !== $type) continue; ?>
+                            <option value="<?= htmlspecialchars($type) ?>" <?= $category === $type ? 'selected' : '' ?>><?= htmlspecialchars($category_labels[$type] ?? ucfirst(str_replace('_', ' ', $type))) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button type="submit" class="mark-all-btn btn-secondary">Apply Filter</button>
+                </form>
 
-            <div class="notifications-header">
-                <?php if ($unread_count > 0 && $view !== 'resolved'): ?>
-                    <form class="u-flex-inline" method="POST">
-                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token()) ?>">
-                        <input type="hidden" name="action" value="mark_all_read">
-                        <button type="submit" class="mark-all-btn btn-secondary"><?= $category === '' ? 'Mark all as read' : 'Mark category as read' ?></button>
-                    </form>
-                <?php endif; ?>
-            </div>
+                <div class="notifications-header">
+                    <?php if ($unread_count > 0 && $view !== 'resolved'): ?>
+                        <form class="u-flex-inline" method="POST">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token()) ?>">
+                            <input type="hidden" name="action" value="mark_all_read">
+                            <button type="submit" class="mark-all-btn btn-secondary"><?= $category === '' ? 'Mark all as read' : 'Mark category as read' ?></button>
+                        </form>
+                    <?php endif; ?>
+                </div>
             </div>
 
             <?php if ($dismissal_feedback): ?>
@@ -250,7 +250,9 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
 
             <?php if (empty($notifications)): ?>
                 <div class="empty-state">
-                    <div class="empty-state-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></div>
+                    <div class="empty-state-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+                        </svg></div>
                     <?php if ($view === 'unread'): ?>
                         <h2>You’re all caught up</h2>
                         <a class="mark-all-btn" href="?<?= htmlspecialchars(http_build_query(['category' => $category, 'view' => 'all'])) ?>">View All Notifications</a>
@@ -264,67 +266,76 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
                 </div>
             <?php else: ?>
                 <section class="notification-list" aria-label="<?= htmlspecialchars(ucfirst($view)) ?> notifications<?= $category === '' ? '' : ': ' . htmlspecialchars($category_labels[$category] ?? ucfirst(str_replace('_', ' ', $category))) ?>">
-                <?php foreach ($notifications as $notif): ?>
-                    <?php
-                    if ($is_batch_history($notif)) {
-                        $reminder = $batch_reminders[(int)$notif['reference_id']] ?? null;
-                        $notif['title'] = 'Expiry alert history: ' . $notif['title'];
-                        $notif['message'] = $reminder
-                            ? "Batch {$reminder['batch_number']} (#{$reminder['batch_id']}). Expiration: " . ($reminder['expiration_date'] ?? 'Not recorded') . ". Current remaining: {$reminder['remaining_quantity']}."
-                            : 'Historical alert. The referenced batch is no longer available.';
-                    }
-                    $destinations = $notification_destinations($notif);
-                    $notif['can_dismiss'] = $view === 'all' && $notif['can_dismiss'];
-                    $open_label = $notif['reference_type'] === 'stock_issue' ? 'Open Stock Issue' : 'Review Condition';
-                    if ($notif['type'] === 'fiscal_period') {
-                        $open_label = match ($role) {
-                            'inventory_manager' => 'Review Inventory Counts',
-                            'cashier' => str_contains($destinations['open_notification'] ?? '', '/gcash.php') ? 'Reconcile GCash' : 'Close shift',
-                            default => 'Review Fiscal Period',
-                        };
-                    }
-                    $open_action = $destinations['open_product'] !== null ? 'open_product'
-                        : ($destinations['open_notification'] !== null ? 'open_notification' : null);
-                    $form_id = 'notification-action-' . (int)$notif['notification_id'];
-                    $unread = !$notif['is_read'] && $notif['resolved_at'] === null;
-                    ?>
-                    <article class="notification-item <?= $unread ? 'unread' : '' ?>" data-notification-type="<?= htmlspecialchars($notif['type']) ?>" <?= $notif['can_dismiss'] ? 'data-notification-dismissible' : '' ?>>
-                        <div class="notification-content">
-                            <div class="notification-row grid items-center gap-4 p-5 sm:p-6">
+                    <?php foreach ($notifications as $notif): ?>
+                        <?php
+                        if ($is_batch_history($notif)) {
+                            $reminder = $batch_reminders[(int)$notif['reference_id']] ?? null;
+                            $notif['title'] = 'Expiry alert history: ' . $notif['title'];
+                            $notif['message'] = $reminder
+                                ? "Batch {$reminder['batch_number']} (#{$reminder['batch_id']}). Expiration: " . ($reminder['expiration_date'] ?? 'Not recorded') . ". Current remaining: {$reminder['remaining_quantity']}."
+                                : 'Historical alert. The referenced batch is no longer available.';
+                        }
+                        $destinations = $notification_destinations($notif);
+                        $notif['can_dismiss'] = $view === 'all' && $notif['can_dismiss'];
+                        $open_label = $notif['reference_type'] === 'stock_issue' ? 'Open Stock Issue' : 'Review Condition';
+                        if ($notif['type'] === 'fiscal_period') {
+                            $open_label = match ($role) {
+                                'inventory_manager' => 'Review Inventory Counts',
+                                'cashier' => str_contains($destinations['open_notification'] ?? '', '/gcash.php') ? 'Reconcile GCash' : 'Close shift',
+                                default => 'Review Fiscal Period',
+                            };
+                        }
+                        $open_action = $destinations['open_product'] !== null ? 'open_product'
+                            : ($destinations['open_notification'] !== null ? 'open_notification' : null);
+                        $form_id = 'notification-action-' . (int)$notif['notification_id'];
+                        $unread = !$notif['is_read'] && $notif['resolved_at'] === null;
+                        ?>
+                        <article class="notification-item <?= $unread ? 'unread' : '' ?>" data-notification-type="<?= htmlspecialchars($notif['type']) ?>" <?= $notif['can_dismiss'] ? 'data-notification-dismissible' : '' ?>>
+                            <div class="notification-content">
+                                <div class="notification-row grid items-center gap-4 p-5 sm:p-6">
 
-                                <span class="notification-category rounded-md px-3 py-1"<?= $notif['resolved_at'] !== null ? ' data-resolved' : '' ?>><?= htmlspecialchars($category_labels[$notif['type']] ?? ucfirst(str_replace('_', ' ', $notif['type']))) ?><?= $notif['resolved_at'] !== null ? ' · Resolved' : ($unread ? ' · Unread' : '') ?></span>
-                                <h2 class="min-w-0"><?php if ($open_action !== null): ?><button type="submit" class="notification-open-row" form="<?= $form_id ?>" name="action" value="<?= $open_action ?>"><?= htmlspecialchars($notif['product_name'] ?? $notif['title']) ?></button><?php else: ?><?= htmlspecialchars($notif['product_name'] ?? $notif['title']) ?><?php endif; ?></h2>
-                                <dl class="notification-quantities" hidden>
-                                    <div><dt>Current</dt><dd class="notification-current"></dd></div>
-                                    <div><dt>Threshold</dt><dd class="notification-threshold"></dd></div>
-                                </dl>
-                                <span class="notification-time"><?= htmlspecialchars(format_display_datetime($notif['created_at'])) ?></span>
-                        <?php if ($unread || $open_action !== null || $notif['can_dismiss']): ?>
-                                <form id="<?= $form_id ?>" class="notification-read-action" method="POST">
-                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token()) ?>">
-                                    <input type="hidden" name="notification_id" value="<?= (int)$notif['notification_id'] ?>">
-                                    <?php if ($unread): ?>
-                                        <button type="submit" name="action" value="mark_read" class="btn-mark-read hover:text-blue-600" aria-label="Mark as read" title="Mark as read"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m8 12 3 3 5-6"/><rect x="3" y="3" width="18" height="18" rx="4"/></svg></button>
-                                    <?php elseif ($notif['can_dismiss']): ?>
-                                        <button type="submit" name="action" value="dismiss" class="mark-all-btn notification-dismiss">Dismiss</button>
+                                    <span class="notification-category rounded-md px-3 py-1" <?= $notif['resolved_at'] !== null ? ' data-resolved' : '' ?>><?= htmlspecialchars($category_labels[$notif['type']] ?? ucfirst(str_replace('_', ' ', $notif['type']))) ?><?= $notif['resolved_at'] !== null ? ' · Resolved' : ($unread ? ' · Unread' : '') ?></span>
+                                    <h2 class="min-w-0"><?php if ($open_action !== null): ?><button type="submit" class="notification-open-row" form="<?= $form_id ?>" name="action" value="<?= $open_action ?>"><?= htmlspecialchars($notif['product_name'] ?? $notif['title']) ?></button><?php else: ?><?= htmlspecialchars($notif['product_name'] ?? $notif['title']) ?><?php endif; ?></h2>
+                                    <dl class="notification-quantities" hidden>
+                                        <div>
+                                            <dt>Current</dt>
+                                            <dd class="notification-current"></dd>
+                                        </div>
+                                        <div>
+                                            <dt>Threshold</dt>
+                                            <dd class="notification-threshold"></dd>
+                                        </div>
+                                    </dl>
+                                    <span class="notification-time"><?= htmlspecialchars(format_display_datetime($notif['created_at'])) ?></span>
+                                    <?php if ($unread || $open_action !== null || $notif['can_dismiss']): ?>
+                                        <form id="<?= $form_id ?>" class="notification-read-action" method="POST">
+                                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token()) ?>">
+                                            <input type="hidden" name="notification_id" value="<?= (int)$notif['notification_id'] ?>">
+                                            <?php if ($unread): ?>
+                                                <button type="submit" name="action" value="mark_read" class="btn-mark-read hover:text-blue-600" aria-label="Mark as read" title="Mark as read"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                                                        <path d="m8 12 3 3 5-6" />
+                                                        <rect x="3" y="3" width="18" height="18" rx="4" />
+                                                    </svg></button>
+                                            <?php elseif ($notif['can_dismiss']): ?>
+                                                <button type="submit" name="action" value="dismiss" class="mark-all-btn notification-dismiss">Dismiss</button>
+                                            <?php endif; ?>
+                                        </form>
                                     <?php endif; ?>
-                                </form>
-                        <?php endif; ?>
 
-                            </div>
-                            <div class="notification-details">
-                                <div class="min-h-0 overflow-hidden">
-                                    <div class="notification-description p-5 sm:p-6">
-                                        <p><?= htmlspecialchars($notif['message']) ?></p>
-                                        <?php if ($destinations['open_notification'] !== null): ?>
-                                            <button type="submit" class="btn btn-quiet btn-small mt-2 notification-open-action" form="<?= $form_id ?>" name="action" value="open_notification"><?= $open_label ?></button>
-                                        <?php endif; ?>
+                                </div>
+                                <div class="notification-details">
+                                    <div class="min-h-0 overflow-hidden">
+                                        <div class="notification-description p-5 sm:p-6">
+                                            <p><?= htmlspecialchars($notif['message']) ?></p>
+                                            <?php if ($destinations['open_notification'] !== null): ?>
+                                                <button type="submit" class="btn btn-quiet btn-small mt-2 notification-open-action" form="<?= $form_id ?>" name="action" value="open_notification"><?= $open_label ?></button>
+                                            <?php endif; ?>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
-                        </div>
-                    </article>
-                <?php endforeach; ?>
+                        </article>
+                    <?php endforeach; ?>
                 </section>
 
                 <div class="notification-more">
@@ -337,17 +348,24 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
         </main>
     </div>
     <script>
-    document.querySelectorAll('.notifications-page [data-notification-type="low_stock"]').forEach(item => {
-        const description = item.querySelector('.notification-description p');
-        const quantities = description.textContent.match(/Current: (-?\d+(?:\.\d+)?), Threshold: (-?\d+(?:\.\d+)?)\s*$/);
-        if (quantities) {
-            item.querySelector('.notification-current').textContent = quantities[1];
-            item.querySelector('.notification-threshold').textContent = quantities[2];
-            item.querySelector('.notification-quantities').hidden = false;
-            (item.querySelector('.notification-description') || description).hidden = true;
-            item.classList.add('notification-stock-row');
-        }
-    });
+        document.querySelectorAll('.notifications-page [data-notification-type="low_stock"]').forEach(item => {
+            const description = item.querySelector('.notification-description p');
+            const quantities = description.textContent.match(/Current: (-?\d+(?:\.\d+)?), Threshold: (-?\d+(?:\.\d+)?)\s*$/);
+            if (quantities) {
+                item.querySelector('.notification-current').textContent = quantities[1];
+                item.querySelector('.notification-threshold').textContent = quantities[2];
+                if (Number(quantities[1]) <= 0) {
+                    const category = item.querySelector('.notification-category');
+
+                    category.textContent = category.textContent.replace(
+                        'Low stock', 'Out of stock'
+                    );
+                }
+                item.querySelector('.notification-quantities').hidden = false;
+                (item.querySelector('.notification-description') || description).hidden = true;
+                item.classList.add('notification-stock-row');
+            }
+        });
     </script>
 </body>
 
