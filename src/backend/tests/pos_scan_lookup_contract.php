@@ -1,7 +1,7 @@
 <?php
 // Exercise the POS handler with the real shared lookup and an isolated database.
 if (!isset($argv[1])) {
-    $expected = ['valid' => true, 'unknown' => false, 'ambiguous' => false,
+    $expected = ['valid' => true, 'upc_alias' => true, 'unknown' => false, 'ambiguous' => false,
         'stock' => false, 'expired' => false, 'invalid' => false, 'quantity' => false, 'locked' => false];
     foreach ($expected as $case => $success) {
         $output = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' ' . escapeshellarg($case));
@@ -22,12 +22,20 @@ function csrf_verify(): void {
 }
 function store_product_scope(string $alias): array { return ['', []]; }
 
+require_once __DIR__ . '/../includes/product_images.php';
+
+$salesWorkflowService = new class {
+    public function reviewQuote(array $cart, int $cashierId, string $role, array $options, bool $allowWithoutPromotion): void {}
+};
+$cashierId = 1;
+$actorRole = 'cashier';
+
 $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $pdo->sqliteCreateFunction('CURDATE', static fn() => '2026-10-15');
 $pdo->sqliteCreateFunction('LEAST', static fn(...$values) => min($values));
 $pdo->exec('CREATE TABLE products (product_id INTEGER, sku TEXT, barcode TEXT, case_barcode TEXT,
     pack_size INTEGER NULL, pack_barcode TEXT NULL, pack_price REAL NULL,
-    product_name TEXT, unit_price REAL, reorder_level INTEGER, safety_stock INTEGER, status TEXT)');
+    product_name TEXT, unit_price REAL, reorder_level INTEGER, safety_stock INTEGER, status TEXT, product_image TEXT)');
 $pdo->exec('CREATE TABLE inventory (product_id INTEGER, quantity_on_hand INTEGER)');
 $pdo->exec('CREATE TABLE product_batches (product_id INTEGER, expiration_date TEXT, remaining_quantity INTEGER)');
 $pdo->exec("INSERT INTO products (product_id, sku, barcode, case_barcode, product_name, unit_price, reorder_level, safety_stock, status) VALUES (1, 'MILK', '123456', NULL, 'Milk', 12, 0, 0, 'active')");
@@ -37,6 +45,11 @@ $posRegisterLocked = $argv[1] === 'locked';
 $_SERVER['REQUEST_METHOD'] = 'POST';
 $_POST = ['action' => 'scan_lookup', 'code' => '123456', 'quantities' => '{"1":1}', 'csrf_token' => 'fixture'];
 switch ($argv[1]) {
+    case 'upc_alias':
+        $pdo->exec("UPDATE products SET barcode = '0731126102087' WHERE product_id = 1");
+        $pdo->exec("INSERT INTO products (product_id, sku, barcode, product_name, status) VALUES (2, 'OLD', '731126102087', 'Inactive duplicate', 'inactive')");
+        $_POST['code'] = '731126102087';
+        break;
     case 'unknown': $_POST['code'] = '999999'; break;
     case 'ambiguous':
         $pdo->exec("INSERT INTO products (product_id, sku, barcode, case_barcode, product_name, unit_price, reorder_level, safety_stock, status) VALUES (2, 'OTHER', '123456', NULL, 'Other', 12, 0, 0, 'active')"); break;

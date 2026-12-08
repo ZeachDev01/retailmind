@@ -3,6 +3,7 @@ header('Content-Type: application/json');
 require_once __DIR__ . '/../../../../backend/includes/auth.php';
 require_once __DIR__ . '/../../../../backend/app/Services/PhilippineTime.php';
 use App\Services\PhilippineTime;
+use App\Support\Gtin;
 require_role(['admin','super_admin','inventory_manager','cashier']);
 App\Core\Session::closeWrite();
 
@@ -39,15 +40,18 @@ if ($id > 0) {
     $select .= ' AND p.product_id=?';
     $params[] = $id;
 } elseif ($code !== '') {
-    $select .= ' AND (p.barcode=? OR p.sku=? OR p.case_barcode=? OR p.pack_barcode=?)';
-    array_push($params, $code, $code, $code, $code);
+    $alternate = Gtin::upcAlternate($code);
+    $select .= ' AND (p.sku=? OR p.barcode IN (?,?) OR p.case_barcode IN (?,?) OR p.pack_barcode IN (?,?))';
+    array_push($params, $code, $code, $alternate, $code, $alternate, $code, $alternate);
 } elseif ($category > 0) {
     $select .= ' AND p.category_id=?';
     $params[] = $category;
 } elseif ($q !== '') {
-    $select .= ' AND (p.product_name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ? OR p.case_barcode LIKE ? OR p.pack_barcode LIKE ?)';
+    $select .= ' AND (p.product_name LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ? OR p.case_barcode LIKE ? OR p.pack_barcode LIKE ?
+        OR p.barcode = ? OR p.case_barcode = ? OR p.pack_barcode = ?)';
     $like = '%' . $q . '%';
-    array_push($params, $like, $like, $like, $like, $like);
+    $alternate = Gtin::upcAlternate($q);
+    array_push($params, $like, $like, $like, $like, $like, $alternate, $alternate, $alternate);
 } else {
     echo json_encode(['success'=>true,'products'=>[]]);
     exit;

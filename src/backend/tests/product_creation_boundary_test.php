@@ -26,4 +26,12 @@ foreach (['initial_stock_quantity', 'starting_packs', 'starting_loose'] as $fiel
     try { $service->createProduct($valid + ['creation_origin' => 'receiving', $field => '1'], 1); throw new LogicException("Accepted receiving $field"); }
     catch (RuntimeException $e) { if (!str_contains($e->getMessage(), 'Receiving')) throw $e; }
 }
+$pdo->exec("CREATE TABLE products (product_id INTEGER, sku TEXT, barcode TEXT, pack_barcode TEXT, case_barcode TEXT);
+    INSERT INTO products VALUES (1, 'NAGARAYA', '0731126102087', NULL, NULL)");
+try {
+    $service->assertBarcodeAvailable('731126102087');
+    throw new LogicException('Accepted an equivalent UPC barcode');
+} catch (RuntimeException $e) {
+    if ($e->getMessage() !== 'That barcode is already assigned to another product.') throw $e;
+}
 echo "Product creation boundary: passed\n";

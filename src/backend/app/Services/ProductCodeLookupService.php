@@ -1,4 +1,8 @@
 <?php
+
+require_once __DIR__ . '/../Support/Gtin.php';
+
+use App\Support\Gtin;
 // app/Services/ProductCodeLookupService.php
 //
 // Shared, authenticated, read-only exact code lookup used by the barcode
@@ -59,29 +63,31 @@ class ProductCodeLookupService
 
         [$scopeSql, $scopeParams] = $this->productScope();
         $statusSql = $receiving || $barcodeKind !== null ? '' : "AND p.status = 'active'";
+        $alternate = Gtin::upcAlternate($code);
+        $params = [$code, $code, $alternate, $code, $alternate, $code, $alternate];
         // The match flags reuse the same comparison as the WHERE clause so the
         // reported kind always agrees with whatever the engine matched on.
         $statement = $this->pdo->prepare(
             "SELECT p.product_id, p.status, p.sku, p.barcode, p.case_barcode, p.pack_barcode, p.pack_size, p.pack_price, p.product_name,
                     COALESCE(i.quantity_on_hand, 0) AS quantity_on_hand,
                     CASE WHEN p.sku = ? THEN 1 ELSE 0 END AS match_sku,
-                    CASE WHEN p.barcode = ? THEN 1 ELSE 0 END AS match_unit_barcode,
-                    CASE WHEN p.case_barcode = ? THEN 1 ELSE 0 END AS match_case_barcode,
-                    CASE WHEN p.pack_barcode = ? THEN 1 ELSE 0 END AS match_pack_barcode
+                    CASE WHEN p.barcode IN (?, ?) THEN 1 ELSE 0 END AS match_unit_barcode,
+                    CASE WHEN p.case_barcode IN (?, ?) THEN 1 ELSE 0 END AS match_case_barcode,
+                    CASE WHEN p.pack_barcode IN (?, ?) THEN 1 ELSE 0 END AS match_pack_barcode
              FROM products p
              LEFT JOIN inventory i ON i.product_id = p.product_id
              WHERE 1=1 {$statusSql}{$scopeSql}
-               AND (p.sku = ? OR p.barcode = ? OR p.case_barcode = ? OR p.pack_barcode = ?)"
+               AND (p.sku = ? OR p.barcode IN (?, ?) OR p.case_barcode IN (?, ?) OR p.pack_barcode IN (?, ?))"
         );
-        $statement->execute(array_merge(
-            [$code, $code, $code, $code],
-            $scopeParams,
-            [$code, $code, $code, $code]
-        ));
+        $statement->execute(array_merge($params, $scopeParams, $params));
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         if ($rows === []) {
             return $this->result(self::OUTCOME_UNKNOWN, $code, null, []);
+        }
+
+        if ($alternate !== $code && ($receiving || $barcodeKind !== null)) {
+            $rows = $this->excludeInactiveBarcodeAliases($rows);
         }
 
         // Inactive identifiers block duplicate creation without disclosing the record.
@@ -156,6 +162,23 @@ class ProductCodeLookupService
             [],
             $product
         );
+    }
+
+    private function excludeInactiveBarcodeAliases(array $rows): array
+    {
+        $fields = ['barcode' => 'match_unit_barcode', 'case_barcode' => 'match_case_barcode', 'pack_barcode' => 'match_pack_barcode'];
+        $active = array_filter($rows, static fn(array $row): bool => $row['status'] === 'active');
+        // An inactive duplicate in another UPC format must not hide the active item or change the packaging kind.
+        return array_filter($rows, static function (array $row) use ($active, $fields): bool {
+            if ($row['status'] === 'active' || $row['match_sku'] || array_sum(array_intersect_key($row, array_flip($fields))) !== 1) return true;
+
+            foreach ($active as $candidate) {
+                foreach ($fields as $field => $flag) {
+                    if ($row[$flag] && $candidate[$flag] && $row[$field] !== $candidate[$field]) return false;
+                }
+            }
+            return true;
+        });
     }
 
     /** @return array<int, string> */

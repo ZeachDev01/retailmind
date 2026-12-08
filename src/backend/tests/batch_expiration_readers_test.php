@@ -274,7 +274,6 @@ function queryScannerApi(PDO $testPdo, array $getParams, string $role = 'admin')
     $source = preg_replace('/^header\(.*\);\R/m', '', $source);
     $source = preg_replace('/^require_role\(.*\);\R/m', '', $source);
     $source = preg_replace('/^App\\\\Core\\\\Session::closeWrite\(.*\);\R/m', '', $source);
-    $source = preg_replace('/^use .*;\R/m', '', $source);
     $source = str_replace('current_role()', var_export($role, true), $source);
 
     $pdo = $testPdo;
@@ -304,6 +303,13 @@ $assert($multiBatchItem['next_expiration_date'] === $tomorrowManila,
 // Sellable quantity should exclude expired batch (35 - 5 = 30)
 $assert((int)$multiBatchItem['quantity_on_hand'] === 30,
     'Scanner API quantity_on_hand excludes expired batches (30 sellable out of 35 total)');
+
+$pdo->exec("UPDATE products SET barcode = '731126102087' WHERE product_id = 2");
+foreach (['code', 'q'] as $parameter) {
+    $alias = queryScannerApi($pdo, [$parameter => '0731126102087'], 'cashier');
+    $assert(($alias['product']['product_id'] ?? null) === 2, "Scanner API finds the UPC from its padded form using $parameter");
+}
+$pdo->exec("UPDATE products SET barcode = 'BAR-MULTI' WHERE product_id = 2");
 
 // Product 3 (Only expired batches):
 // POS / Cashier search (not scope=all) must exclude it because sellable quantity is 0:

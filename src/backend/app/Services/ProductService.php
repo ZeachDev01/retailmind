@@ -6,7 +6,9 @@ require_once __DIR__ . '/NotificationService.php';
 require_once __DIR__ . '/SalesWorkflowService.php';
 require_once __DIR__ . '/PhilippineTime.php';
 require_once __DIR__ . '/../Store/StoreWriteGate.php';
+require_once __DIR__ . '/../Support/Gtin.php';
 use App\Store\StoreWriteGate;
+use App\Support\Gtin;
 require_once __DIR__ . '/FiscalPeriodGuardService.php';
 require_once __DIR__ . '/BatchInventoryLedger.php';
 require_once __DIR__ . '/../../includes/functions.php';
@@ -763,7 +765,7 @@ class ProductService
 
     public function assertBarcodeAvailable(string $barcode, ?int $productId = null, array $replacingFields = []): void
     {
-        $owner = $this->identifierOwner($barcode, $productId, $replacingFields);
+        $owner = $this->identifierOwner($barcode, $productId, $replacingFields, Gtin::upcAlternate($barcode));
         if ($owner !== false) {
             throw new RuntimeException($productId === $owner
                 ? 'That barcode matches another barcode or the SKU on this product.'
@@ -771,16 +773,28 @@ class ProductService
         }
     }
 
-    private function identifierOwner(string $code, ?int $productId = null, array $replacingFields = []): int|false
+    private function identifierOwner(string $code, ?int $productId = null, array $replacingFields = [], ?string $alternate = null): int|false
     {
-        $match = static fn(array $fields): string => implode(' OR ', array_map(static fn(string $field): string => "$field = ?", $fields));
+        $params = [];
+        $match = static function (array $fields) use ($code, $alternate, &$params): string {
+            $clauses = [];
+            foreach ($fields as $field) {
+                $params[] = $code;
+                if ($field !== 'sku' && $alternate !== null && $alternate !== $code) {
+                    $clauses[] = "$field IN (?, ?)";
+                    $params[] = $alternate;
+                } else {
+                    $clauses[] = "$field = ?";
+                }
+            }
+            return implode(' OR ', $clauses);
+        };
         $fields = self::IDENTIFIER_FIELDS;
         $where = '(' . $match($fields) . ')';
-        $params = array_fill(0, count($fields), $code);
         if ($productId !== null) {
             $otherFields = array_values(array_diff($fields, $replacingFields));
+            array_push($params, $productId, $productId);
             $where = "($where AND product_id <> ?) OR (product_id = ? AND (" . $match($otherFields) . '))';
-            $params = array_merge($params, [$productId, $productId], array_fill(0, count($otherFields), $code));
         }
         $stmt = $this->pdo->prepare("SELECT product_id FROM products WHERE $where LIMIT 1" . $this->rowLock());
         $stmt->execute($params);

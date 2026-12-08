@@ -1,5 +1,9 @@
 <?php
 
+require_once __DIR__ . '/../Support/Gtin.php';
+
+use App\Support\Gtin;
+
 final class OpenFoodFactsCatalog
 {
     private const ORIGIN = 'https://world.openfoodfacts.org';
@@ -8,13 +12,7 @@ final class OpenFoodFactsCatalog
 
     public static function supports(string $code): bool
     {
-        if (!preg_match('/^(?:[0-9]{8}|[0-9]{12,14})$/D', $code) || trim($code, '0') === '') return false;
-
-        $sum = 0;
-        foreach (str_split(strrev($code)) as $index => $digit) {
-            $sum += (int)$digit * ($index % 2 === 0 ? 1 : 3);
-        }
-        return $sum % 10 === 0;
+        return Gtin::isValid($code);
     }
 
     public static function lookup(string $code, ?callable $request = null): array
