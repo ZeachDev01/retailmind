@@ -44,8 +44,8 @@ A cohesive, prioritized caching architecture that keeps daily store operations f
 
 ### 1. Client-Side Catalog Storage & Local Scan Resolution
 - The POS workspace initializes a client-side database (`IndexedDB`) during Cashier Shift bootstrapping.
-- Preloaded attributes are strictly bounded to active, sellable items: Product ID, SKU, Barcode, Case Barcode, Product Name, Unit Price, and Quantity on Hand.
-- Barcode scanning, SKU entry, and product search in POS resolve directly against the local `IndexedDB` index.
+- The snapshot contains active Product identifiers, names, prices, stock counts, Sales Pack sizes and availability, and photo references.
+- The POS restores the authenticated login's last catalog and ETag from IndexedDB. Barcode and SKU lookups use a code index built from that snapshot in memory. The browser stores separate snapshots for different origins, such as localhost and the tunnel.
 - Product scan lookups run with zero network roundtrips during cart construction.
 
 ### 2. Catalog Freshness Protocol (ETag / Snapshot Sync)
@@ -53,9 +53,9 @@ A cohesive, prioritized caching architecture that keeps daily store operations f
 - HTTP `If-None-Match` carries a hash of the complete sellable catalog payload, including individual prices, codes, pack information, and stock.
 - An unchanged catalog returns HTTP `304 Not Modified` with an empty body. Total response/header size depends on hosting and session headers.
 - A changed catalog returns an authoritative snapshot (`delta: false`), including an empty catalog when all products are deactivated. Legacy `since` parameters do not filter away price edits or removals.
-- IndexedDB and memory replace stale records, and the client advances its ETag only after storage commits. A new page's empty preload never restores another account's previous catalog.
+- IndexedDB commits the catalog and ETag together. A reload restores the snapshot only for the same authenticated login with an open, unlocked shift. Requests carry the page's catalog scope so a tab from a previous login cannot refresh under the new account.
 - Manual refresh triggers the same conditional check. Offline or failed refreshes leave a persistent stale-data notice; checkout still requires online validation.
-- The page uses one request-local catalog read for the initial product grid, preload, and ETag instead of independently reading each.
+- The initial POS page loads the quick product grid. The browser refreshes the full catalog in the background.
 
 ### 3. Idempotent Online Checkout Contract
 - Checkout requires an active network connection to commit financial and stock changes.

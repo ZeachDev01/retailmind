@@ -61,6 +61,17 @@ function query(code) {
         await Promise.all([page.waitForURL(url => !url.search.includes('login=1')), page.getByRole('button', {name: 'Log in', exact: true}).click()]);
         await page.goto(origin + '/components/cashier/pos.php');
         await page.locator('.quick-product-card[data-product-id="1"]').waitFor();
+        await page.waitForFunction(() => window.catalogProductMap.has(1));
+        await page.evaluate(() => window.syncCatalog());
+        const [unchanged] = await Promise.all([
+            page.waitForResponse(reply => new URL(reply.url()).searchParams.get('action') === 'catalog_sync'),
+            page.reload(),
+        ]);
+        assert.equal(unchanged.status(), 304, 'Reload sends the ETag of the IndexedDB snapshot');
+        const staleScope = await page.request.get(origin + '/components/cashier/pos.php?action=catalog_sync', {
+            headers: {'X-RetailMind-Catalog-Scope': 'prior-login'},
+        });
+        assert.equal(staleScope.status(), 403, 'A tab from a prior login cannot retrieve the current catalog');
         const quickAdd = page.locator('.quick-product-card[data-product-id="5"] [data-quick-add]');
         const clickProduct = async () => {
             const [response] = await Promise.all([
@@ -135,6 +146,15 @@ function query(code) {
         const pack = await scan('BATCH', 'pack');
         assert.equal(pack.status(), 200, 'Explicit Sales Pack selection works without a separate pack barcode');
         assert.equal((await pack.json()).product.price, 45, 'Pack add uses the selling price, not purchase cost');
+        await page.evaluate(() => addToCart(4, 'Recorded batch cost', 45, 2, 0, 0, 'BATCH', 'BATCH', 'pack', 2));
+        query("$p->exec('UPDATE products SET pack_size=3 WHERE product_id=4'); $p->exec('UPDATE product_batches SET loose_quantity=6 WHERE product_id=4');");
+        await page.locator('#checkout-button').click();
+        const packReview = page.locator('#checkout-modal');
+        await packReview.getByText('Pack size changed from 2 to 3. Verify the physical pack before confirming.').waitFor();
+        assert.equal(await packReview.getByText('3 base units', {exact: true}).count(), 1);
+        await packReview.getByRole('button', {name: 'Review cart', exact: true}).click();
+        await page.evaluate(() => removeFromCart('4:pack'));
+        query("$p->exec('UPDATE products SET pack_size=2 WHERE product_id=4'); $p->exec('UPDATE product_batches SET loose_quantity=8 WHERE product_id=4');");
         await page.evaluate(() => addToCart(1, 'Unpriced milk', 0, 10));
         assert.deepEqual(await cartItems(), [], 'Direct add guard keeps zero-price products out of the cart');
         await page.evaluate(() => addQuickProduct(2));
@@ -154,8 +174,36 @@ function query(code) {
         }
         assert.equal(query("echo $p->query('SELECT COUNT(*) FROM sales')->fetchColumn();"), '1', 'Only the original fixture sale exists');
         assert.equal(query("echo $p->query('SELECT quantity_on_hand FROM inventory WHERE product_id=1')->fetchColumn();"), '10', 'Rejected additions preserve stock');
+
+        query(`$insert = $p->prepare('INSERT INTO products (sku, barcode, product_name, unit_price, cost_price, cost_known, quantity_sold) VALUES (?, ?, ?, 25, 10, 1, ?)');
+            for ($i = 0; $i < 120; $i++) {
+                $insert->execute(["FILLER-$i", "FILLER-$i", "Quick product $i", 1]);
+            }
+            $insert->execute(['BUTTER-COCONUT', '4800000000121', 'Butter Coconut', 0]);
+            $p->exec('INSERT INTO inventory (product_id, quantity_on_hand) VALUES (' . $p->lastInsertId() . ', 5)');`);
+        await page.reload();
+        const butterCoconut = page.locator('.quick-product-card').filter({hasText: 'Butter Coconut'});
+        const scanInput = page.locator('#sku-input');
+        await page.waitForFunction(() => window.lookupLocalCatalogProduct('4800000000121')?.product_name === 'Butter Coconut');
+        assert.equal(await butterCoconut.count(), 0, 'Butter Coconut starts outside the Quick Products grid');
+        await scanInput.fill('4800000000121');
+        await scanInput.press('Enter');
+        const removeButterCoconut = page.getByRole('button', {name: 'Remove Butter Coconut', exact: true});
+        await removeButterCoconut.waitFor({timeout: 2000});
+        await removeButterCoconut.click();
+        await scanInput.fill('butter coconut');
+        await butterCoconut.waitFor({timeout: 2000});
+        await butterCoconut.getByRole('button', {name: 'Add to Cart'}).click();
+        await removeButterCoconut.waitFor({timeout: 2000});
+        const [cachedCatalog] = await Promise.all([
+            page.waitForResponse(reply => new URL(reply.url()).searchParams.get('action') === 'catalog_sync'),
+            page.reload(),
+        ]);
+        assert.equal(cachedCatalog.status(), 304, 'Reload uses the saved full catalog');
+        await scanInput.fill('BUTTER-COCONUT');
+        await butterCoconut.waitFor({timeout: 2000});
         assert.deepEqual(errors, []);
-        console.log('POS pricing readiness: passed (disabled cards, scan/direct/quick guards, fresh cost validation, confirmed-zero/batch/fallback costs, no mutations, desktop/mobile)');
+        console.log('POS pricing readiness: passed (pricing guards, desktop/mobile, full-catalog search and add)');
     } finally {
         if (browser) await browser.close();
         if (server) server.kill();

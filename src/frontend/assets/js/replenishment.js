@@ -1,14 +1,14 @@
 (() => {
     const table = document.querySelector('.queue-list table');
-    if (!table) return;
-    let rows = Array.from(table.querySelectorAll('.queue-item'));
+    const catalog = document.getElementById('replenishment-rows');
+    if (!table || !catalog) return;
+    const rows = JSON.parse(catalog.textContent);
     const search = document.getElementById('queue-search');
     const stock = document.getElementById('queue-stock');
     const sort = document.getElementById('queue-sort');
     const pageSize = document.getElementById('queue-page-size');
     const pageStatus = document.getElementById('queue-page-status');
     const pagination = document.getElementById('queue-pagination');
-    const recalculateBtn = document.getElementById('queue-recalculate');
     const actions = document.getElementById('queue-actions');
     const actionsTrigger = document.getElementById('queue-actions-trigger');
     const actionsMenu = document.getElementById('queue-actions-menu');
@@ -16,30 +16,6 @@
     const originalOrder = new Map(rows.map((row, index) => [row, index]));
     let lastSort;
     let currentPage = 1;
-
-    const SNAPSHOT_KEY = 'retailmind_replenishment_snapshot_v3';
-    const storage = (() => {
-        try {
-            return typeof window !== 'undefined' && window.sessionStorage ? window.sessionStorage : null;
-        } catch (_) {
-            return null;
-        }
-    })();
-    const isRecalculate = typeof window !== 'undefined' && window.location && new URLSearchParams(window.location.search).has('recalculate');
-
-    if (storage && isRecalculate) {
-        try {
-            storage.removeItem(SNAPSHOT_KEY);
-        } catch (_) {}
-    }
-
-    if (recalculateBtn && storage) {
-        recalculateBtn.addEventListener('click', () => {
-            try {
-                storage.removeItem(SNAPSHOT_KEY);
-            } catch (_) {}
-        });
-    }
 
     if (actions && actionsTrigger && actionsMenu) {
         const setActionsOpen = open => {
@@ -59,84 +35,52 @@
         });
     }
 
-    function createSnapshot(itemsToSave) {
-        return {
-            timestamp: Date.now(),
-            items: itemsToSave.map(row => ({
-                name: row.dataset.name,
-                sku: row.dataset.sku,
-                stock: row.dataset.stock,
-                onHand: Number(row.dataset.onHand),
-                quantity: Number(row.dataset.quantity),
-                expectedSales: row.dataset.expectedSales,
-                forecastPeriod: row.dataset.forecastPeriod
-            }))
-        };
-    }
+    const escape = value => String(value ?? '').replace(/[&<>"]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[character]);
 
     function renderRow(item) {
-        const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-        const stockStatus = item.stock || 'In stock';
-        const stockClass = stockStatus === 'Out of stock' ? 'tag-danger' : (stockStatus === 'Low stock' ? 'tag-warning' : 'tag-success');
-        const rowClass = stockStatus.toLowerCase().replace(/\s+/g, '-');
-        const onHand = Number(item.onHand || 0);
-        const qty = Number(item.quantity || 0);
-        return `<tr class="queue-item queue-${rowClass}" data-stock="${esc(stockStatus)}" data-name="${esc(item.name)}" data-sku="${esc(item.sku)}" data-on-hand="${onHand}" data-quantity="${qty}" data-expected-sales="${esc(item.expectedSales)}" data-forecast-period="${esc(item.forecastPeriod)}">` +
-            `<td><div class="queue-product-cell"><div class="queue-product-identity"><a class="queue-product" href="products.php?q=${encodeURIComponent(String(item.sku || ''))}">${esc(item.name)}</a><small class="muted queue-sku">${esc(item.sku)}</small></div><span class="queue-priority ${stockClass}">${esc(stockStatus)}</span></div></td>` +
-            `<td><strong class="queue-number ${onHand <= 0 ? 'queue-out' : ''}">${onHand}</strong> <small class="muted">units</small></td>` +
-            `<td><strong class="queue-number">${qty}</strong> <small class="muted">units</small></td>` +
-            `<td>${item.expectedSales == null || item.expectedSales === '' ? '<span class="muted">Not available yet</span>' : `<strong class="queue-number">${esc(item.expectedSales)}</strong> <small class="muted">units</small><small class="muted queue-forecast-period">${esc(item.forecastPeriod)}</small>`}</td>` +
-            `</tr>`;
-    }
-
-    let lastSnapRaw = null;
-    function syncFromSnapshot() {
-        if (!storage) return;
-        let raw;
-        try { raw = storage.getItem(SNAPSHOT_KEY); } catch (_) { return; }
-        if (!raw || raw === lastSnapRaw) return;
-        lastSnapRaw = raw;
-        try {
-            const snap = JSON.parse(raw);
-            if (snap && Array.isArray(snap.items) && snap.items.length > 0 && table.tBodies?.[0]) {
-                table.tBodies[0].innerHTML = snap.items.map(renderRow).join('');
-                rows = Array.from(table.querySelectorAll('.queue-item'));
-                originalOrder.clear();
-                rows.forEach((r, idx) => originalOrder.set(r, idx));
-            }
-        } catch (_) {}
-    }
-
-    if (storage) {
-        try {
-            const snap = createSnapshot(rows);
-            lastSnapRaw = JSON.stringify(snap);
-            storage.setItem(SNAPSHOT_KEY, lastSnapRaw);
-        } catch (_) {}
+        const stockClass = {'Out of stock':'tag-danger','Low stock':'tag-warning','In stock':'tag-success'}[item.stock];
+        const rowClass = item.stock.toLowerCase().replace(/\s+/g, '-');
+        const forecast = item.forecast;
+        const forecastDetails = forecast ? `<details class="queue-details"><summary>Forecast details</summary>
+            <strong class="queue-basis">Demand Forecast</strong><p class="queue-reason">${escape(forecast.explanation)}</p>
+            <p class="queue-recommended">Recommended buying quantity: <strong>${Number(forecast.recommended)} units</strong></p>
+            <p class="queue-forecast-status">${escape(forecast.status)}</p>
+            ${forecast.model ? `<small class="queue-model muted" style="display:block;">Model: ${escape(forecast.model)}</small>` : ''}
+            ${forecast.limitation ? `<small class="queue-limitations muted" style="display:block;">${escape(forecast.limitation)}</small>` : ''}
+            ${forecast.origin ? `<span class="${forecast.origin === 'Demo origin' ? 'muted' : 'tag-warning'}">${escape(forecast.origin)}</span>` : ''}
+            </details>` : '';
+        const onHandLabel = [item.onHand + ' ' + item.baseUnit, item.breakdown, item.expired].filter(Boolean).join('\n');
+        const stockDetails = [item.breakdown, item.expired].filter(Boolean).map(label => `<small class="muted queue-stock-breakdown">${escape(label)}</small>`).join('');
+        const demand = item.expectedSales === null ? '<span class="muted">Not available yet</span>'
+            : `<strong class="queue-number">${Number(item.expectedSales)}</strong> <small class="muted">units</small><small class="muted queue-forecast-period">${escape([item.forecastPeriod, item.forecastContext].join(' · '))}</small>`;
+        return `<tr class="queue-item queue-${escape(rowClass)}" data-stock="${escape(item.stock)}" data-name="${escape(item.name)}" data-sku="${escape(item.sku)}" data-on-hand="${Number(item.onHand)}" data-quantity="${Number(item.quantity)}" data-expected-sales="${escape(item.expectedSales)}" data-forecast-period="${escape(item.forecastPeriod)}">
+            <td><div class="queue-product-cell"><div class="queue-product-identity"><a class="queue-product" href="products.php?q=${encodeURIComponent(item.sku || '')}">${escape(item.name)}</a><small class="muted queue-sku">${escape(item.sku)}</small></div><span class="queue-priority ${escape(stockClass)}">${escape(item.stock)}</span>${forecastDetails}</div></td>
+            <td data-on-hand-label="${escape(onHandLabel)}"><strong class="queue-number ${item.onHand <= 0 ? 'queue-out' : ''}">${Number(item.onHand)}</strong> <small class="muted">${escape(item.baseUnit)}</small>${stockDetails}</td>
+            <td><span class="info-tooltip queue-stock-tooltip"><button class="info-tooltip-trigger" type="button" aria-describedby="queue-stock-rule-${Number(item.id)}"><strong class="queue-number">${Number(item.quantity)}</strong> <small class="muted">${escape(item.baseUnit)}</small></button><span class="tooltip-box no-print" id="queue-stock-rule-${Number(item.id)}" role="tooltip">Reorder level: ${Number(item.reorder)} units + Safety stock: ${Number(item.safety)} units</span></span></td>
+            <td>${demand}</td></tr>`;
     }
 
     function update() {
-        syncFromSnapshot();
         const query = search.value.trim().toLocaleLowerCase();
         const sortChanged = sort.value !== lastSort;
         if (sortChanged) {
             lastSort = sort.value;
             rows.sort((a, b) => {
-                if (sort.value === 'name') return a.dataset.name.localeCompare(b.dataset.name);
-                if (sort.value === 'stock') return Number(a.dataset.onHand) - Number(b.dataset.onHand);
-                if (sort.value === 'quantity') return Number(b.dataset.quantity) - Number(a.dataset.quantity);
-                return priority[a.dataset.stock] - priority[b.dataset.stock]
-                    || Number(a.dataset.onHand) - Number(b.dataset.onHand)
+                if (sort.value === 'name') return a.name.localeCompare(b.name);
+                if (sort.value === 'stock') return Number(a.onHand) - Number(b.onHand);
+                if (sort.value === 'quantity') return Number(b.quantity) - Number(a.quantity);
+                return priority[a.stock] - priority[b.stock]
+                    || Number(a.onHand) - Number(b.onHand)
                     || originalOrder.get(a) - originalOrder.get(b);
             });
         }
         const filtered = rows.filter(row => {
-            const matchesQuery = `${row.dataset.name} ${row.dataset.sku}`.toLocaleLowerCase().includes(query);
+            const matchesQuery = `${row.name} ${row.sku}`.toLocaleLowerCase().includes(query);
             let matchesStock = true;
             if (stock.value === 'needs_replenishment') {
-                matchesStock = Number(row.dataset.quantity) > 0 || row.dataset.stock === 'Out of stock' || row.dataset.stock === 'Low stock';
+                matchesStock = Number(row.quantity) > 0 || row.stock === 'Out of stock' || row.stock === 'Low stock';
             } else if (stock.value) {
-                matchesStock = row.dataset.stock === stock.value;
+                matchesStock = row.stock === stock.value;
             }
             return matchesQuery && matchesStock;
         });
@@ -144,11 +88,8 @@
         const pages = Math.max(1, Math.ceil(filtered.length / size));
         currentPage = Math.min(currentPage, pages);
         const start = (currentPage - 1) * size;
-        rows.forEach(row => {
-            row.hidden = true;
-            if (sortChanged) table.tBodies[0].append(row);
-        });
-        filtered.slice(start, start + size).forEach(row => { row.hidden = false; });
+        table.tBodies[0].innerHTML = filtered.slice(start, start + size).map(renderRow).join('');
+        table.replenishmentRows = rows;
         document.getElementById('queue-results').textContent = pageSize
             ? `Showing ${filtered.length ? start + 1 : 0}–${Math.min(start + size, filtered.length)} of ${filtered.length} products`
             : `Showing ${filtered.length} of ${rows.length} products`;
@@ -164,7 +105,8 @@
     search.addEventListener('input', () => { currentPage = 1; update(); });
     [stock, sort].forEach(control => control.addEventListener('change', () => { currentPage = 1; update(); }));
     pageSize?.addEventListener('change', () => { currentPage = 1; update(); });
-    syncFromSnapshot();
+    window.addEventListener('beforeprint', () => { table.tBodies[0].innerHTML = rows.map(renderRow).join(''); });
+    window.addEventListener('afterprint', update);
     update();
 })();
 

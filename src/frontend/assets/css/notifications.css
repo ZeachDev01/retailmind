@@ -52,8 +52,8 @@ html[data-theme="dark"] .notifications-page .notification-views a[aria-current="
 .notification-dismissal-feedback { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: 1rem; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--theme-surface, var(--card-bg)); }
 .notification-dismissal-feedback p { margin: 0; }
 .notification-product-link { color: inherit; text-decoration: none; }
-.notification-open-row { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
-.notification-open-row:hover { color: var(--primary); text-decoration: underline; }
+.notifications-page .notification-open-row { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.notification-open-row:hover { text-decoration: underline; }
 .notification-product-link::after, .notification-open-row::after { content: ''; position: absolute; inset: 0; z-index: 1; }
 .notification-read-action, .notification-open-action, .notification-description .mark-all-btn { position: relative; z-index: 2; }
 .notification-row { grid-template-columns: minmax(7rem, auto) minmax(0, 1fr) 5rem 5rem auto 44px; }
@@ -73,6 +73,7 @@ html[data-theme="dark"] .notifications-page .notification-views a[aria-current="
 .notification-stock-row .notification-category,
 .notification-item[data-notification-type="expiring_stock"] .notification-category { color: var(--theme-warning-text, #78350f); background: var(--theme-warning-surface, #fef3c7); }
 .notifications-page .notification-category[data-resolved] { color: var(--theme-success-text, #166534); background: var(--theme-success-surface, #dcfce7); }
+.notifications-page .notification-category[data-category="out_of_stock"] { color: var(--theme-danger-text, #991b1b); background: var(--theme-danger-surface, #fee2e2); }
 .notification-description[hidden] { display: none; }
 .notification-description { background: var(--surface-soft); border-top: 1px solid var(--border); }
 .notification-content .notification-description p { margin: 0; color: var(--text); line-height: 1.75; white-space: pre-line; }

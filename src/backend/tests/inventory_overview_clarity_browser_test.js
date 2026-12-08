@@ -8,7 +8,7 @@ const frontend = path.resolve(__dirname, '../../frontend');
 const php = process.env.PHP_BINARY || 'php';
 const ui = fs.readFileSync(path.join(frontend, 'assets/js/ui.js'), 'utf8');
 const paginationHelpers = '(function(){const RM=window.RetailMindUI;' + ui.slice(ui.indexOf('  RM.tablePageSize ='), ui.indexOf('  function initSmartTables()')) + '})();';
-const source = fs.readFileSync(path.join(frontend, 'components/inventory_management/inventory_overview.php'), 'utf8');
+const source = fs.readFileSync(path.join(frontend, 'components/inventory_management/inventory_overview.php'), 'utf8').replace(/\r\n/g, '\n');
 const statusHelp = fs.readFileSync(path.join(frontend, 'components/inventory_management/stock_movement_status_help.php'), 'utf8');
 const riskView = fs.readFileSync(path.join(frontend, 'components/inventory_management/stock_risk.php'), 'utf8')
     .replaceAll("include __DIR__ . '/stock_movement_status_help.php';", '?>' + statusHelp + '<?php');
@@ -16,7 +16,7 @@ const template = source.slice(source.indexOf('<body'))
     .replace("<?php include __DIR__ . '/stock_risk.php'; ?>", riskView)
     .replace(/<\?php include[^?]+\?>/g, '')
     .replace(/^<script src=.*(?:stock-risk|info-tooltip)\.js.*<\/script>\r?$/gm, '');
-const html = execFileSync(php, [], {encoding: 'utf8', input: `<?php
+const fixture = `<?php
     require_once ${JSON.stringify(path.resolve(__dirname, '../bootstrap/app.php').replaceAll('\\', '/'))};
     require_once ${JSON.stringify(path.resolve(__dirname, 'support/stock_movement_schema.php').replaceAll('\\', '/'))};
     function app_url($path) { return $path; }
@@ -72,13 +72,24 @@ const html = execFileSync(php, [], {encoding: 'utf8', input: `<?php
         $stockMovement->execute([$id, $i === 3 ? 50 : 8, 'purchase', '2026-11-10']);
     }
     $riskRows = \\App\\Inventory\\StockMovementReader::read($pdo, $movementProducts, $movementPeriod);
-?>${template}`});
+?>`;
+const html = execFileSync(php, [], {encoding: 'utf8', input: fixture + template});
+const productPage = source.slice(source.indexOf("if ($action === 'product_page') {\n    $query"),
+    source.indexOf('$fefo_recommendations = $inventoryService->getFefoRecommendations();'))
+    .replace("__DIR__ . '/../../../backend/app/Views/stock_overview_product_rows.php'",
+        JSON.stringify(path.resolve(__dirname, '../app/Views/stock_overview_product_rows.php').replaceAll('\\', '/')));
 const navigationScript = fs.readFileSync(path.join(frontend, 'assets/js/page-navigation.js'), 'utf8');
 const pageHtml = '<!doctype html><html><head><title>Stock Overview</title></head>' + html.replace('<div class="app-shell">', shell =>
     `${shell}<!--rm-shell-start--><script data-workspace="admin">${navigationScript}</script><!--rm-shell-end-->`);
 const navigationFixture = path.join(__dirname, 'support/navigation_response_fixture.php');
 const fullPage = execFileSync(php, [navigationFixture], {encoding: 'utf8', input: pageHtml});
 const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8', input: pageHtml});
+const movementResponse = (action, id) => {
+    const setup = `<?php $movementPart = '${action}';` +
+        (action === 'movement_detail' ? `$riskRows = array_filter($riskRows, fn($row) => $row['product_id'] === ${id});` : '') + '?>';
+    const body = execFileSync(php, [], {encoding: 'utf8', input: fixture + setup + riskView});
+    return {contentType: 'text/html', body};
+};
 
 (async () => {
     const browser = await chromium.launch({headless: true});
@@ -126,11 +137,22 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
             const errors = [];
             page.on('pageerror', error => errors.push(error.message));
             const overviewUrl = 'http://retailmind.test/retailmind/src/frontend/components/inventory_management/inventory_overview.php';
-            await page.route('**/product_image.php?file=*', route => route.request().url().endsWith('rice.png')
+            await page.route('**/product_image.php?file=*', route => new URL(route.request().url()).searchParams.get('file') === 'rice.png'
                 ? route.fulfill({contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')})
                 : route.fulfill({status: 404, body: ''}));
             let refreshRequests = 0;
             await page.route(url => url.pathname.endsWith('/inventory_overview.php'), route => {
+                const request = new URL(route.request().url());
+                const action = request.searchParams.get('action');
+                if (['movement', 'movement_detail', 'movement_report'].includes(action)) {
+                    return route.fulfill(movementResponse(action, Number(request.searchParams.get('product_id'))));
+                }
+                if (request.searchParams.get('action') === 'product_page') {
+                    const query = Buffer.from(request.search.slice(1)).toString('base64');
+                    const body = execFileSync(php, [], {encoding: 'utf8', input: fixture +
+                        `<?php $action = 'product_page'; parse_str(base64_decode('${query}'), $_GET); ${productPage}`});
+                    return route.fulfill({contentType: 'application/json', body});
+                }
                 if (route.request().headers()['x-retailmind-navigation'] === '1') {
                     refreshRequests++;
                     return route.fulfill({contentType: 'application/vnd.retailmind.page+json', body: partialPage});
@@ -138,7 +160,7 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
                 return route.fulfill({contentType: 'text/html; charset=utf-8', body: fullPage});
             });
             await page.addInitScript(() => {
-                window.RetailMindUI = {hasUnsavedChanges: () => false, dismissOverlays() {}, initPageContent() {}};
+                window.RetailMindUI = {hasUnsavedChanges: () => false, dismissOverlays() {}, initPageContent() {}, toast() {}};
             });
             await page.addInitScript({content: paginationHelpers});
             await page.goto(overviewUrl);
@@ -174,6 +196,7 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
             const productTable = page.locator('.overview-product-table');
             assert.equal(await productTable.evaluate(table => getComputedStyle(table).display), 'table', 'The table wrapper owns horizontal scrolling');
             assert.equal(await productTable.evaluate(table => getComputedStyle(table).overflowX), 'visible');
+            await page.locator('[data-overview-product-row]').first().waitFor();
             assert.equal(await page.locator('[data-overview-product-row]:visible').count(), 4);
             const photo = page.locator('.overview-product-thumb img');
             await photo.first().scrollIntoViewIfNeeded();
@@ -197,13 +220,17 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
             assert.equal(await page.locator('button.overview-metric').count(), 7, 'Original summary cards remain');
             assert.equal(await page.locator('.page-subtitle, .overview-chart-header p, .overview-section-header p, .overview-chart-badge').count(), 0, 'Redundant subtext and counts are removed');
             await search.fill('Coffee');
+            await page.getByText('Showing 1-1 of 1', {exact: true}).waitFor();
             assert.equal(await page.locator('[data-overview-product-row]:visible').count(), 1);
             await search.fill('No matching barcode');
+            await page.locator('#overview-product-empty').waitFor();
             assert.equal(await page.locator('#overview-product-empty').isVisible(), true);
             await search.fill('');
             await page.locator('#overview-filter-select').selectOption('out');
+            await page.locator('[data-overview-product-row]:visible').filter({hasText: 'Milk'}).waitFor();
             assert.equal(await page.locator('[data-overview-product-row]:visible').innerText().then(text => text.includes('Milk')), true);
             await page.locator('#overview-filter-select').selectOption('missing-exp');
+            await page.locator('[data-overview-product-row]:visible').filter({hasText: 'Coffee'}).waitFor();
             assert.equal(await page.locator('.overview-col-undated').first().isVisible(), true);
             assert.equal(await page.locator('[data-overview-product-row]:visible').count(), 1);
             await page.getByRole('button', {name: 'Return to Stock Overview', exact: true}).click();
@@ -220,6 +247,7 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
             await page.addScriptTag({path: path.join(frontend, 'assets/vendor/chartjs/chart.umd.min.js')});
             await page.getByRole('tab', {name: 'Stock Movement', exact: true}).click();
             assert.equal(await page.locator('#overview-risk').isVisible(), true);
+            await page.locator('[data-risk-row]:visible').first().waitFor();
             for (const id of ['overview-metrics', 'overview-charts', 'overview-default-view', 'overview-product-view']) {
                 assert.equal(await page.locator('#' + id).isVisible(), false, id + ' hides while comparing Stock Movement');
             }
@@ -582,7 +610,10 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
             + '<script defer src="/assets/vendor/chartjs/chart.umd.min.js"></script></head>'
             + html.replace('<script>', '<script src="/assets/js/stock-risk.js"></script><script>');
         await direct.route('https://retailmind.test/**', route => {
-            const {pathname} = new URL(route.request().url());
+            const {pathname, searchParams} = new URL(route.request().url());
+            if (pathname === '/overview' && searchParams.get('action') === 'movement') {
+                return route.fulfill(movementResponse('movement'));
+            }
             if (pathname === '/overview') return route.fulfill({body:directHtml, contentType:'text/html; charset=utf-8'});
             if (pathname.startsWith('/assets/')) return route.fulfill({path:path.join(frontend, pathname)});
             return route.abort();
@@ -590,6 +621,7 @@ const partialPage = execFileSync(php, [navigationFixture, '1'], {encoding: 'utf8
         await direct.goto('https://retailmind.test/overview?tab=movement');
         assert.deepEqual(directErrors, []);
         assert.equal(await direct.getByRole('tab', {name:'Stock Movement', exact:true}).getAttribute('aria-selected'), 'true');
+        await direct.locator('#movement-chart-weekly').waitFor();
         assert.ok(await drawnCanvasPixels(direct, '#movement-chart-weekly') > 0,
             'A direct link renders the page chart after the deferred local chart bundle loads');
         for (const width of [320, 1440]) {

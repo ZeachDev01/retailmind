@@ -1,7 +1,9 @@
-(() => {
-    const root = document.getElementById('stock-risk');
+function initStockMovement(root) {
     if (!root || !root.querySelector('#risk-table-body')) return;
-    const rows = Array.from(root.querySelectorAll('[data-risk-row]'));
+    const rows = JSON.parse(root.querySelector('#movement-list-data').textContent).map(
+        ([productId, name, sku, stock, sales, days, totalSales, status, label, color, icon, criterion, trend, category]) =>
+            ({productId, name, sku, stock, sales, days, totalSales, status, label, color, icon, criterion, trend,
+                search: [name, sku, category].join(' ').toLowerCase()}));
     const search = root.querySelector('#risk-search');
     const stockFilter = root.querySelector('#movement-stock');
     const statusFilter = root.querySelector('#movement-status');
@@ -9,6 +11,7 @@
     const chartData = chartDataNode ? JSON.parse(chartDataNode.textContent) : null;
     const reportButton = root.querySelector('#movement-report');
     const body = root.querySelector('#risk-table-body');
+    const emptyRow = root.querySelector('#risk-empty');
     const sorters = Array.from(root.querySelectorAll('[data-risk-sort]'));
     const previous = root.querySelector('#risk-previous');
     const next = root.querySelector('#risk-next');
@@ -16,6 +19,7 @@
     const detailBody = root.querySelector('#movement-detail-body');
     const collator = new Intl.Collator(undefined, {numeric:true, sensitivity:'base'});
     const numberFormat = new Intl.NumberFormat('en-PH');
+    const escape = value => String(value ?? '').replace(/[&<>"]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[character]);
     let page = 1, pageSize = 15;
     const footer = root.querySelector('.sr-pagination');
     RetailMindUI.tablePageSize(footer, pageSize, size => { pageSize = size; page = 1; render(); });
@@ -139,20 +143,37 @@
     }
     function matchingRows() {
         const query = search.value.trim().toLowerCase();
-        return rows.filter(row => (stockFilter.value === 'all' || Number(row.dataset.stock) > 0)
-            && (statusFilter.value === 'all' || row.dataset.movementStatus === statusFilter.value)
-            && row.dataset.search.includes(query));
+        return rows.filter(row => (stockFilter.value === 'all' || row.stock > 0)
+            && (statusFilter.value === 'all' || row.status === statusFilter.value)
+            && row.search.includes(query));
+    }
+    function renderRow(row) {
+        const id = Number(row.productId);
+        const name = escape(row.name);
+        const trendLabel = row.trend > 0 ? 'Nisaka' : (row.trend < 0 ? 'Nihinay' : 'Pareho');
+        const trendIcon = row.trend > 0 ? 'arrow-up-right' : (row.trend < 0 ? 'arrow-down-right' : 'arrow-right');
+        const trend = row.trend === null ? '<span aria-label="Trend unavailable">—</span>'
+            : `<i class="bi bi-${trendIcon}" aria-hidden="true"></i>${trendLabel}`;
+        return `<tr data-risk-row data-product-id="${id}" data-movement-status="${escape(row.status)}" data-stock="${Number(row.stock)}">
+            <td><div class="sr-product"><button type="button" class="sr-product-link" data-risk-review="${id}" aria-haspopup="dialog" aria-controls="movement-drawer" aria-expanded="false" aria-label="View details for ${name}">${name}</button><span>${escape(row.sku)}</span></div></td>
+            <td class="sr-num" data-label="Stock">${numberFormat.format(row.stock)}</td>
+            <td class="sr-num" data-label="90-day sales">${row.totalSales === null ? '—' : numberFormat.format(row.totalSales)}</td>
+            <td class="sr-num" data-label="Selling days">${Number(row.days)}<span class="sr-caption"> / 30</span></td>
+            <td class="sr-status" data-label="Status"><span class="info-tooltip"><button type="button" class="info-tooltip-trigger sr-badge sr-${escape(row.color)}" aria-label="${escape(row.label)} criteria for ${name}" aria-describedby="movement-criterion-${id}"><i class="bi bi-${escape(row.icon)}" aria-hidden="true"></i>${escape(row.label)}</button><span class="tooltip-box" id="movement-criterion-${id}" role="tooltip">${escape(row.criterion)}</span></span></td>
+            <td data-label="Trend"><span class="sr-trend">${trend}</span></td>
+            <td class="sr-row-action"><button type="button" class="sr-review" data-risk-review="${id}" aria-label="Open details for ${name}" aria-haspopup="dialog" aria-expanded="false" aria-controls="movement-drawer"><i class="bi bi-chevron-right" aria-hidden="true"></i></button></td>
+        </tr>`;
     }
     function render() {
         const matching = matchingRows();
         reportButton.disabled = matching.length === 0;
         const pages = Math.max(1, Math.ceil(matching.length / pageSize));
         page = Math.min(page, pages);
-        rows.forEach(row => { row.hidden = true; });
-        matching.slice((page - 1) * pageSize, page * pageSize).forEach(row => { row.hidden = false; });
-        root.querySelector('#risk-empty').hidden = matching.length > 0;
-        root.querySelector('#risk-empty strong').textContent = statusFilter.value === 'all' ? 'No matching products'
+        emptyRow.hidden = matching.length > 0;
+        emptyRow.querySelector('strong').textContent = statusFilter.value === 'all' ? 'No matching products'
             : 'No ' + statusFilter.selectedOptions[0].textContent + ' products found';
+        body.replaceChildren(emptyRow);
+        emptyRow.insertAdjacentHTML('beforebegin', matching.slice((page - 1) * pageSize, page * pageSize).map(renderRow).join(''));
         root.querySelector('#risk-page-summary').textContent = matching.length ? 'Showing ' + ((page - 1) * pageSize + 1) + '–' + Math.min(page * pageSize, matching.length) + ' of ' + matching.length + ' products' : 'No products to show';
         root.querySelector('#risk-page-status').textContent = 'Page ' + page + ' of ' + pages;
         const numbers = root.querySelector('#risk-page-numbers');
@@ -180,18 +201,36 @@
             (event.shiftKey ? last : first).focus();
         }
     }
-    root.addEventListener('click', event => {
+    async function getMovementTemplate(action, id) {
+        const selector = id ? '#risk-detail-' + id : '#movement-report-template';
+        const params = new URLSearchParams({action});
+        if (id) params.set('product_id', id);
+        const response = await fetch('?' + params);
+        if (!response.ok || response.redirected) throw new Error('Stock Movement request failed');
+        const fragment = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const template = fragment.querySelector(selector);
+        if (!template) throw new Error('Stock Movement template missing');
+        return template.content;
+    }
+    root.addEventListener('click', async event => {
         const button = event.target.closest('[data-risk-review]');
         if (!button || drawer.open) return;
-        detailBody.replaceChildren(root.querySelector('#risk-detail-' + button.dataset.riskReview).content.cloneNode(true));
+        detailBody.innerHTML = '<p id="movement-detail-title" role="status">Loading product details…</p>';
         trigger = button;
         button.setAttribute('aria-expanded', 'true');
         bodyOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
         drawer.showModal();
-        renderDrawerChart();
         drawer.addEventListener('click', outsideDrawer);
         drawer.addEventListener('keydown', containDrawerFocus);
+        try {
+            const detail = await getMovementTemplate('movement_detail', button.dataset.riskReview);
+            if (!drawer.open || trigger !== button) return;
+            detailBody.replaceChildren(detail);
+            renderDrawerChart();
+        } catch {
+            if (drawer.open && trigger === button) detailBody.querySelector('[role="status"]').textContent = 'Could not load product details. Close and try again.';
+        }
     });
     root.querySelector('#movement-drawer-close').addEventListener('click', () => drawer.close());
     drawer.addEventListener('close', () => {
@@ -207,9 +246,7 @@
     function sortRows(key, order) {
         direction = order;
         sort = key;
-        rows.sort((a,b) => direction * (key === 'name' ? collator.compare(a.dataset.name,b.dataset.name) : Number(a.dataset[key]) - Number(b.dataset[key])));
-        rows.forEach(row => body.append(row));
-        body.append(root.querySelector('#risk-empty'));
+        rows.sort((a,b) => direction * (key === 'name' ? collator.compare(a.name,b.name) : a[key] - b[key]));
         sorters.forEach(item => {
             const active = item.dataset.riskSort === key;
             item.closest('th').setAttribute('aria-sort', active ? (direction === 1 ? 'ascending' : 'descending') : 'none');
@@ -228,7 +265,7 @@
     });
     previous.addEventListener('click', () => { if (page > 1) { page--; render(); } });
     next.addEventListener('click', () => { page++; render(); });
-    reportButton.addEventListener('click', () => {
+    reportButton.addEventListener('click', async () => {
         const report = window.open('', '_blank');
         if (!report) {
             root.querySelector('#movement-report-status').textContent = 'Allow pop-ups for RetailMind, then generate the report again.';
@@ -257,11 +294,20 @@
         print.textContent = 'Print / Save as PDF';
         print.addEventListener('click', () => report.print());
         actions.append(print);
-        const snapshot = root.querySelector('#movement-report-template').content.firstElementChild.cloneNode(true);
         const matching = matchingRows();
+        report.document.body.textContent = 'Preparing Stock Movement Report…';
+        let snapshot;
+        try {
+            const reportContent = await getMovementTemplate('movement_report');
+            if (report.closed) return;
+            snapshot = reportContent.firstElementChild;
+        } catch {
+            if (!report.closed) report.document.body.textContent = 'Could not prepare the report. Close this tab and try again.';
+            return;
+        }
         snapshot.querySelectorAll('tbody').forEach(tableBody => {
             const reportRows = new Map(Array.from(tableBody.rows, row => [row.dataset.productId, row]));
-            tableBody.replaceChildren(...matching.map(row => reportRows.get(row.dataset.productId)));
+            tableBody.replaceChildren(...matching.map(row => reportRows.get(String(row.productId))).filter(Boolean));
         });
         const generated = new Intl.DateTimeFormat('en-PH', {dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Manila'}).format(new Date()) + ' PHT';
         snapshot.querySelector('.sr-report-stamp strong').textContent = generated;
@@ -277,7 +323,8 @@
         end.textContent = 'End of report · ' + productCount;
         footer.append(store, end);
         snapshot.append(footer);
-        report.document.body.append(actions, snapshot);
+        report.document.body.replaceChildren(actions, snapshot);
     });
     render();
-})();
+}
+window.RetailMindUI.initStockMovement = initStockMovement;

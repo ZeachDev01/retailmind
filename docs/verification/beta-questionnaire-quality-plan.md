@@ -32,6 +32,14 @@ These are planning targets, not approved release service levels: search/cart fee
 
 For each timed case record one cold run and five subsequent runs, all durations, record count, environment, network, and success/correctness. Compare every measured run with its proposed threshold; report an overrun as a target miss, not an approved-release failure. Synthetic source checks cannot measure these timings.
 
+### Inventory and POS with 2,000 photographed products
+
+Use the store tablet and the existing short remote tunnel URL. The agreed targets are **5 seconds** until a first visit is usable and **2 seconds** from a search input to matching results. Repeat on localhost to measure how much the connection adds.
+
+Cover every Inventory menu entry and POS. Include a product outside the first page, an image on a repeat visit, and POS barcode scanning after catalog sync with the connection temporarily interrupted. Verify that CSV exports and printed reports include the applicable products across pages.
+
+On XAMPP, the RetailMind `.htaccess` rules compress HTML, scripts, styles, and JSON when Apache loads `filter_module` and `deflate_module`. Check for `Content-Encoding: gzip` on a response requested with `Accept-Encoding: gzip`. Schedule any Apache restart during a store break.
+
 Software viewport candidates: 320, 390, 768, 1024, and 1440px widths; record height, zoom, orientation, focus/keyboard access, clipping, and retained state. These are test candidates pending confirmation of supported sizes. Record two actual supported browser versions for cross-browser cases; Chromium-only emulation cannot establish second-engine or physical-device behavior. Physical scanner/printer/device/computer tests and ease/clarity/satisfaction ratings remain deferred.
 
 ## Test cases

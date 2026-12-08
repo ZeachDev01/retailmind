@@ -202,14 +202,9 @@ $recordToken = $error !== '' && is_string($_POST['operation_token'] ?? null) ? $
                             <p id="product_search_status" class="muted" role="status" aria-live="polite"></p>
                             <select name="product_id" id="product_id" aria-label="Selected product" required <?= $canMutateInventory ? '' : 'disabled' ?>>
                                 <option value="">Select product</option>
-                                <?php foreach ($products as $product): ?>
-                                    <option
-                                        value="<?= (int)$product['product_id'] ?>"
-                                        data-system-qty="<?= (int)$product['quantity_on_hand'] ?>"
-                                        <?= $selectedProductId === (int)$product['product_id'] ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars($product['sku'] . ' - ' . $product['product_name']) ?>
-                                    </option>
-                                <?php endforeach; ?>
+<?php foreach ($products as $product): ?>
+<option value="<?= (int)$product['product_id'] ?>" data-system-qty="<?= (int)$product['quantity_on_hand'] ?>"<?= $selectedProductId === (int)$product['product_id'] ? ' selected' : '' ?>><?= htmlspecialchars($product['sku'] . ' - ' . $product['product_name']) ?></option>
+<?php endforeach; ?>
                             </select>
                             <p class="scan-status" id="scan_status" role="status" aria-live="polite"></p>
                             <div class="scan-match" id="scan_match" hidden>

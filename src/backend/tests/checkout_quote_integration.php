@@ -135,7 +135,16 @@ try {
     $pdo->exec('UPDATE product_batches SET sealed_quantity=2, loose_quantity=96 WHERE batch_id=1');
     $packCart = [['product_id' => 1, 'qty' => 1, 'selling_form' => 'pack']];
     $refuse(static fn() => $service->reviewQuote($packCart, 1, 'cashier', $details), 'below purchase cost');
-    $assert($service->reviewQuote($packCart, 1, 'cashier', $details + $selected)['total'] === 32.0, 'Promotion exception covers Sales Packs using per-piece batch cost times pack count');
+    $packQuote = $service->reviewQuote($packCart, 1, 'cashier', $details + $selected);
+    $assert($packQuote['total'] === 32.0 && $packQuote['sale']['items'][0]['base_unit_quantity'] === 2,
+        'The quote uses two base units for one Sales Pack');
+    $pdo->exec('UPDATE products SET pack_size=3 WHERE product_id=1');
+    $pdo->exec('UPDATE product_batches SET loose_quantity=93 WHERE batch_id=1');
+    $refuse(static fn() => $service->checkout($packCart, 1, 'cashier', 'cash', $details + $selected + [
+        'reviewed_quote' => $packQuote['state_hash'],
+    ]), 'Review the final quote again');
+    $updatedPackQuote = $service->reviewQuote($packCart, 1, 'cashier', $details + $selected);
+    $assert($updatedPackQuote['sale']['items'][0]['base_unit_quantity'] === 3, 'A fresh review uses the current three-unit pack');
     $pdo->exec('UPDATE products SET pack_price=0 WHERE product_id=1');
     $refuse(static fn() => $service->reviewQuote($packCart, 1, 'cashier', $details + $selected), 'selling price');
     $pdo->exec('UPDATE products SET pack_size=NULL, pack_price=NULL WHERE product_id=1');

@@ -27,6 +27,7 @@ if ($actionNeeded === null && $role === 'inventory_manager') {
 }
 $category_labels = [
     'low_stock' => 'Low stock',
+    'out_of_stock' => 'Out of stock',
     'adjustment' => 'Inventory adjustments',
     'system' => 'System',
     'fiscal_period' => 'Fiscal periods',
@@ -40,10 +41,15 @@ $notification_source .= " LEFT JOIN products p ON notifications.reference_type =
 $workspace_scope = notification_workspace_scope($pdo);
 $visible_notifications = notification_visibility_scope(true);
 $inbox_scope = 'notifications.dismissed_at IS NULL';
-$stmt = $pdo->prepare('SELECT notifications.type, SUM(CASE WHEN ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS total,
+// Older stockout alerts may only record the zero quantity in the message.
+$category_sql = "CASE WHEN notifications.type = 'low_stock' AND (
+    notifications.title LIKE 'Out of stock:%'
+    OR notifications.message REGEXP 'Current: (-[0-9]+([.][0-9]+)?|0+([.]0+)?), Threshold: -?[0-9]+([.][0-9]+)?[[:space:]]*$'
+) THEN 'out_of_stock' ELSE notifications.type END";
+$stmt = $pdo->prepare('SELECT ' . $category_sql . ' AS category, SUM(CASE WHEN ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS total,
     SUM(CASE WHEN ' . $unread_scope . ' THEN 1 ELSE 0 END) AS unread,
     SUM(CASE WHEN ' . $resolved_at . ' IS NOT NULL AND ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS resolved
-    FROM ' . $notification_source . ' WHERE notifications.user_id = ? AND ' . $workspace_scope . ' AND ' . $visible_notifications . ' GROUP BY notifications.type ORDER BY notifications.type');
+    FROM ' . $notification_source . ' WHERE notifications.user_id = ? AND ' . $workspace_scope . ' AND ' . $visible_notifications . ' GROUP BY category ORDER BY category');
 $stmt->execute([$user_id]);
 $categories = $stmt->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
 $category = $_GET['category'] ?? '';
@@ -71,7 +77,7 @@ $count_column = $view === 'all' ? 'total' : $view;
 $total = $category === '' ? array_sum(array_column($categories, $count_column)) : (int)$categories[$category][$count_column];
 $batch = min($batch, max(1, (int)ceil($total / 10)));
 $limit = min($total, $batch * 10);
-$where = 'notifications.user_id = ? AND ' . $workspace_scope . ($category === '' ? '' : ' AND notifications.type = ?');
+$where = 'notifications.user_id = ? AND ' . $workspace_scope . ($category === '' ? '' : ' AND ' . $category_sql . ' = ?');
 $params = $category === '' ? [$user_id] : [$user_id, $category];
 
 $inventory_workspace = $role === 'inventory_manager' && $notification_service->inWorkspace($user_id, 'inventory_manager');
@@ -169,7 +175,7 @@ $list_where = $where . ' AND ' . $visible_notifications . ' AND ' . $inbox_scope
     'resolved' => ' AND ' . $resolved_at . ' IS NOT NULL',
     default => '',
 };
-$stmt = $pdo->prepare('SELECT notifications.notification_id, notifications.type, notifications.title, notifications.message, notifications.reference_type, notifications.reference_id, notifications.is_read, ' . $resolved_at . ' AS resolved_at, notifications.created_at, notifications.attention_destination, p.product_name, p.sku, (' . $dismissible . ') AS can_dismiss FROM ' . $notification_source . ' WHERE ' . $list_where . ' ORDER BY notifications.created_at DESC, notifications.notification_id DESC LIMIT ' . (int)$limit);
+$stmt = $pdo->prepare('SELECT notifications.notification_id, notifications.type, ' . $category_sql . ' AS category, notifications.title, notifications.message, notifications.reference_type, notifications.reference_id, notifications.is_read, ' . $resolved_at . ' AS resolved_at, notifications.created_at, notifications.attention_destination, p.product_name, p.sku, (' . $dismissible . ') AS can_dismiss FROM ' . $notification_source . ' WHERE ' . $list_where . ' ORDER BY notifications.created_at DESC, notifications.notification_id DESC LIMIT ' . (int)$limit);
 $stmt->execute($params);
 $notifications = $stmt->fetchAll();
 $dismissal_feedback = null;
@@ -197,7 +203,6 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
         <main class="main-content notifications-page">
             <header class="notification-heading">
                 <h1>Notifications</h1>
-                <a class="notification-history-link" href="#notifications-history">History</a>
             </header>
 
             <?php require __DIR__ . '/../../../backend/app/Views/action_needed_section.php'; ?>
@@ -294,8 +299,8 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
                             <div class="notification-content">
                                 <div class="notification-row grid items-center gap-4 p-5 sm:p-6">
 
-                                    <span class="notification-category rounded-md px-3 py-1" <?= $notif['resolved_at'] !== null ? ' data-resolved' : '' ?>><?= htmlspecialchars($category_labels[$notif['type']] ?? ucfirst(str_replace('_', ' ', $notif['type']))) ?><?= $notif['resolved_at'] !== null ? ' · Resolved' : ($unread ? ' · Unread' : '') ?></span>
-                                    <h2 class="min-w-0"><?php if ($open_action !== null): ?><button type="submit" class="notification-open-row" form="<?= $form_id ?>" name="action" value="<?= $open_action ?>"><?= htmlspecialchars($notif['product_name'] ?? $notif['title']) ?></button><?php else: ?><?= htmlspecialchars($notif['product_name'] ?? $notif['title']) ?><?php endif; ?></h2>
+                                    <span class="notification-category rounded-md px-3 py-1" data-category="<?= htmlspecialchars($notif['category']) ?>" <?= $notif['resolved_at'] !== null ? ' data-resolved' : '' ?>><?= htmlspecialchars($category_labels[$notif['category']] ?? ucfirst(str_replace('_', ' ', $notif['category']))) ?><?= $notif['resolved_at'] !== null ? ' · Resolved' : ($unread ? ' · Unread' : '') ?></span>
+                                    <h2 class="min-w-0"><?php if ($open_action !== null): ?><button type="submit" class="btn-quiet notification-open-row" form="<?= $form_id ?>" name="action" value="<?= $open_action ?>"><?= htmlspecialchars($notif['product_name'] ?? $notif['title']) ?></button><?php else: ?><?= htmlspecialchars($notif['product_name'] ?? $notif['title']) ?><?php endif; ?></h2>
                                     <dl class="notification-quantities" hidden>
                                         <div>
                                             <dt>Current</dt>
@@ -354,13 +359,6 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
             if (quantities) {
                 item.querySelector('.notification-current').textContent = quantities[1];
                 item.querySelector('.notification-threshold').textContent = quantities[2];
-                if (Number(quantities[1]) <= 0) {
-                    const category = item.querySelector('.notification-category');
-
-                    category.textContent = category.textContent.replace(
-                        'Low stock', 'Out of stock'
-                    );
-                }
                 item.querySelector('.notification-quantities').hidden = false;
                 (item.querySelector('.notification-description') || description).hidden = true;
                 item.classList.add('notification-stock-row');

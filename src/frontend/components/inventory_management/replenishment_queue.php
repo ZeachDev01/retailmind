@@ -219,66 +219,37 @@ $totalSuggestedUnits = (int)array_sum(array_column($queue, 'stock_rule_quantity'
                                     </th>
                                 </tr></thead>
                                 <tbody>
-                                    <?php foreach ($queue as $item):
-                                        $rowClass = str_replace(' ', '-', strtolower($item['stock_status']));
-                                        $stockClass = ['Out of stock' => 'tag-danger', 'Low stock' => 'tag-warning', 'In stock' => 'tag-success'][$item['stock_status']];
-                                        $baseUnit = (string)($item['base_unit'] ?? 'piece');
-                                        $stockBreakdown = (int)($item['pack_size'] ?? 0) > 1
-                                            ? sprintf('%d pack%s + %d loose · %d %s/pack', $item['saleable_sealed_packs'], (int)$item['saleable_sealed_packs'] === 1 ? '' : 's', $item['saleable_loose_pieces'], $item['pack_size'], $baseUnit)
-                                            : '';
-                                        $expiredLabel = (int)$item['expired_quantity'] > 0
-                                            ? sprintf('Expired: %d %s', $item['expired_quantity'], $baseUnit)
-                                                . ($stockBreakdown !== '' ? sprintf(' (%d pack%s + %d loose)', $item['expired_sealed_packs'], (int)$item['expired_sealed_packs'] === 1 ? '' : 's', $item['expired_loose_pieces']) : '')
-                                            : '';
-                                        $stockLabel = implode("\n", array_filter([$item['current_stock'] . ' ' . $baseUnit, $stockBreakdown, $expiredLabel]));
-                                    ?>
-                                        <tr class="queue-item queue-<?= $rowClass ?>" data-stock="<?= htmlspecialchars($item['stock_status']) ?>" data-name="<?= htmlspecialchars($item['product_name']) ?>" data-sku="<?= htmlspecialchars($item['sku']) ?>" data-on-hand="<?= (int)$item['current_stock'] ?>" data-quantity="<?= (int)$item['stock_rule_quantity'] ?>" data-expected-sales="<?= $item['expected_sales_28_day'] === null ? '' : (int)$item['expected_sales_28_day'] ?>" data-forecast-period="<?= htmlspecialchars($item['expected_sales_period'] ?? '') ?>">
-                                            <td>
-                                                <div class="queue-product-cell">
-                                                <div class="queue-product-identity">
-                                                <a class="queue-product" href="products.php?q=<?= urlencode((string)$item['sku']) ?>"><?= htmlspecialchars($item['product_name']) ?></a>
-                                                <small class="muted queue-sku"><?= htmlspecialchars($item['sku']) ?></small>
-                                                </div>
-                                                <span class="queue-priority <?= $stockClass ?>"><?= htmlspecialchars($item['stock_status']) ?></span>
-                                                <?php if ($item['basis'] === 'Demand Forecast'): ?>
-                                                <details class="queue-details">
-                                                    <summary>Forecast details</summary>
-                                                    <strong class="queue-basis"><?= htmlspecialchars($item['basis']) ?></strong>
-                                                    <p class="queue-reason"><?= htmlspecialchars($item['explanation']) ?></p>
-                                                        <p class="queue-recommended">Recommended buying quantity: <strong><?= (int)$item['recommended_quantity'] ?> units</strong></p>
-                                                    <p class="queue-forecast-status"><?= htmlspecialchars($item['forecast_status']) ?></p>
-                                                    <?php if (!empty($item['model_version'])): ?>
-                                                        <small class="queue-model muted" style="display:block;">Model: <?= htmlspecialchars((string)$item['model_version']) ?><?= !empty($item['job_id']) ? ' (run #' . (int)$item['job_id'] . ')' : '' ?></small>
-                                                    <?php endif; ?>
-                                                    <?php if (!empty($item['limitation_marker'])): ?>
-                                                        <small class="queue-limitations muted" style="display:block;"><?= htmlspecialchars((string)$item['limitation_marker']) ?></small>
-                                                    <?php endif; ?>
-                                                    <?php if (!empty($item['forecast_origin']) && strtotime((string)$item['forecast_origin']) < strtotime('-3 days')): ?>
-                                                        <span class="<?= $isDemo ? 'muted' : 'tag-warning' ?>"><?= $isDemo ? 'Demo origin: ' : 'Stale forecast: ' ?><?= htmlspecialchars((string)$item['forecast_origin']) ?></span>
-                                                    <?php endif; ?>
-                                                </details>
-                                                <?php endif; ?>
-                                                </div>
-                                            </td>
-                                            <td data-on-hand-label="<?= htmlspecialchars($stockLabel) ?>"><strong class="queue-number <?= $item['current_stock'] <= 0 ? 'queue-out' : '' ?>"><?= (int)$item['current_stock'] ?></strong> <small class="muted"><?= htmlspecialchars($baseUnit) ?></small>
-                                                <?php if ($stockBreakdown !== ''): ?><small class="muted queue-stock-breakdown"><?= htmlspecialchars($stockBreakdown) ?></small><?php endif; ?>
-                                                <?php if ($expiredLabel !== ''): ?><small class="muted queue-stock-breakdown"><?= htmlspecialchars($expiredLabel) ?></small><?php endif; ?>
-                                            </td>
-                                            <td>
-                                                <span class="info-tooltip queue-stock-tooltip">
-                                                    <button class="info-tooltip-trigger" type="button" aria-describedby="queue-stock-rule-<?= (int)$item['product_id'] ?>"><strong class="queue-number"><?= (int)$item['stock_rule_quantity'] ?></strong> <small class="muted">units</small></button>
-                                                    <span class="tooltip-box no-print" id="queue-stock-rule-<?= (int)$item['product_id'] ?>" role="tooltip">Reorder level: <?= (int)$item['reorder_level'] ?> units + Safety stock: <?= (int)$item['safety_stock'] ?> units</span>
-                                                </span>
-                                            </td>
-                                            <td><?php if ($item['expected_sales_28_day'] !== null): ?>
-                                                <strong class="queue-number"><?= (int)$item['expected_sales_28_day'] ?></strong> <small class="muted">units</small>
-                                                <small class="muted queue-forecast-period"><?= htmlspecialchars($item['expected_sales_period']) ?> · <?= htmlspecialchars($item['expected_sales_context'] ?? ($item['readiness_level'] . ' readiness')) ?></small>
-                                            <?php else: ?><span class="muted">Not available yet</span><?php endif; ?></td>
-                                        </tr>
-                                    <?php endforeach; ?>
                                 </tbody>
                             </table>
                         </div>
+                                    <?php
+                                    $queueRows = array_map(static function (array $item) use ($isDemo): array {
+                                        $baseUnit = (string)($item['base_unit'] ?? 'piece');
+                                        $packs = (int)($item['pack_size'] ?? 0) > 1;
+                                        $breakdown = $packs ? sprintf('%d pack%s + %d loose · %d %s/pack', $item['saleable_sealed_packs'], (int)$item['saleable_sealed_packs'] === 1 ? '' : 's', $item['saleable_loose_pieces'], $item['pack_size'], $baseUnit) : '';
+                                        $expired = (int)$item['expired_quantity'] > 0
+                                            ? sprintf('Expired: %d %s', $item['expired_quantity'], $baseUnit)
+                                                . ($packs ? sprintf(' (%d pack%s + %d loose)', $item['expired_sealed_packs'], (int)$item['expired_sealed_packs'] === 1 ? '' : 's', $item['expired_loose_pieces']) : '')
+                                            : '';
+                                        $forecast = $item['basis'] === 'Demand Forecast' ? [
+                                            'explanation' => $item['explanation'],
+                                            'recommended' => (int)$item['recommended_quantity'],
+                                            'status' => $item['forecast_status'],
+                                            'model' => empty($item['model_version']) ? '' : $item['model_version'] . (!empty($item['job_id']) ? ' (run #' . (int)$item['job_id'] . ')' : ''),
+                                            'limitation' => $item['limitation_marker'] ?? '',
+                                            'origin' => !empty($item['forecast_origin']) && strtotime((string)$item['forecast_origin']) < strtotime('-3 days') ? ($isDemo ? 'Demo origin' : 'Stale forecast') : '',
+                                        ] : null;
+                                        return ['id' => (int)$item['product_id'], 'name' => $item['product_name'], 'sku' => $item['sku'],
+                                            'stock' => $item['stock_status'], 'onHand' => (int)$item['current_stock'],
+                                            'quantity' => (int)$item['stock_rule_quantity'], 'baseUnit' => $baseUnit,
+                                            'expectedSales' => $item['expected_sales_28_day'] === null ? null : (int)$item['expected_sales_28_day'],
+                                            'forecastPeriod' => $item['expected_sales_period'] ?? '',
+                                            'forecastContext' => $item['expected_sales_context'] ?? (($item['readiness_level'] ?? '') . ' readiness'),
+                                            'breakdown' => $breakdown, 'expired' => $expired, 'forecast' => $forecast,
+                                            'reorder' => (int)$item['reorder_level'], 'safety' => (int)$item['safety_stock']];
+                                    }, $queue);
+                                    ?>
+                        <script type="application/json" id="replenishment-rows"><?= json_encode($queueRows, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?></script>
                         <p id="queue-no-results" class="empty-state" hidden>No products match these filters.</p>
                         <footer class="queue-panel-footer rm-table-footer">
                             <span id="queue-results" role="status">Showing <?= count($queue) ?> of <?= count($queue) ?> products</span>

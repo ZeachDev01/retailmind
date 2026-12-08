@@ -1,6 +1,7 @@
 <?php
 $riskRows = $riskRows ?? [];
 $riskError = $riskError ?? '';
+$movementPart = $movementPart ?? null;
 $movementPeriod = $movementPeriod ?? \App\Inventory\StockMovementReader::period();
 $criteria = [
     'fast' => ['green', 'lightning-charge', 'Sold on 10–30 days in the last 30 days.'],
@@ -48,6 +49,7 @@ $movementChartData = [
         'values' => array_values($coverageCounts)],
 ];
 ?>
+<?php if ($movementPart === null || $movementPart === 'movement'): ?>
 <div class="stock-risk" id="stock-risk">
     <?php if ($riskError !== ''): ?>
         <div class="message error"><span role="alert"><?= htmlspecialchars($riskError) ?></span></div>
@@ -58,6 +60,18 @@ $movementChartData = [
             <button type="button" class="btn btn-primary" id="movement-report"><i class="bi bi-printer" aria-hidden="true"></i>Generate Report</button>
         </header>
         <script type="application/json" id="movement-chart-data"><?= json_encode($movementChartData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?></script>
+        <?php
+        $movementList = array_map(static function (array $row) use ($criteria): array {
+            $kind = $row['movement_kind'];
+            [$color, $icon, $criterion] = $criteria[$kind];
+            $name = $row['product_name'];
+            $sku = $row['sku'] ?? '';
+            return [(int)$row['product_id'], $name, $sku, (int)$row['quantity_on_hand'], $row['recent_sales'],
+                $row['selling_days'], array_diff(array_column($row['sales_periods'], 'coverage'), ['unavailable']) ? $row['total_sales'] : null,
+                $kind, $row['movement_label'], $color, $icon, $criterion, $row['trend'], $row['category_name'] ?? ''];
+        }, $riskRows);
+        ?>
+        <script type="application/json" id="movement-list-data"><?= json_encode(array_values($movementList), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?></script>
         <div class="sr-cards">
             <div class="overview-chart-card sr-weekly">
                 <div class="overview-chart-header"><div><h3>Weekly movement</h3></div><span class="sr-caption">Units sold</span></div>
@@ -97,28 +111,15 @@ $movementChartData = [
                 <th scope="col" class="sr-status-col">Status <?php $statusGuideId = 'movement-status-help'; include __DIR__ . '/stock_movement_status_help.php'; ?></th><th scope="col">Trend</th><th scope="col"><span class="sr-only">Product details</span></th>
             </tr></thead>
             <tbody id="risk-table-body">
-            <?php foreach ($riskRows as $row):
-                $id = (int)$row['product_id'];
-                [$color, $icon, $criterion] = $criteria[$row['movement_kind']];
-                $trendLabel = $row['trend'] === null ? 'Unavailable' : ($row['trend'] > 0 ? 'Nisaka' : ($row['trend'] < 0 ? 'Nihinay' : 'Pareho'));
-                $trendIcon = $row['trend'] > 0 ? 'arrow-up-right' : ($row['trend'] < 0 ? 'arrow-down-right' : 'arrow-right');
-            ?>
-            <tr data-risk-row data-movement-status="<?= htmlspecialchars($row['movement_kind']) ?>" data-product-id="<?= $id ?>" data-name="<?= htmlspecialchars($row['product_name']) ?>" data-stock="<?= (int)$row['quantity_on_hand'] ?>" data-sales="<?= $row['recent_sales'] ?>" data-days="<?= $row['selling_days'] ?>" data-search="<?= htmlspecialchars(strtolower($row['product_name'] . ' ' . ($row['sku'] ?? '') . ' ' . ($row['category_name'] ?? ''))) ?>">
-                <td><div class="sr-product"><button type="button" class="sr-product-link" data-risk-review="<?= $id ?>" aria-haspopup="dialog" aria-controls="movement-drawer" aria-expanded="false" aria-label="View details for <?= htmlspecialchars($row['product_name']) ?>"><?= htmlspecialchars($row['product_name']) ?></button><span><?= htmlspecialchars($row['sku'] ?? '') ?></span></div></td>
-                <td class="sr-num" data-label="Stock"><?= number_format((int)$row['quantity_on_hand']) ?></td>
-                <td class="sr-num" data-label="90-day sales"><?= array_diff(array_column($row['sales_periods'], 'coverage'), ['unavailable']) === [] ? '—' : number_format((int)$row['total_sales']) ?></td>
-                <td class="sr-num" data-label="Selling days"><?= $row['selling_days'] ?><span class="sr-caption"> / 30</span></td>
-                <td class="sr-status" data-label="Status"><span class="info-tooltip"><button type="button" class="info-tooltip-trigger sr-badge sr-<?= $color ?>" aria-label="<?= htmlspecialchars($row['movement_label']) ?> criteria for <?= htmlspecialchars($row['product_name']) ?>" aria-describedby="movement-criterion-<?= $id ?>"><i class="bi bi-<?= $icon ?>" aria-hidden="true"></i><?= htmlspecialchars($row['movement_label']) ?></button><span class="tooltip-box" id="movement-criterion-<?= $id ?>" role="tooltip"><?= htmlspecialchars($criterion) ?></span></span></td>
-                <td data-label="Trend"><span class="sr-trend"><?php if ($row['trend'] !== null): ?><i class="bi bi-<?= $trendIcon ?>" aria-hidden="true"></i><?= $trendLabel ?><?php else: ?><span aria-label="Trend unavailable">—</span><?php endif; ?></span></td>
-                <td class="sr-row-action"><button type="button" class="sr-review" data-risk-review="<?= $id ?>" aria-label="Open details for <?= htmlspecialchars($row['product_name']) ?>" aria-haspopup="dialog" aria-expanded="false" aria-controls="movement-drawer"><i class="bi bi-chevron-right" aria-hidden="true"></i></button></td>
-            </tr>
-            <?php endforeach; ?>
             <tr id="risk-empty" <?= $riskRows ? 'hidden' : '' ?>><td colspan="7"><div class="sr-empty"><strong>No matching products</strong><p>Try another search, stock or status filter.</p></div></td></tr>
             </tbody>
         </table>
         </div>
         <nav class="sr-pagination" aria-label="Stock Movement pagination"><span id="risk-page-summary" role="status"></span><div class="rm-page-buttons"><span class="sr-units">Quantities in base units</span><button type="button" id="risk-previous" aria-label="Previous Stock Movement page"><i class="bi bi-chevron-left" aria-hidden="true"></i>Previous</button><span hidden id="risk-page-status"></span><span id="risk-page-numbers" class="rm-page-buttons"></span><button type="button" id="risk-next" aria-label="Next Stock Movement page">Next<i class="bi bi-chevron-right" aria-hidden="true"></i></button></div></nav>
     </div>
+    <?php endif; ?>
+<?php endif; ?>
+<?php if ($riskError === '' && ($movementPart === null || $movementPart === 'movement_report')): ?>
     <template id="movement-report-template">
         <main class="stock-risk sr-report">
             <header class="sr-report-letterhead">
@@ -201,6 +202,8 @@ $movementChartData = [
             </section>
         </main>
     </template>
+<?php endif; ?>
+<?php if ($riskError === '' && ($movementPart === null || $movementPart === 'movement_detail')): ?>
     <?php foreach ($riskRows as $row):
         $id = (int)$row['product_id'];
         [$color, $icon, $criterion] = $criteria[$row['movement_kind']];
@@ -233,6 +236,10 @@ $movementChartData = [
         <footer class="sr-caption sr-detail-footer">Through <?= htmlspecialchars((new DateTimeImmutable($movementPeriod['end']))->modify('-1 day')->format('M j, Y')) ?> · Philippine time</footer>
     </article></template>
     <?php endforeach; ?>
+<?php endif; ?>
+<?php if ($movementPart === null || $movementPart === 'movement'): ?>
+    <?php if ($riskError === ''): ?>
     <dialog id="movement-drawer" class="sr-drawer" aria-labelledby="movement-detail-title"><div class="sr-drawer-bar"><span class="sr-caption">Product details</span><button type="button" class="sr-review" id="movement-drawer-close" aria-label="Close product details" autofocus><i class="bi bi-x-lg" aria-hidden="true"></i></button></div><div id="movement-detail-body"></div></dialog>
     <?php endif; ?>
 </div>
+<?php endif; ?>

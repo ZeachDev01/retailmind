@@ -108,8 +108,11 @@ if ($stock['current_stock'] !== 29 || $stock['stock_rule_quantity'] !== 24 || $s
     throw new RuntimeException('Buying and status must use saleable stock, with receiving-package rounding preserved');
 }
 $html = renderReplenishmentPage($pdo, 'replenishment_queue');
-foreach (['29 piece', '1 pack + 17 loose · 12 piece/pack', 'Expired: 13 piece (1 pack + 1 loose)', 'data-on-hand="29"', 'data-on-hand-label='] as $needle) {
-    if (!str_contains($html, $needle)) throw new RuntimeException('Missing saleable stock display: ' . $needle);
+preg_match('~<script type="application/json" id="replenishment-rows">(.*?)</script>~s', $html, $catalog);
+$row = json_decode($catalog[1] ?? '', true, flags: JSON_THROW_ON_ERROR)[0];
+if ($row['onHand'] !== 29 || $row['baseUnit'] !== 'piece'
+    || $row['breakdown'] !== '1 pack + 17 loose · 12 piece/pack' || $row['expired'] !== 'Expired: 13 piece (1 pack + 1 loose)') {
+    throw new RuntimeException('Missing saleable stock in the recommendations catalog');
 }
 $pdo->exec("UPDATE product_batches SET expiration_date='2000-01-01'");
 $stock = (new App\Forecasting\ReplenishmentQueueService($pdo))->getRecommendations()[0];

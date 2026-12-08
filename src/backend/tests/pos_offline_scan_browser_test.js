@@ -74,6 +74,7 @@ function between(start, end) {
                 const supervisorFields = { classList: { toggle() {} } };
                 const cartWorkspace = { context: { locked: false }, busy: false, save() {} };
                 const posShiftOpen = true, checkoutSubmitting = false, checkoutAttempt = { pending: false };
+                const posCatalogScope = ${JSON.stringify(req.url.includes('account=other') ? 'other-login' : 'cashier-login')};
                 const lowStockFallback = 0;
                 const barcodeApiUrl = '/pos-api';
                 const csrfToken = 'fixture';
@@ -115,6 +116,10 @@ function between(start, end) {
                 sku: 'MILK-SKU',
                 barcode: '123456',
                 case_barcode: 'CASE-123456',
+                pack_barcode: 'PACK-123456',
+                pack_size: 2,
+                pack_price: 20,
+                sealed_packs: 1,
                 product_name: 'Fresh Milk 1L',
                 unit_price: 12.00,
                 pricing_ready: true,
@@ -161,16 +166,16 @@ function between(start, end) {
         // Reset server request counter to verify zero network requests during offline cart construction
         requests = [];
 
-        // Benchmark lookup against IndexedDB directly (< 2ms)
+        // Benchmark lookup against the hydrated catalog (< 2ms)
         const lookupBenchmark = await page.evaluate(async () => {
             const t0 = performance.now();
-            const product = await window.lookupProductInIndexedDB('123456');
+            const product = await window.lookupLocalCatalogProduct('123456');
             const duration = performance.now() - t0;
             return { product, duration };
         });
-        assert.ok(lookupBenchmark.product !== null, 'IndexedDB found product');
+        assert.ok(lookupBenchmark.product !== null, 'Local catalog found product');
         assert.equal(lookupBenchmark.product.product_name, 'Fresh Milk 1L');
-        assert.ok(lookupBenchmark.duration < 2, `IndexedDB lookup took ${lookupBenchmark.duration.toFixed(3)}ms (must be < 2ms)`);
+        assert.ok(lookupBenchmark.duration < 2, `Local catalog lookup took ${lookupBenchmark.duration.toFixed(3)}ms (must be < 2ms)`);
 
         const scan = async (code = '123456') => {
             await page.keyboard.type(code);
@@ -190,7 +195,7 @@ function between(start, end) {
         assert.equal(await page.evaluate(() => cart['1:piece'].price), 12.00, 'Scanned product has correct price');
         assert.equal(await page.evaluate(() => window.getLocalStock(1)), 2, 'Local in-memory quantity on hand decremented to 2');
 
-        // 4. SKU typing resolves against IndexedDB with zero network requests
+        // 4. SKU typing resolves against the hydrated catalog with zero network requests
         await page.focus('#sku-input');
         await page.keyboard.type('BREAD-SKU');
         const skuT0 = await page.evaluate(() => performance.now());
@@ -232,21 +237,47 @@ function between(start, end) {
 
         await page.evaluate(() => removeFromCart('1:piece'));
         assert.equal(await page.evaluate(() => window.getLocalStock(1)), 3, 'Removing item from cart restores local stock to 3');
+        await scan('PACK-123456');
+        assert.equal(await page.evaluate(() => cart['1:pack'].pack_size), 2, 'Offline pack scan keeps the catalog pack size');
+        assert.equal(await page.evaluate(() => window.getLocalStock(1)), 1, 'One offline pack reserves two base units in the cart');
+        await page.evaluate(() => removeFromCart('1:pack'));
 
         await context.setOffline(false);
         await page.evaluate(() => window.syncCatalog()); // Settle the online event's refresh before replacing its response.
         let catalog = [{ ...testCatalog[0], unit_price: 15, quantity_on_hand: 9 }];
         let syncRequests = 0;
+        let responseEtag;
+        let receivedEtag;
         await page.route('**/pos-api?**', async route => {
             syncRequests++;
-            await route.fulfill({ contentType: 'application/json', headers: { ETag: '"fixture-' + syncRequests + '"' },
-                body: JSON.stringify({ success: true, delta: false, catalog }) });
+            assert.equal(route.request().headers()['x-retailmind-catalog-scope'], 'cashier-login');
+            receivedEtag = route.request().headers()['if-none-match'];
+            if (responseEtag && receivedEtag === responseEtag) {
+                await route.fulfill({status: 304, headers: {ETag: responseEtag}});
+                return;
+            }
+            await route.fulfill({ contentType: 'application/json', headers: { ETag: '"fixture-' + syncRequests + '-gzip"' },
+                body: JSON.stringify({ success: true, etag: '"fixture-' + syncRequests + '"', delta: false, catalog }) });
         });
         await page.evaluate(() => window.syncCatalog());
         assert.equal(await page.evaluate(() => window.catalogProductMap.get(1).unit_price), 15, 'Refresh updates prices');
         assert.equal(await page.evaluate(() => window.getLocalStock(1)), 9, 'Refresh updates stock');
-        assert.equal(await page.evaluate(() => window.lookupProductInIndexedDB('BREAD-SKU')), null, 'Removed products leave IndexedDB');
+        assert.equal(await page.evaluate(() => window.lookupLocalCatalogProduct('BREAD-SKU')), null, 'Removed products leave IndexedDB');
         assert.equal(await page.evaluate(() => window.catalogProductMap.has(2)), false, 'Removed products leave memory');
+        responseEtag = await page.evaluate(() => currentCatalogEtag);
+        assert.match(responseEtag, /^"fixture-\d+"$/, 'Use the catalog ETag before transport compression');
+        await page.reload();
+        await page.evaluate(() => window.initPosCatalogDb());
+        assert.equal(await page.evaluate(() => window.lookupLocalCatalogProduct('MILK-SKU')?.unit_price), 15, 'Reload restores this login’s snapshot before syncing');
+        assert.equal((await page.evaluate(() => window.syncCatalog())).notModified, true, 'Unchanged catalog reuses the stored copy without a body');
+        assert.equal(receivedEtag, responseEtag);
+        const other = await context.newPage();
+        await other.goto(origin + '/pos?account=other');
+        await other.evaluate(() => window.initPosCatalogDb());
+        assert.equal(await other.evaluate(() => window.lookupLocalCatalogProduct('MILK-SKU')), null, 'A different login cannot look up the prior login’s data');
+        assert.equal(await other.evaluate(() => currentCatalogEtag), '', 'A different login cannot reuse the prior ETag');
+        await other.close();
+        responseEtag = undefined;
         const beforeFocus = syncRequests;
         catalog[0].unit_price = 18;
         await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -269,10 +300,10 @@ function between(start, end) {
         catalog = [];
         await page.evaluate(() => window.syncCatalog());
         assert.equal(await page.evaluate(() => window.catalogProductMap.size), 0, 'Empty server snapshot removes old stock');
-        assert.equal(await page.evaluate(() => window.lookupProductInIndexedDB('MILK-SKU')), null);
+        assert.equal(await page.evaluate(() => window.lookupLocalCatalogProduct('MILK-SKU')), null);
         await page.evaluate(items => window.initPosCatalogDb(items), testCatalog);
         await page.evaluate(() => window.initPosCatalogDb([]));
-        assert.equal(await page.evaluate(() => window.lookupProductInIndexedDB('MILK-SKU')), null, 'Empty page preload never restores a previous account catalog');
+        assert.equal(await page.evaluate(() => window.lookupLocalCatalogProduct('MILK-SKU')), null, 'Empty page preload never restores a previous account catalog');
 
         console.log('POS offline scan browser test: passed');
     } finally {

@@ -381,24 +381,32 @@
 
 .receiving-code-recovery {
     display: grid;
-    gap: .875rem;
-    padding: .875rem;
+    container-type: inline-size;
+    gap: .75rem;
+    padding: .75rem;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 12px;
     background: var(--theme-surface-soft, #f8fafc);
     font-size: .875rem;
     overflow-wrap: anywhere;
 }
-.receiving-code-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .625rem; }
-.receiving-code-header h3 { margin: 0; color: var(--text); font-size: 1rem; scroll-margin-top: 5rem; }
-#scan_recovery_code { font-size: .8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.receiving-code-header { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .625rem; }
+#scan_recovery_title { margin: 0; color: var(--theme-warning-text, #92400e); font-size: 1rem; scroll-margin-top: 5rem; }
+#scan_recovery_code {
+    max-width: 100%;
+    padding: .125rem .375rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--theme-surface, #fff);
+    color: var(--text);
+    font-size: .8125rem;
+}
 .receiving-code-recovery p { margin: 0; color: var(--muted); line-height: 1.5; }
 #scan_recovery_message, #scan_saved_size { flex-basis: 100%; }
 .receiving-code-recovery legend { margin-bottom: .375rem; font-weight: 650; }
-.receiving-packaging-options { display: flex; flex-wrap: wrap; gap: .375rem; }
+.receiving-packaging-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .375rem; }
 .receiving-form .receiving-packaging-options label {
     display: flex;
-    flex: 1 0 auto;
     align-items: center;
     gap: .5rem;
     min-height: 44px;
@@ -409,29 +417,52 @@
     background: var(--theme-surface, #fff);
     cursor: pointer;
 }
-.receiving-packaging-options label:hover { border-color: var(--primary); }
+.receiving-packaging-options label:hover,
+.receiving-packaging-options label:focus-within { border-color: var(--primary); }
 .receiving-packaging-options label:has(:checked) {
     border-color: var(--primary);
     background: var(--theme-info-surface, #eff6ff);
     color: var(--theme-info-text, #1d4ed8);
 }
-.receiving-code-recovery input[type="radio"] { width: auto; min-height: auto; margin: 0; padding: 0; accent-color: var(--primary); }
+.receiving-code-recovery input[type="radio"] { flex: none; width: auto; min-height: auto; margin: 0; padding: 0; accent-color: var(--primary); }
 #scan_packaging_hint:not(:empty) { margin-top: .375rem; }
-.receiving-code-actions, #scan_package_confirmation { display: flex; flex-wrap: wrap; gap: .5rem; }
+.receiving-code-footer, .receiving-code-actions, #scan_package_confirmation { display: flex; flex-wrap: wrap; gap: .5rem; }
+.receiving-code-footer { align-items: center; justify-content: space-between; gap: .25rem 1rem; padding-top: .5rem; border-top: 1px solid var(--border); }
 .receiving-code-recovery .btn { min-height: 44px; min-width: 0; padding: .5rem .75rem; font-size: .875rem; white-space: normal; }
-.receiving-code-utilities { gap: 0 .875rem; padding-top: .125rem; border-top: 1px solid var(--border); }
+.receiving-code-utilities { gap: 0 .25rem; }
 .receiving-code-utilities button {
+    min-width: 44px;
     min-height: 44px;
-    padding: 0;
+    padding: 0 .375rem;
     border: 0;
     background: transparent;
     color: var(--theme-info-text, #1d4ed8);
     font: inherit;
     cursor: pointer;
 }
+#scan_cancel { color: var(--muted); }
 .receiving-code-utilities button:hover { text-decoration: underline; }
 #scan_package_confirmation { padding-top: .75rem; border-top: 1px solid var(--border); }
 .receiving-code-actions:not(:has(> :not([hidden]))) { display: none; }
+
+@container (width < 24rem) {
+    .receiving-code-footer > .receiving-code-actions { width: 100%; }
+    .receiving-code-footer .btn { flex: 1 1 0; }
+}
+
+@container (width < 15rem) {
+    .receiving-packaging-options { grid-template-columns: minmax(0, 1fr); }
+    .receiving-code-footer .btn { flex-basis: 100%; }
+}
+
+@container (15rem <= width < 24rem) {
+    .receiving-form .receiving-packaging-options label {
+        flex-direction: column;
+        gap: .25rem;
+        padding: .5rem .375rem;
+        text-align: center;
+    }
+}
 
 @media (prefers-reduced-motion: reduce) {
     .receiving-card, .receiving-category-tile { transition: none; }

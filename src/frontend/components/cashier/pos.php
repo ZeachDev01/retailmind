@@ -142,12 +142,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
 $openShift = $shiftService->getOpenShift($cashierId);
 $posShiftOpen = $openShift !== null;
 $posRegisterLocked = $shiftService->isRegisterLocked($cashierId);
+$posCatalogScope = $posShiftOpen && !$posRegisterLocked
+    ? hash('sha256', ($_SESSION['pos_catalog_scope'] ??= bin2hex(random_bytes(16))) . ':' . $cashierId . ':' . store_scope_id($pdo))
+    : '';
 
 [$catalogScope, $catalogParams] = store_product_scope('p');
-$loadCatalogProducts = static function () use ($pdo, $catalogScope, $catalogParams): array {
-    static $products = null;
-    if ($products !== null) return $products;
+$loadCatalogProducts = static function (bool $quickOnly = false) use ($pdo, $catalogScope, $catalogParams): array {
     $costKnown = isset(SalesWorkflowService::getTableColumns($pdo, 'products')['cost_known']) ? 'p.cost_known' : '0 AS cost_known';
+    $order = $quickOnly ? 'COALESCE(p.quantity_sold, 0) DESC, p.product_name ASC, p.product_id ASC LIMIT 120' : 'p.product_id ASC';
     $catalogStmt = $pdo->prepare(
         "SELECT p.product_id, p.sku, p.barcode, p.case_barcode, p.product_name, p.unit_price,
                 p.cost_price, {$costKnown},
@@ -169,10 +171,10 @@ $loadCatalogProducts = static function () use ($pdo, $catalogScope, $catalogPara
          LEFT JOIN inventory i ON i.product_id = p.product_id
          LEFT JOIN categories c ON c.category_id = p.category_id
          WHERE p.status = 'active'{$catalogScope}
-         ORDER BY p.product_id ASC"
+         ORDER BY {$order}"
     );
     $catalogStmt->execute(array_merge([\App\Services\PhilippineTime::today(), \App\Services\PhilippineTime::today()], $catalogParams));
-    return $products = array_map(static function (array $row): array {
+    return array_map(static function (array $row): array {
         $image = product_image_url($row['product_image'] ?? null);
         return [
             'product_id' => (int)$row['product_id'],
@@ -200,13 +202,16 @@ $loadCatalogProducts = static function () use ($pdo, $catalogScope, $catalogPara
 };
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && in_array(($_GET['action'] ?? ''), ['catalog_preload', 'catalog_sync'], true)) {
-    if (!$posShiftOpen || $posRegisterLocked) {
+    $requestedScope = $_SERVER['HTTP_X_RETAILMIND_CATALOG_SCOPE'] ?? $posCatalogScope;
+    if ($posCatalogScope === '' || !is_string($requestedScope) || !hash_equals($posCatalogScope, $requestedScope)) {
         http_response_code(403);
         header('Content-Type: application/json');
-        echo json_encode(['success' => false, 'message' => 'Shift closed or locked']);
+        header('Cache-Control: no-store');
+        echo json_encode(['success' => false, 'message' => 'Reload the Point of Sale with an open, unlocked shift.']);
         exit;
     }
 
+    \App\Core\Session::closeWrite();
     $responseProducts = $loadCatalogProducts();
     $catalogEtag = '"' . hash('sha256', json_encode($responseProducts, JSON_THROW_ON_ERROR)) . '"';
     $clientEtag = trim($_SERVER['HTTP_IF_NONE_MATCH'] ?? $_GET['if_none_match'] ?? $_GET['etag'] ?? '');
@@ -216,23 +221,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && in_array(($_GET['action'] ?? ''), ['
     if ($clientEtag !== '' && $serverEtag !== '' && $clientEtag === $serverEtag) {
         http_response_code(304);
         header('ETag: ' . $catalogEtag);
-        header('Cache-Control: no-cache');
+        header('Cache-Control: private, no-cache');
         exit;
     }
 
     // shortcut: changed catalogs send full snapshots; use revisioned deltas if measured catalog transfer becomes costly.
     header('Content-Type: application/json');
-    header('Cache-Control: no-cache');
+    header('Cache-Control: private, no-cache');
     if ($catalogEtag !== null) {
         header('ETag: ' . $catalogEtag);
     }
-    echo json_encode([
+    $response = [
         'success' => true,
         'etag' => $catalogEtag,
         'server_time' => date('Y-m-d H:i:s'),
         'delta' => false,
         'catalog' => $responseProducts
-    ], JSON_THROW_ON_ERROR);
+    ];
+    if (($_GET['format'] ?? null) === 'compact') {
+        $response['catalog_fields'] = array_keys($responseProducts[0] ?? []);
+        $response['catalog'] = array_map('array_values', $responseProducts);
+    }
+    echo json_encode($response, JSON_THROW_ON_ERROR);
     exit;
 }
 
@@ -514,9 +524,7 @@ if ($checkoutCompleted && (int)($_SESSION['pos_auto_print_sale'] ?? 0) === $sale
 
 require_once __DIR__ . '/../../../backend/app/Services/PhilippineTime.php';
 $todayManila = \App\Services\PhilippineTime::today();
-$quickProductRows = ($posShiftOpen && !$posRegisterLocked) ? $loadCatalogProducts() : [];
-usort($quickProductRows, static fn(array $left, array $right): int =>
-    ($right['quantity_sold'] <=> $left['quantity_sold']) ?: strcasecmp($left['product_name'], $right['product_name']));
+$quickProductRows = ($posShiftOpen && !$posRegisterLocked) ? $loadCatalogProducts(true) : [];
 $quickProducts = array_map(static function (array $product): array {
     return [
         'product_id' => (int)$product['product_id'],
@@ -537,7 +545,7 @@ $quickProducts = array_map(static function (array $product): array {
         'category_name' => (string)($product['category_name'] ?: 'Uncategorized'),
         'product_image' => (string)($product['product_image'] ?? ''),
     ];
-}, array_slice($quickProductRows, 0, 120));
+}, $quickProductRows);
 
 $quickCategories = [];
 foreach ($quickProducts as $product) {
@@ -674,6 +682,7 @@ $quickCategoryIcon = static function (string $categoryName): string {
                     </div>
 
                     <div id="quick-product-grid" class="quick-product-grid" role="region" aria-label="Quick add products" tabindex="0" aria-live="polite"></div>
+                    <button type="button" class="btn btn-secondary" id="more-quick-products" aria-controls="quick-product-grid" hidden>Show more products</button>
                 </section>
 
             </section>
@@ -899,12 +908,7 @@ let posAudioContext = null;
 
 const quickProducts = <?= json_encode($quickProducts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
 const quickProductById = new Map(quickProducts.map(product => [Number(product.product_id), product]));
-<?php
-$catalogProducts = ($posShiftOpen && !$posRegisterLocked) ? $loadCatalogProducts() : [];
-$catalogEtag = '"' . hash('sha256', json_encode($catalogProducts, JSON_THROW_ON_ERROR)) . '"';
-?>
-const posCatalogPreload = <?= json_encode($catalogProducts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
-const posCatalogEtag = <?= json_encode($catalogEtag) ?>;
+const posCatalogScope = <?= json_encode($posCatalogScope) ?>;
 const skuInput = document.getElementById('sku-input');
 if (skuInput && window.matchMedia('(pointer: fine)').matches) skuInput.focus();
 const recentScan = document.getElementById('recent-scan');
@@ -953,6 +957,9 @@ const fullscreenToggle = document.getElementById('pos-fullscreen-toggle');
 const cashierClock = document.getElementById('cashier-clock');
 const quickCategoryFilters = document.getElementById('quick-category-filters');
 const quickProductGrid = document.getElementById('quick-product-grid');
+const moreQuickProducts = document.getElementById('more-quick-products');
+const QUICK_PRODUCT_PAGE_SIZE = 24;
+let quickProductLimit = QUICK_PRODUCT_PAGE_SIZE;
 const quickGridToggle = document.getElementById('quick-grid-toggle');
 const posActions = document.querySelector('.pos-actions');
 const closeShiftAction = document.querySelector('[data-close-shift-action]');
@@ -1001,9 +1008,11 @@ document.addEventListener('keydown', event => {
     }
 });
 
-function quickProductMedia(product) {
+function quickProductMedia(product, card = false) {
     if (product.product_image) {
-        return `<img src="${escapeHtml(product.product_image)}" alt="" width="48" height="48" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><i class="bi bi-box-seam" aria-hidden="true" hidden></i>`;
+        const source = escapeHtml(product.product_image + (card ? '&thumbnail=card' : '&thumbnail=1'));
+        const highDensity = card ? ` srcset="${source} 1x, ${escapeHtml(product.product_image + '&thumbnail=card-2x')} 2x"` : '';
+        return `<img src="${source}"${highDensity} alt="" width="48" height="48" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><i class="bi bi-box-seam" aria-hidden="true" hidden></i>`;
     }
     return `<i class="bi bi-box-seam" aria-hidden="true"></i>`;
 }
@@ -1109,18 +1118,20 @@ function updateQuickProductAvailability() {
 function renderQuickProducts() {
     const term = skuInput.value.trim().toLowerCase();
     const activeCategory = quickCategoryFilters.querySelector('.active')?.dataset.quickCategory || 'all';
-    const products = quickProducts.filter(product => {
+    const candidates = term ? [...quickProductById.values()] : quickProducts;
+    const products = candidates.filter(product => {
         const categoryMatches = activeCategory === 'all' || Number(product.category_id) === Number(activeCategory);
-        const searchText = `${product.name} ${product.sku} ${product.barcode}`.toLowerCase();
+        const searchText = `${product.name} ${product.sku} ${product.barcode} ${product.pack_barcode || ''}`.toLowerCase();
         return categoryMatches && (term === '' || searchText.includes(term));
     });
+    moreQuickProducts.hidden = products.length <= quickProductLimit;
 
     if (!products.length) {
         quickProductGrid.innerHTML = '<div class="quick-products-empty"><i class="bi bi-search" aria-hidden="true"></i><span>No matching products found</span></div>';
         return;
     }
 
-    quickProductGrid.innerHTML = products.map(product => {
+    quickProductGrid.innerHTML = products.slice(0, quickProductLimit).map(product => {
         const stock = Number(product.quantity_on_hand || 0);
         const stockState = quickProductStockState(product);
         const stockLabel = stockState === 'out' ? 'Out of stock' : `${stock} in stock`;
@@ -1130,7 +1141,7 @@ function renderQuickProducts() {
             ? `<span><strong>&#8369;${money(product.price)}</strong> / pc &middot; <strong>&#8369;${money(product.pack_price)}</strong> / pk</span>`
             : `<strong>&#8369;${money(product.price)}</strong>`;
         return `<article class="quick-product-card ${stockState === 'out' ? 'out-of-stock' : ''}" data-product-id="${Number(product.product_id)}">
-            <div class="quick-product-image">${quickProductMedia(product)}${warning}</div>
+            <div class="quick-product-image">${quickProductMedia(product, true)}${warning}</div>
             <div class="quick-product-details">
                 <strong class="quick-product-name" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</strong>
                 <div class="quick-product-meta">
@@ -1214,37 +1225,76 @@ function showRecentScan(product, code, status = 'success') {
 }
 
 const POS_CATALOG_DB_NAME = 'retailmind_pos';
-const POS_CATALOG_DB_VERSION = 1;
+const POS_CATALOG_DB_VERSION = 2;
 const POS_CATALOG_STORE = 'products';
+const POS_CATALOG_METADATA = 'catalog';
 let posDb = null;
+let catalogOpenRequest = null;
 const catalogProductMap = new Map();
+const catalogCodeMap = new Map();
 
-function initPosCatalogDb(items = []) {
+function initPosCatalogDb(items = null) {
     catalogProductMap.clear();
+    catalogCodeMap.clear();
+    currentCatalogEtag = '';
     if (posDb) posDb.close();
     posDb = window.posDb = null;
     return new Promise((resolve) => {
-        if (typeof indexedDB === 'undefined') return resolve(null);
+        if (!posCatalogScope || typeof indexedDB === 'undefined') return resolve(null);
         const req = indexedDB.open(POS_CATALOG_DB_NAME, POS_CATALOG_DB_VERSION);
+        catalogOpenRequest = req;
         req.onupgradeneeded = event => {
             const db = event.target.result;
-            if (!db.objectStoreNames.contains(POS_CATALOG_STORE)) {
-                const store = db.createObjectStore(POS_CATALOG_STORE, { keyPath: 'product_id' });
-                store.createIndex('sku', 'sku', { unique: false });
-                store.createIndex('barcode', 'barcode', { unique: false });
-                store.createIndex('case_barcode', 'case_barcode', { unique: false });
-            }
+            if (db.objectStoreNames.contains(POS_CATALOG_STORE)) db.deleteObjectStore(POS_CATALOG_STORE);
+            db.createObjectStore(POS_CATALOG_STORE, { keyPath: 'product_id' });
+            db.createObjectStore(POS_CATALOG_METADATA);
         };
         req.onsuccess = async event => {
-            posDb = window.posDb = event.target.result;
-            if (!await applyCatalogDelta(items, true)) {
-                posDb.close();
-                posDb = window.posDb = null;
+            const db = event.target.result;
+            db.onversionchange = () => db.close();
+            if (catalogOpenRequest !== req) {
+                db.close();
+                return resolve(null);
             }
-            resolve(posDb);
+            if (items !== null) {
+                posDb = window.posDb = db;
+                if (await applyCatalogDelta(items, true, items.length > 0)) return resolve(db);
+                db.close();
+                if (posDb === db) posDb = window.posDb = null;
+                return resolve(null);
+            }
+            const snapshot = await readCatalogSnapshot(db);
+            if (catalogOpenRequest !== req) {
+                db.close();
+                return resolve(null);
+            }
+            posDb = window.posDb = db;
+            if (snapshot) {
+                rememberCatalogProducts(snapshot.items, true, false);
+                currentCatalogEtag = snapshot.etag;
+            }
+            resolve(db);
         };
-        req.onerror = req.onblocked = () => resolve(null);
+        req.onerror = req.onblocked = () => {
+            if (catalogOpenRequest === req) catalogOpenRequest = null;
+            resolve(null);
+        };
     });
+}
+
+function readCatalogSnapshot(db) {
+    return new Promise(resolve => {
+        const tx = db.transaction([POS_CATALOG_METADATA, POS_CATALOG_STORE], 'readonly');
+        const metadata = tx.objectStore(POS_CATALOG_METADATA).get('snapshot');
+        let snapshot = null;
+        metadata.onsuccess = () => {
+            if (metadata.result?.scope !== posCatalogScope || !metadata.result.etag) return;
+            const products = tx.objectStore(POS_CATALOG_STORE).getAll();
+            products.onsuccess = () => { snapshot = {items: products.result, etag: metadata.result.etag}; };
+        };
+        tx.oncomplete = () => resolve(snapshot);
+        tx.onabort = tx.onerror = () => resolve(null);
+    }).catch(() => null);
 }
 
 function syncCatalogStock(productId) {
@@ -1272,44 +1322,10 @@ function syncAllCatalogStock() {
     for (const id of map.keys()) syncCatalogStock(id);
 }
 
-function lookupProductInIndexedDB(code) {
-    const db = (typeof posDb !== 'undefined' ? posDb : (window.posDb || null));
-    if (!db) return Promise.resolve(null);
-    return new Promise((resolve) => {
-        try {
-            const tx = db.transaction(POS_CATALOG_STORE, 'readonly');
-            const store = tx.objectStore(POS_CATALOG_STORE);
-            let resolved = false;
-            const upperCode = code.toUpperCase();
-            const requests = [
-                store.index('barcode').get(code),
-                store.index('sku').get(code)
-            ];
-            if (code !== upperCode) {
-                requests.push(store.index('sku').get(upperCode));
-            }
-            let pending = requests.length;
-
-            const checkDone = () => {
-                pending--;
-                if (pending === 0 && !resolved) resolve(null);
-            };
-
-            requests.forEach(req => {
-                req.onsuccess = () => {
-                    if (req.result && !resolved) {
-                        resolved = true;
-                        resolve(req.result);
-                    } else {
-                        checkDone();
-                    }
-                };
-                req.onerror = checkDone;
-            });
-        } catch (e) {
-            resolve(null);
-        }
-    });
+function lookupLocalCatalogProduct(code) {
+    const match = catalogCodeMap.get(code.trim().toUpperCase());
+    if (!match) return null;
+    return {...catalogProductMap.get(match.id), matched_code_kind: match.field};
 }
 
 function getLocalStock(productId) {
@@ -1321,7 +1337,7 @@ function getLocalStock(productId) {
 
 const CATALOG_SYNC_INTERVAL_MS = 300000;
 let catalogSyncTimer = null;
-let currentCatalogEtag = typeof posCatalogEtag !== 'undefined' ? (posCatalogEtag || '') : '';
+let currentCatalogEtag = '';
 let catalogSyncPromise = null;
 
 function setCatalogStatus(message = '') {
@@ -1332,42 +1348,74 @@ function setCatalogStatus(message = '') {
     }
 }
 
-function applyCatalogDelta(items = [], replace = false) {
+function rememberCatalogProducts(items, replace, updateQuickProducts) {
+    if (replace) catalogProductMap.clear();
+    for (const item of items) {
+        const id = Number(item.product_id);
+        catalogProductMap.set(id, { ...item, initial_stock: Number(item.quantity_on_hand) });
+        syncCatalogStock(id);
+        if (typeof quickProductById !== 'undefined') {
+            let product = quickProductById.get(id);
+            if (updateQuickProducts || !product) {
+                product = Object.assign(product || {}, item, {
+                    name: item.product_name + (item.variant_label ? ' - ' + item.variant_label : ''),
+                    price: Number(item.unit_price)
+                });
+                quickProductById.set(id, product);
+            }
+            if (updateQuickProducts && quickProducts.length < 120 && !quickProducts.includes(product)) {
+                quickProducts.push(product);
+            }
+        }
+    }
+    if (updateQuickProducts && replace && typeof quickProducts !== 'undefined') {
+        for (const id of quickProductById.keys()) {
+            if (!catalogProductMap.has(id)) quickProductById.delete(id);
+        }
+        for (let i = quickProducts.length - 1; i >= 0; i--) {
+            if (!quickProductById.has(Number(quickProducts[i].product_id))) {
+                quickProducts.splice(i, 1);
+            }
+        }
+    }
+    catalogCodeMap.clear();
+    for (const [id, product] of catalogProductMap) {
+        for (const field of ['sku', 'barcode', 'pack_barcode', 'case_barcode']) {
+            const code = String(product[field] || '').trim().toUpperCase();
+            if (!code) continue;
+            const existing = catalogCodeMap.get(code);
+            if (existing === undefined) catalogCodeMap.set(code, {id, field});
+            else if (existing && existing.id !== id) catalogCodeMap.set(code, null);
+        }
+    }
+    if (typeof renderQuickProducts === 'function' && (updateQuickProducts || skuInput.value.trim())) renderQuickProducts();
+}
+
+function applyCatalogDelta(items = [], replace = false, updateQuickProducts = true, etag = '') {
     return new Promise((resolve) => {
         const db = posDb;
         if (!db || !Array.isArray(items)) return resolve(false);
         try {
-            const tx = db.transaction(POS_CATALOG_STORE, 'readwrite');
+            const tx = db.transaction([POS_CATALOG_METADATA, POS_CATALOG_STORE], 'readwrite');
             const store = tx.objectStore(POS_CATALOG_STORE);
-            if (replace) store.clear();
-            for (const item of items) store.put(item);
+            const metadata = tx.objectStore(POS_CATALOG_METADATA);
+            const snapshot = metadata.get('snapshot');
+            snapshot.onsuccess = () => {
+                if (!replace && snapshot.result?.scope !== posCatalogScope) {
+                    tx.abort();
+                    return;
+                }
+                try {
+                    if (replace) store.clear();
+                    for (const item of items) store.put(item);
+                    metadata.put({scope: posCatalogScope, etag}, 'snapshot');
+                } catch {
+                    tx.abort();
+                }
+            };
             tx.oncomplete = () => {
-                if (replace) catalogProductMap.clear();
-                for (const item of items) {
-                    const id = Number(item.product_id);
-                    catalogProductMap.set(id, { ...item, initial_stock: Number(item.quantity_on_hand) });
-                    syncCatalogStock(id);
-                    if (typeof quickProductById !== 'undefined') {
-                        const product = quickProductById.get(id) || {product_image: ''};
-                        Object.assign(product, item, {
-                            name: item.product_name + (item.variant_label ? ' - ' + item.variant_label : ''),
-                            price: Number(item.unit_price)
-                        });
-                        if (!quickProductById.has(id) && quickProducts.length < 120) {
-                            quickProductById.set(id, product);
-                            quickProducts.push(product);
-                        }
-                    }
-                }
-                if (replace && typeof quickProducts !== 'undefined') {
-                    for (let i = quickProducts.length - 1; i >= 0; i--) {
-                        if (!catalogProductMap.has(Number(quickProducts[i].product_id))) {
-                            quickProductById.delete(Number(quickProducts[i].product_id));
-                            quickProducts.splice(i, 1);
-                        }
-                    }
-                }
-                if (typeof renderQuickProducts === 'function') renderQuickProducts();
+                if (db !== posDb) return resolve(false);
+                rememberCatalogProducts(items, replace, updateQuickProducts);
                 resolve(true);
             };
             tx.onabort = tx.onerror = () => resolve(false);
@@ -1375,6 +1423,23 @@ function applyCatalogDelta(items = [], replace = false) {
             resolve(false);
         }
     });
+}
+
+function forgetCatalogSnapshot() {
+    rememberCatalogProducts([], true, true);
+    currentCatalogEtag = '';
+    return new Promise(resolve => {
+        if (!posDb) return resolve();
+        const tx = posDb.transaction([POS_CATALOG_METADATA, POS_CATALOG_STORE], 'readwrite');
+        const metadata = tx.objectStore(POS_CATALOG_METADATA);
+        const snapshot = metadata.get('snapshot');
+        snapshot.onsuccess = () => {
+            if (snapshot.result?.scope !== posCatalogScope) return;
+            metadata.delete('snapshot');
+            tx.objectStore(POS_CATALOG_STORE).clear();
+        };
+        tx.oncomplete = tx.onabort = tx.onerror = () => resolve();
+    }).catch(() => {});
 }
 
 function syncCatalog() {
@@ -1385,17 +1450,18 @@ function syncCatalog() {
 }
 
 async function refreshCatalog() {
-    if (!posShiftOpen || (typeof cartWorkspace !== 'undefined' && cartWorkspace.context?.locked)) {
+    if (!posDb || !posShiftOpen || (typeof cartWorkspace !== 'undefined' && cartWorkspace.context?.locked)) {
         return { success: false, reason: 'Shift closed or locked' };
     }
     const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : 'http://127.0.0.1';
     const url = new URL(barcodeApiUrl, origin);
     url.searchParams.set('action', 'catalog_sync');
+    url.searchParams.set('format', 'compact');
     if (currentCatalogEtag) {
         url.searchParams.set('if_none_match', currentCatalogEtag);
     }
 
-    const headers = {};
+    const headers = {'X-RetailMind-Catalog-Scope': posCatalogScope};
     if (currentCatalogEtag) {
         headers['If-None-Match'] = currentCatalogEtag;
     }
@@ -1403,7 +1469,7 @@ async function refreshCatalog() {
     try {
         const res = await fetch(url.toString(), { headers, cache: 'no-store' });
         if (res.redirected || res.status === 401 || res.status === 403) {
-            await applyCatalogDelta([], true);
+            await forgetCatalogSnapshot();
             location.reload();
             return {success: false};
         }
@@ -1415,8 +1481,11 @@ async function refreshCatalog() {
         if (res.status === 200) {
             const data = await res.json();
             if (data.success && Array.isArray(data.catalog)) {
-                const etag = res.headers?.get ? res.headers.get('ETag') : data.etag;
-                if (!await applyCatalogDelta(data.catalog, data.delta !== true)) {
+                // Apache may suffix the HTTP ETag when it compresses the response.
+                const etag = data.etag || res.headers.get('ETag') || '';
+                const items = Array.isArray(data.catalog_fields) ? data.catalog.map(row =>
+                    Object.fromEntries(data.catalog_fields.map((field, index) => [field, row[index]]))) : data.catalog;
+                if (!await applyCatalogDelta(items, data.delta !== true, true, etag || '')) {
                     setCatalogStatus('Cached stock and prices may be outdated. Reload the page to retry.');
                     showCartMessage('Catalog refresh failed. Cached stock and prices may be outdated.', 'warning');
                     return { success: false };
@@ -1454,9 +1523,11 @@ function startCatalogSyncLoop() {
 
 window.addEventListener('pagehide', () => {
     clearInterval(catalogSyncTimer);
+    catalogOpenRequest = null;
     if (posDb) posDb.close();
     posDb = window.posDb = null;
     catalogProductMap.clear();
+    catalogCodeMap.clear();
 });
 window.addEventListener('focus', () => {
     if (posDb && document.visibilityState === 'visible') syncCatalog();
@@ -1473,7 +1544,7 @@ window.addEventListener('offline', () => {
 });
 
 window.initPosCatalogDb = initPosCatalogDb;
-window.lookupProductInIndexedDB = lookupProductInIndexedDB;
+window.lookupLocalCatalogProduct = lookupLocalCatalogProduct;
 window.catalogProductMap = catalogProductMap;
 window.getLocalStock = getLocalStock;
 window.applyCatalogDelta = applyCatalogDelta;
@@ -1488,12 +1559,14 @@ async function fetchProductByCode(code, sellingForm = null, forceServer = false)
         return null;
     }
 
-    const db = (typeof posDb !== 'undefined' ? posDb : (window.posDb || null));
-    const lookupFn = (typeof lookupProductInIndexedDB === 'function' ? lookupProductInIndexedDB : window.lookupProductInIndexedDB);
-    if (db && lookupFn && !forceServer) {
+    if (!forceServer) {
         try {
-            const localProduct = await lookupFn(normalized);
+            const localProduct = lookupLocalCatalogProduct(normalized);
             if (localProduct && typeof localProduct.pricing_ready === 'boolean') {
+                if (localProduct.matched_code_kind === 'case_barcode') {
+                    showCartMessage('Case barcodes are for receiving only. Scan the piece or pack barcode.', 'warning');
+                    return null;
+                }
                 if (!localProduct.pricing_ready || Number(localProduct.unit_price) <= 0) {
                     showCartMessage(`${localProduct.product_name}: pricing incomplete. Ask the Inventory Manager to complete pricing.`, 'warning');
                     return null;
@@ -1502,11 +1575,17 @@ async function fetchProductByCode(code, sellingForm = null, forceServer = false)
                 const catalogMap = (typeof catalogProductMap !== 'undefined' ? catalogProductMap : window.catalogProductMap);
                 const inMem = catalogMap?.get(productId);
                 const initialStock = inMem?.initial_stock !== undefined ? inMem.initial_stock : Number(localProduct.quantity_on_hand);
-                const packQty = Number(cart[`${productId}:pack`]?.qty || 0);
+                const packLine = cart[`${productId}:pack`];
+                const packQty = Number(packLine?.qty || 0);
                 const pieceQty = Number(cart[`${productId}:piece`]?.qty || cart[productId]?.qty || 0);
                 const packSize = Number(localProduct.pack_size || 1);
-                const currentQty = (packQty * packSize) + pieceQty;
-                const isPack = sellingForm === 'pack';
+                const currentQty = (packQty * Number(packLine?.pack_size || packSize)) + pieceQty;
+                const isPack = sellingForm === 'pack' || (!sellingForm && localProduct.matched_code_kind === 'pack_barcode');
+
+                if (isPack && (packSize <= 1 || Number(localProduct.pack_price || 0) <= 0)) {
+                    showCartMessage(`${localProduct.product_name}: no Sales Pack is configured. Scan the piece barcode.`, 'warning');
+                    return null;
+                }
 
                 if (currentQty + (isPack ? packSize : 1) > initialStock || (isPack && packQty >= Number(localProduct.sealed_packs || 0))) {
                     showRecentScan(null, normalized, 'warning');
@@ -1656,6 +1735,10 @@ function addToCart(id, name, price, stock = Infinity, reorderLevel = 0, safetySt
     const lineKey = cartLineKey(productId, form);
     const currentKey = resolveCartKey(lineKey, form);
     const currentQty = cart[currentKey]?.qty || 0;
+    if (form === 'pack' && currentQty > 0 && Number(cart[currentKey].pack_size) !== Number(packSize)) {
+        showCartMessage('The Sales Pack size changed. Review the cart quantity or remove this line and scan the packs again.', 'warning');
+        return false;
+    }
     const availableStock = Number(stock);
     if (currentQty + 1 > availableStock) {
         showCartMessage(form === 'pack' ? 'Insufficient sealed pack stock.' : 'Insufficient stock.', 'warning');
@@ -1980,7 +2063,11 @@ async function checkoutNow() {
             <tbody>${quote.sale.items.map(item => {
                 const isPack = item.selling_form === 'pack';
                 const formBadge = isPack ? ` <span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:0.75rem;padding:2px 6px;border-radius:4px;">Pack of ${item.pack_size || 1}</span>` : '';
-                return `<tr><td><strong>${escapeHtml(item.product_name)}${formBadge}</strong><small>₱${money(item.unit_price)} each</small></td><td>${item.quantity}</td><td>₱${money(item.subtotal)}</td></tr>`;
+                const cartPackSize = Number(cart[cartLineKey(item.product_id, 'pack')]?.pack_size || 0);
+                const changed = isPack && cartPackSize > 1 && cartPackSize !== Number(item.pack_size);
+                const packNote = changed ? `<small>Pack size changed from ${cartPackSize} to ${Number(item.pack_size)}. Verify the physical pack before confirming.</small>` : '';
+                const units = isPack ? `<small>${Number(item.base_unit_quantity)} base units</small>` : '';
+                return `<tr><td><strong>${escapeHtml(item.product_name)}${formBadge}</strong><small>₱${money(item.unit_price)} each</small>${packNote}</td><td>${item.quantity}${units}</td><td>₱${money(item.subtotal)}</td></tr>`;
             }).join('')}</tbody>
         </table>
         <div class="review-details">
@@ -2407,6 +2494,7 @@ cashQuick.addEventListener('click', event => {
 });
 let quickSearchTimer = null;
 skuInput.addEventListener('input', () => {
+    quickProductLimit = QUICK_PRODUCT_PAGE_SIZE;
     clearTimeout(quickSearchTimer);
     quickSearchTimer = setTimeout(renderQuickProducts, 80);
 });
@@ -2417,7 +2505,13 @@ quickCategoryFilters.addEventListener('click', event => {
         item.classList.toggle('active', item === button);
         item.setAttribute('aria-pressed', String(item === button));
     });
+    quickProductLimit = QUICK_PRODUCT_PAGE_SIZE;
     renderQuickProducts();
+});
+moreQuickProducts.addEventListener('click', () => {
+    quickProductLimit += QUICK_PRODUCT_PAGE_SIZE;
+    renderQuickProducts();
+    if (moreQuickProducts.hidden) quickProductGrid.focus();
 });
 quickProductGrid.addEventListener('click', event => {
     const addButton = event.target.closest('[data-quick-add]');
@@ -2572,7 +2666,8 @@ document.addEventListener('keydown', event => {
 
 renderQuickProducts();
 restoreState();
-initPosCatalogDb(typeof posCatalogPreload !== 'undefined' ? posCatalogPreload : []).then(() => {
+initPosCatalogDb().then(db => {
+    if (db && posShiftOpen && !cartWorkspace.context?.locked) syncCatalog();
     startCatalogSyncLoop();
 });
 if (cashierClock) {

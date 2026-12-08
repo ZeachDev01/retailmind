@@ -560,7 +560,6 @@ foreach (array_merge($existingBrands, $knownBrands) as $brand) {
     }
 }
 natcasesort($brandSuggestions);
-$activeProducts = $productService->getActiveProducts();
 $variantParents = $products;
 $totalProducts = count($products);
 $lowCount = 0;
@@ -1601,50 +1600,7 @@ foreach ($products as $product) {
                                     <th class="u-text-right">Actions</th>
                                 </tr>
                             </thead>
-                            <tbody id="product-table-body">
-                                <?php foreach ($products as $product):
-                                    $quantity = (int)($product['quantity_on_hand'] ?? 0);
-                                    $stockState = $product['catalog_stock_state'];
-                                    $barcode = trim((string)($product['barcode'] ?? ''));
-                                    $expiring = $product['catalog_expiring'];
-                                    $status = (string)($product['status'] ?? 'active');
-                                    $displayStatus = $product['catalog_badge'];
-                                    $statusText = $product['catalog_badge_text'];
-                                ?>
-                                    <tr data-product-id="<?= (int)$product['product_id'] ?>"
-                                        data-name="<?= htmlspecialchars(strtolower((string)$product['product_name']), ENT_QUOTES) ?>"
-                                        data-search="<?= htmlspecialchars(strtolower(implode(' ', [(string)$product['product_name'], (string)($product['variant_label'] ?? ''), (string)($product['sku'] ?? ''), $barcode, (string)($product['brand'] ?? '')])), ENT_QUOTES) ?>"
-                                        data-category="<?= (int)($product['category_id'] ?? 0) ?>"
-                                        data-category-name="<?= htmlspecialchars(strtolower((string)($product['category_name'] ?? '')), ENT_QUOTES) ?>"
-                                        data-stock="<?= $quantity ?>"
-                                        data-stock-state="<?= $stockState ?>"
-                                        data-status="<?= htmlspecialchars($status, ENT_QUOTES) ?>"
-                                        data-barcode="<?= htmlspecialchars(strtolower($barcode), ENT_QUOTES) ?>"
-                                        data-price="<?= (float)($product['unit_price'] ?? 0) ?>"
-                                        data-cost="<?= (float)($product['cost_price'] ?? 0) ?>"
-                                        data-expiring="<?= $expiring ? '1' : '0' ?>">
-                                        <td><label class="inventory-table-pick"><input type="checkbox" class="row-select" value="<?= (int)$product['product_id'] ?>" aria-label="Select <?= htmlspecialchars($product['product_name']) ?>"></label></td>
-                                        <td class="product-cell">
-                                            <div class="product-name-line">
-                                                <span class="product-thumb">
-                                                    <?php if (!empty($product['product_image'])): ?><img alt="" width="34" height="34" loading="lazy" src="<?= htmlspecialchars($product['product_image']) ?>" data-icon-fallback><?php else: ?><i class="bi bi-box-seam" aria-hidden="true"></i><?php endif; ?>
-                                                </span>
-                                                <span class="product-copy"><strong><?= htmlspecialchars($product['product_name']) ?></strong><span><?= htmlspecialchars($product['brand'] ?: 'No brand') ?><?= !empty($product['variant_label']) ? ' · ' . htmlspecialchars($product['variant_label']) : '' ?></span></span>
-                                            </div>
-                                        </td>
-                                        <td class="column-cost mobile-hide"><?= \App\Inventory\ProductCost::known($product) ? '₱' . number_format((float)$product['cost_price'], 2) : 'Not recorded' ?></td>
-                                        <td class="column-price">₱<?= number_format((float)($product['unit_price'] ?? 0), 2) ?></td>
-                                        <td class="column-profit mobile-hide"><?= \App\Inventory\ProductCost::known($product) ? '₱' . number_format((float)$product['unit_price'] - (float)$product['cost_price'], 2) : 'Not recorded' ?></td>
-                                        <td class="stock-cell"><span class="stock-value"><?= number_format($quantity) ?></span><?php if (!empty($product['pack_size']) && (int)$product['pack_size'] > 1): ?><br><small><?= (int)($product['physical_sealed_packs'] ?? 0) ?> packs, <?= (int)($product['physical_loose_pieces'] ?? 0) ?> loose</small><?php if (!empty($product['expired_sealed_packs']) || !empty($product['expired_loose_pieces'])): ?><br><small class="stock-expired"><?= (int)($product['expired_sealed_packs'] ?? 0) ?> pk, <?= (int)($product['expired_loose_pieces'] ?? 0) ?> loose expired</small><?php endif; ?><?php endif; ?><br><small>Reorder at <?= number_format((int)($product['reorder_level'] ?? 0)) ?></small></td>
-                                        <td class="status-cell"><span class="status-badge <?= $displayStatus ?>"><?= htmlspecialchars($statusText) ?></span></td>
-                                        <td class="action-cell">
-                                            <div class="row-actions">
-                                                <button type="button" class="btn btn-small btn-quiet btn-icon manage-product" data-product-id="<?= (int)$product['product_id'] ?>" aria-label="Manage <?= htmlspecialchars($product['product_name']) ?>"><i class="bi bi-sliders" aria-hidden="true"></i>Manage</button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
+                            <tbody id="product-table-body"></tbody>
                         </table>
                     </div>
                     <footer class="table-pagination rm-table-footer" aria-label="Product table pagination">
@@ -2050,7 +2006,12 @@ foreach ($products as $product) {
             return product.cost_price !== null && product.cost_price !== '' && (Number(product.cost_price) > 0 || Number(product.cost_known) === 1);
         }
         const PRODUCT_PHOTO_LIMIT_MESSAGE = <?= json_encode(PRODUCT_PHOTO_LIMIT_MESSAGE) ?>;
-        const productData = <?= json_encode(array_values($products), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+        const catalogData = <?= json_encode([
+            'fields' => array_keys($products[0] ?? []),
+            'rows' => array_map('array_values', $products),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+        const productData = catalogData.rows.map(row =>
+            Object.fromEntries(catalogData.fields.map((field, index) => [field, row[index]])));
         const canDirectAdjust = <?= $canDirectAdjust ? 'true' : 'false' ?>;
         const canEditProduct = <?= current_role() === 'inventory_manager' ? 'true' : 'false' ?>;
         const csrfToken = <?= json_encode(csrf_token()) ?>;
@@ -2059,7 +2020,7 @@ foreach ($products as $product) {
         const catalogBarcodes = () => new Set(productData.flatMap(product => [product.barcode, product.sku, product.case_barcode, product.pack_barcode]).map(b => String(b || '').trim().toLowerCase()).filter(Boolean));
         let existingBarcodes = catalogBarcodes();
         const existingProductNames = new Set(productData.map(product => String(product.product_name || '').trim().toLowerCase()).filter(Boolean));
-        const productRows = Array.from(document.querySelectorAll('#product-table-body tr'));
+        const productTableBody = document.getElementById('product-table-body');
         const searchInput = document.getElementById('product-search');
         const categoryFilter = document.getElementById('category-filter');
         const stockFilter = document.getElementById('stock-filter');
@@ -2071,7 +2032,8 @@ foreach ($products as $product) {
         const pageSizeInput = document.getElementById('page-size');
         const pageStatus = document.getElementById('page-status');
         const paginationButtons = document.getElementById('pagination-buttons');
-        let filteredRows = productRows.slice();
+        let filteredProducts = [];
+        let pageProducts = [];
         let currentPage = 1;
         let sortKey = 'name';
         let sortDirection = 1;
@@ -2142,52 +2104,56 @@ foreach ($products as $product) {
 
         function applyFilters(resetPage = true) {
             const filters = getFilters();
-            filteredRows = productRows.filter(row => {
-                const searchMatch = !filters.q || row.dataset.search.includes(filters.q);
-                const categoryMatch = !filters.category || row.dataset.category === filters.category;
-                const statusMatch = !filters.status || row.dataset.status === filters.status;
-                const price = Number(row.dataset.price || 0);
-                const [minimumPrice, maximumPrice] = filters.price.split(':');
-                const priceMatch = !filters.price || ((!minimumPrice || price >= Number(minimumPrice)) && (!maximumPrice || price <= Number(maximumPrice)));
-                let stockMatch = true;
-                if (filters.stock === 'available') stockMatch = row.dataset.stockState === 'available';
-                if (filters.stock === 'low') stockMatch = row.dataset.stockState === 'low';
-                if (filters.stock === 'out') stockMatch = row.dataset.stockState === 'out';
-                if (filters.stock === 'no-barcode') stockMatch = !row.dataset.barcode;
-                if (filters.stock === 'expiring') stockMatch = row.dataset.expiring === '1';
-                return searchMatch && categoryMatch && statusMatch && priceMatch && stockMatch;
+            const [minimumPrice, maximumPrice] = filters.price.split(":");
+            filteredProducts = productData.filter(product => {
+                const text = [product.product_name, product.variant_label, product.sku, product.barcode, product.brand].join(" ").toLowerCase();
+                const price = Number(product.unit_price || 0);
+                const stockMatch = !filters.stock || product.catalog_stock_state === filters.stock
+                    || (filters.stock === "no-barcode" && !String(product.barcode || "").trim())
+                    || (filters.stock === "expiring" && product.catalog_expiring);
+                return text.includes(filters.q) && stockMatch
+                    && (!filters.category || Number(product.category_id || 0) === Number(filters.category))
+                    && (!filters.status || product.status === filters.status)
+                    && (!minimumPrice || price >= Number(minimumPrice)) && (!maximumPrice || price <= Number(maximumPrice));
             });
-            filteredRows.sort((a, b) => {
-                const values = {
-                    name: [a.dataset.name, b.dataset.name],
-                    barcode: [a.dataset.barcode, b.dataset.barcode],
-                    category: [a.dataset.categoryName, b.dataset.categoryName],
-                    price: [Number(a.dataset.price), Number(b.dataset.price)],
-                    cost: [Number(a.dataset.cost), Number(b.dataset.cost)],
-                    profit: [Number(a.dataset.price) - Number(a.dataset.cost), Number(b.dataset.price) - Number(b.dataset.cost)],
-                    stock: [Number(a.dataset.stock), Number(b.dataset.stock)]
-                } [sortKey] || [a.dataset.name, b.dataset.name];
-                return (typeof values[0] === 'number' ? values[0] - values[1] : String(values[0]).localeCompare(String(values[1]))) * sortDirection;
+            const sortValue = product => {
+                switch (sortKey) {
+                    case "barcode": return product.barcode || "";
+                    case "category": return product.category_name || "";
+                    case "price": return Number(product.unit_price || 0);
+                    case "cost": return Number(product.cost_price || 0);
+                    case "profit": return Number(product.unit_price || 0) - Number(product.cost_price || 0);
+                    case "stock": return Number(product.quantity_on_hand || 0);
+                    default: return product.product_name || "";
+                }
+            };
+            filteredProducts.sort((a, b) => {
+                const left = sortValue(a), right = sortValue(b);
+                return (typeof left === "number" ? left - right : left.toLowerCase().localeCompare(right.toLowerCase())) * sortDirection;
             });
-            filteredRows.forEach(row => row.parentElement.appendChild(row));
             if (resetPage) currentPage = 1;
             renderPage();
         }
 
         function renderPage() {
-            const hasResults = filteredRows.length > 0;
+            const hasResults = filteredProducts.length > 0;
             document.getElementById('catalog-results').hidden = !hasResults;
             document.getElementById('catalog-empty').hidden = hasResults;
-            document.getElementById('catalog-first-use').hidden = hasResults || productRows.length > 0;
-            document.getElementById('catalog-no-results').hidden = hasResults || productRows.length === 0;
+            document.getElementById('catalog-first-use').hidden = hasResults || productData.length > 0;
+            document.getElementById('catalog-no-results').hidden = hasResults || productData.length === 0;
             const size = Number(pageSizeInput.value || 15);
-            const pages = Math.max(1, Math.ceil(filteredRows.length / size));
+            const pages = Math.max(1, Math.ceil(filteredProducts.length / size));
             currentPage = Math.min(currentPage, pages);
             const start = (currentPage - 1) * size;
-            const visibleSet = new Set(filteredRows.slice(start, start + size));
-            productRows.forEach(row => row.hidden = !visibleSet.has(row));
-            resultCount.textContent = `${filteredRows.length} result${filteredRows.length === 1 ? '' : 's'}`;
-            pageSummary.textContent = filteredRows.length ? `Showing ${start + 1}–${Math.min(start + size, filteredRows.length)} of ${filteredRows.length}` : 'Showing 0 results';
+            pageProducts = filteredProducts.slice(start, start + size);
+            productTableBody.innerHTML = pageProducts.map(productRowHtml).join('');
+            for (const column of ['cost', 'price', 'profit']) {
+                if (columnPreferences[column] === false) {
+                    productTableBody.querySelectorAll('.column-' + column).forEach(cell => cell.hidden = true);
+                }
+            }
+            resultCount.textContent = `${filteredProducts.length} result${filteredProducts.length === 1 ? '' : 's'}`;
+            pageSummary.textContent = filteredProducts.length ? `Showing ${start + 1}–${Math.min(start + size, filteredProducts.length)} of ${filteredProducts.length}` : 'Showing 0 results';
             pageStatus.textContent = `Page ${currentPage} of ${pages}`;
             RetailMindUI.renderPageButtons(paginationButtons, currentPage, pages, page => {
                 currentPage = page;
@@ -2242,20 +2208,20 @@ foreach ($products as $product) {
         }
 
         function syncSelectAll() {
-            const visible = filteredRows.filter(row => !row.hidden);
-            const allSelected = visible.length > 0 && visible.every(row => selectedIds.has(Number(row.dataset.productId)));
+            const allSelected = pageProducts.length > 0 && pageProducts.every(product => selectedIds.has(Number(product.product_id)));
             document.getElementById('select-all').checked = allSelected;
         }
-        document.querySelectorAll('.row-select').forEach(box => box.addEventListener('change', () => {
+        productTableBody.addEventListener('change', event => {
+            const box = event.target;
+            if (!box.matches('.row-select')) return;
             const id = Number(box.value);
             box.checked ? selectedIds.add(id) : selectedIds.delete(id);
             updateBulkBar();
             syncSelectAll();
-        }));
+        });
         document.getElementById('select-all').addEventListener('change', event => {
-            filteredRows.filter(row => !row.hidden).forEach(row => {
-                const id = Number(row.dataset.productId);
-                const box = row.querySelector('.row-select');
+            productTableBody.querySelectorAll('.row-select').forEach(box => {
+                const id = Number(box.value);
                 box.checked = event.target.checked;
                 event.target.checked ? selectedIds.add(id) : selectedIds.delete(id);
             });
@@ -2279,9 +2245,9 @@ foreach ($products as $product) {
             });
         }
         document.getElementById('bulk-category')?.addEventListener('click', () => {
-            const currentCategories = new Set(productRows
-                .filter(row => selectedIds.has(Number(row.dataset.productId)))
-                .map(row => row.dataset.category));
+            const currentCategories = new Set(productData
+                .filter(product => selectedIds.has(Number(product.product_id)))
+                .map(product => String(product.category_id || 0)));
             const currentCategory = currentCategories.size === 1 ? currentCategories.values().next().value : null;
             const select = document.getElementById('bulk-category-select');
             select.value = '';
@@ -2574,7 +2540,7 @@ foreach ($products as $product) {
                     const result = await response.json();
                     if (!result.success) throw new Error(result.error || 'The barcode could not be corrected.');
                     Object.assign(product, result.product);
-                    updateProductTableRow(product);
+                    updateProductTableRow();
                     if (form.isConnected) {
                         renderProductDrawerReadOnly(product, result.notice);
                         info.querySelector('#barcode-correction-notice')?.focus();
@@ -2926,7 +2892,7 @@ foreach ($products as $product) {
                 if (result.success && result.product) {
                     await window.RetailMindInventoryDrafts?.discard(document.getElementById("product-edit-form"));
                     Object.assign(product, result.product);
-                    updateProductTableRow(product);
+                    updateProductTableRow();
                     isDrawerDirty = false;
                     renderProductDrawerReadOnly(product);
                     if (result.warning) {
@@ -2949,62 +2915,38 @@ foreach ($products as $product) {
             }
         }
 
-        function updateProductTableRow(product) {
+        function updateProductTableRow() {
             existingBarcodes = catalogBarcodes();
-            const row = document.querySelector(`tr[data-product-id="${product.product_id}"]`);
-            if (!row) return;
-            row.dataset.name = (product.product_name || '').toLowerCase();
-            row.dataset.category = String(product.category_id || 0);
-            row.dataset.categoryName = (product.category_name || '').toLowerCase();
-            row.dataset.price = String(product.unit_price || 0);
-            row.dataset.cost = knownProductCost(product) ? String(product.cost_price) : '';
-            row.dataset.status = product.status;
-            row.dataset.stock = String(product.quantity_on_hand || 0);
-            row.dataset.stockState = product.catalog_stock_state;
-            row.dataset.expiring = product.catalog_expiring ? '1' : '0';
-            row.dataset.barcode = String(product.barcode || '').toLowerCase();
-            row.dataset.search = [product.product_name, product.variant_label || '', product.sku || '', product.barcode || '', product.brand || ''].join(' ').toLowerCase();
-            const copy = row.querySelector('.product-copy');
-            if (copy) {
-                const brandText = product.brand || 'No brand';
-                const variantText = product.variant_label ? ` · ${product.variant_label}` : '';
-                copy.innerHTML = `<strong>${escapeHtml(product.product_name)}</strong><span>${escapeHtml(brandText)}${escapeHtml(variantText)}</span>`;
-            }
-            const thumb = row.querySelector('.product-thumb');
-            if (thumb) {
-                if (product.product_image) {
-                    thumb.innerHTML = `<img src="${escapeHtml(product.product_image)}" alt="" width="40" height="40" loading="lazy" data-icon-fallback>`;
-                } else {
-                    thumb.innerHTML = '<i class="bi bi-box-seam" aria-hidden="true"></i>';
-                }
-            }
-            const priceCell = row.querySelector('.column-price');
-            const costCell = row.querySelector('.column-cost');
-            const profitCell = row.querySelector('.column-profit');
-            if (profitCell) profitCell.textContent = knownProductCost(product) ? formatMoney(Number(product.unit_price || 0) - Number(product.cost_price || 0)) : 'Not recorded';
-            if (costCell) costCell.textContent = knownProductCost(product) ? formatMoney(product.cost_price) : 'Not recorded';
-            if (priceCell) priceCell.textContent = formatMoney(product.unit_price);
-            const stockCell = row.querySelector('.stock-cell');
-            if (stockCell) {
-                let packBreakdown = '';
-                if (product.pack_size && Number(product.pack_size) > 1) {
-                    packBreakdown = `<br><small>${Number(product.physical_sealed_packs || 0)} packs, ${Number(product.physical_loose_pieces || 0)} loose</small>`;
-                    const expSealed = Number(product.expired_sealed_packs || 0);
-                    const expLoose = Number(product.expired_loose_pieces || 0);
-                    if (expSealed > 0 || expLoose > 0) {
-                        packBreakdown += `<br><small class="stock-expired">${expSealed} pk, ${expLoose} loose expired</small>`;
-                    }
-                }
-                stockCell.innerHTML = `<span class="stock-value">${Number(product.quantity_on_hand || 0).toLocaleString()}</span>${packBreakdown}<br><small>Reorder at ${Number(product.reorder_level || 0).toLocaleString()}</small>`;
-            }
-            const statusCell = row.querySelector('.status-cell');
-            if (statusCell && product.catalog_badge) {
-                statusCell.innerHTML = '<span class="status-badge"></span>';
-                const badge = statusCell.firstElementChild;
-                badge.classList.add(product.catalog_badge);
-                badge.textContent = product.catalog_badge_text;
-            }
             applyFilters(false);
+        }
+
+        function productRowHtml(product) {
+            const id = Number(product.product_id);
+            const name = escapeHtml(product.product_name);
+            const description = escapeHtml([product.brand || 'No brand', product.variant_label].filter(Boolean).join(' · '));
+            const photo = product.product_image
+                ? `<img src="${escapeHtml(product.product_image + '&thumbnail=1')}" alt="" width="34" height="34" loading="lazy" data-icon-fallback>`
+                : '<i class="bi bi-box-seam" aria-hidden="true"></i>';
+            const costKnown = knownProductCost(product);
+            let packBreakdown = '';
+            if (Number(product.pack_size) > 1) {
+                packBreakdown = `<br><small>${Number(product.physical_sealed_packs || 0)} packs, ${Number(product.physical_loose_pieces || 0)} loose</small>`;
+                const expiredPacks = Number(product.expired_sealed_packs || 0);
+                const expiredPieces = Number(product.expired_loose_pieces || 0);
+                if (expiredPacks || expiredPieces) {
+                    packBreakdown += `<br><small class="stock-expired">${expiredPacks} pk, ${expiredPieces} loose expired</small>`;
+                }
+            }
+            return `<tr data-product-id="${id}">
+                <td><label class="inventory-table-pick"><input type="checkbox" class="row-select" value="${id}" aria-label="Select ${name}" ${selectedIds.has(id) ? "checked" : ""}></label></td>
+                <td class="product-cell"><div class="product-name-line"><span class="product-thumb">${photo}</span><span class="product-copy"><strong>${name}</strong><span>${description}</span></span></div></td>
+                <td class="column-cost mobile-hide">${costKnown ? formatMoney(product.cost_price) : "Not recorded"}</td>
+                <td class="column-price">${formatMoney(product.unit_price)}</td>
+                <td class="column-profit mobile-hide">${costKnown ? formatMoney(Number(product.unit_price) - Number(product.cost_price)) : "Not recorded"}</td>
+                <td class="stock-cell"><span class="stock-value">${Number(product.quantity_on_hand || 0).toLocaleString()}</span>${packBreakdown}<br><small>Reorder at ${Number(product.reorder_level || 0).toLocaleString()}</small></td>
+                <td class="status-cell"><span class="status-badge ${escapeHtml(product.catalog_badge)}">${escapeHtml(product.catalog_badge_text)}</span></td>
+                <td class="action-cell"><div class="row-actions"><button type="button" class="btn btn-small btn-quiet btn-icon manage-product" data-product-id="${id}" aria-label="Manage ${name}"><i class="bi bi-sliders" aria-hidden="true"></i>Manage</button></div></td>
+            </tr>`;
         }
 
         function updateReconcilePreview() {
@@ -3064,7 +3006,7 @@ foreach ($products as $product) {
                         const prod = productsById[result.product.product_id] || {};
                         Object.assign(prod, result.product);
                         productsById[result.product.product_id] = prod;
-                        updateProductTableRow(prod);
+                        updateProductTableRow();
                         if (currentDrawerProductId === prod.product_id) {
                             renderProductDrawerReadOnly(prod);
                         }
@@ -3225,8 +3167,7 @@ foreach ($products as $product) {
         document.getElementById('export-products').addEventListener('click', () => {
             const header = ['Product', 'SKU', 'Barcode', 'Brand', 'Category', 'Cost Price', 'Selling Price', 'Profit', 'Current Stock', 'Next Expiration', 'Status'];
             const lines = [header.map(csvCell).join(',')];
-            filteredRows.forEach(row => {
-                const product = productsById[Number(row.dataset.productId)];
+            filteredProducts.forEach(product => {
                 lines.push([product.product_name, product.sku, product.barcode, product.brand, product.category_name, knownProductCost(product) ? product.cost_price : 'Not recorded', product.unit_price, knownProductCost(product) ? (Number(product.unit_price || 0) - Number(product.cost_price)).toFixed(2) : 'Not recorded', product.quantity_on_hand, product.next_expiration_date || '—', product.status].map(csvCell).join(','));
             });
             const blob = new Blob([lines.join('\n')], {

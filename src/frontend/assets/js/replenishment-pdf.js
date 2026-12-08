@@ -48,16 +48,17 @@
                 return lines;
             };
             startPage();
-            document.querySelectorAll('.queue-item').forEach(row => {
+            const rows = document.querySelector('.queue-list table')?.replenishmentRows || [];
+            rows.forEach(row => {
                 const [priorityColor, priorityBackground] = ({
                     'Out of stock': ['#b91c1c', '#fef2f2'],
                     'Low stock': ['#92400e', '#fef3c7'],
                     'In stock': ['#166534', '#dcfce7'],
-                })[row.dataset.stock] || ['#111827', '#f8fafc'];
-                const expectedSales = row.dataset.expectedSales;
-                const forecastPeriod = row.querySelector?.('.queue-forecast-period')?.textContent?.trim() || row.dataset.forecastPeriod;
-                const onHand = row.querySelector?.('[data-on-hand-label]')?.dataset?.onHandLabel || row.dataset.onHand;
-                const values = [`${row.dataset.name}\n${row.dataset.sku}\n${row.dataset.stock}`, onHand, row.dataset.quantity,
+                })[row.stock] || ['#111827', '#f8fafc'];
+                const expectedSales = row.expectedSales;
+                const forecastPeriod = [row.forecastPeriod, row.forecastContext].filter(Boolean).join(' · ');
+                const onHand = [row.baseUnit ? row.onHand + ' ' + row.baseUnit : String(row.onHand), row.breakdown, row.expired].filter(Boolean).join('\n');
+                const values = [`${row.name}\n${row.sku}\n${row.stock}`, onHand, String(row.quantity),
                     expectedSales == null || expectedSales === '' ? 'Not available yet' : `${expectedSales}\n${forecastPeriod}`];
                 const cells = values.map((text, i) => wrap(text, widths[i]));
                 const lineCount = Math.max(...cells.map(lines => lines.length));

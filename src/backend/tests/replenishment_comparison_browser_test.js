@@ -5,15 +5,17 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '../../..');
-const html = execFileSync('php', ['-r', `
+const html = execFileSync('php', [], { cwd: root, encoding: 'utf8', input: `<?php
     ob_start();
     require 'src/backend/tests/replenishment_metadata_contract.php';
     ob_end_clean();
     $pdo->exec("CREATE TABLE inventory (product_id INTEGER, quantity_on_hand INTEGER);
-        UPDATE products SET status='active'; INSERT INTO inventory VALUES (1, 0);
+        UPDATE products SET status='active', reorder_level=10, safety_stock=5, units_per_package=1, pack_size=NULL;
+        INSERT INTO inventory VALUES (1, 0);
         DELETE FROM demand_forecasts;
         UPDATE platform_settings SET setting_value='v1' WHERE setting_key='ml_approved_model_version';
-        INSERT INTO products VALUES (2,'ZERO','Zero forecast','active',7,1,9,8,6);
+        INSERT INTO products(product_id,sku,product_name,status,supplier_lead_time_days,minimum_order_quantity,reorder_level,safety_stock,units_per_package)
+            VALUES (2,'ZERO','Zero forecast','active',7,1,9,8,6);
         INSERT INTO inventory VALUES (2,8)");
     $insert = $pdo->prepare('INSERT INTO demand_forecasts VALUES (?,10,?,?,?,?,?,?)');
     $origin = (new DateTimeImmutable('yesterday', new DateTimeZone('Asia/Manila')))->format('Y-m-d');
@@ -21,23 +23,27 @@ const html = execFileSync('php', ['-r', `
         for ($day=1; $day<=28; $day++) $insert->execute([($id-1)*28+$day,$id,$origin,$day,$id===1?2:0,'v1','High']);
     }
     for ($id=3; $id<=30; $id++) {
-        $pdo->exec("INSERT INTO products VALUES ($id,'SKU-$id','Product $id','active',7,1,10,5,1);
+        $pdo->exec("INSERT INTO products(product_id,sku,product_name,status,supplier_lead_time_days,minimum_order_quantity,reorder_level,safety_stock,units_per_package)
+            VALUES ($id,'SKU-$id','Product $id','active',7,1,10,5,1);
             INSERT INTO inventory VALUES ($id,20)");
     }
+    $pdo->exec("UPDATE products SET base_unit='units'");
     echo renderReplenishmentPage($pdo,'replenishment_queue');
-`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+` });
 
 (async () => {
     const browser = await chromium.launch({ headless: true });
     try {
         const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
         await page.route('http://retailmind.test/**', route => route.fulfill({
-            contentType: 'text/html', body: html.replace(/<link[^>]+>/g, '').replace(/<script[^>]*>.*?<\/script>/gs, ''),
+            contentType: 'text/html', body: html.replace(/<link[^>]+>/g, '').replace(/<script\b(?![^>]*type="application\/json")[^>]*>.*?<\/script>/gs, ''),
         }));
         await page.goto('http://retailmind.test/');
         assert.doesNotMatch(await page.locator('main').textContent(), /Non-binding buying guidance|Stock rules suggest how much to buy\. Expected sales estimate customer purchases\. The Inventory Manager decides how much to buy\./);
-        for (const name of ['theme', 'style', 'replenishment']) await page.addStyleTag({ path: path.join(root, `src/frontend/assets/css/${name}.css`) });
+        for (const name of ['theme', 'style', 'forecast-workspace', 'replenishment']) await page.addStyleTag({ path: path.join(root, `src/frontend/assets/css/${name}.css`) });
         await page.evaluate(() => sessionStorage.setItem('retailmind_replenishment_snapshot_v2', JSON.stringify({ items: [{ html: '<tr><td>Old suggested layout</td></tr>' }] })));
+        await page.addScriptTag({ path: path.join(root, 'src/frontend/assets/js/ui.js') });
+        await page.addScriptTag({ path: path.join(root, 'src/frontend/assets/js/info-tooltip.js') });
         await page.addScriptTag({ path: path.join(root, 'src/frontend/assets/js/replenishment.js') });
         const headers = await page.locator('.queue-list th').allTextContents();
         assert.equal(headers.length, 4);
@@ -126,7 +132,7 @@ const html = execFileSync('php', ['-r', `
             assert.equal(await page.locator('.queue-item[data-name="Needs stock"] .queue-product-cell').evaluate(cell => {
                 const identity = cell.querySelector('.queue-product-identity').getBoundingClientRect();
                 const badge = cell.querySelector('.queue-priority').getBoundingClientRect();
-                return identity.right < badge.left;
+                return identity.right <= badge.left || identity.bottom <= badge.top;
             }), true, `Long product names must not overlap stock status at ${width}px`);
         }
         await page.setViewportSize({ width: 768, height: 1000 });

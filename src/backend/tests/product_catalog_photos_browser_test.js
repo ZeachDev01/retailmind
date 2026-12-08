@@ -44,6 +44,7 @@ const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ
         }
         browser = await chromium.launch({ headless: true });
         const productsUrl = origin + '/components/inventory_management/products.php';
+        const detailName = 'High resolution product photo';
         for (const width of [1440, 390]) {
             const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
             page.setDefaultTimeout(10000);
@@ -96,8 +97,19 @@ const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ
                 assert.equal(await button.count(), 1, 'Only one Product was created');
                 const thumbnail = button.locator('xpath=ancestor::tr').locator('.product-thumb img');
                 if (bytes) {
-                    assert.match(await thumbnail.getAttribute('src'), /product_image\.php\?file=[a-f0-9]{32}\.(png|gif)$/);
-                    const saved = await page.request.get(new URL(await thumbnail.getAttribute('src'), origin).href);
+                    const thumbnailUrl = new URL(await thumbnail.getAttribute('src'), origin);
+                    assert.match(thumbnailUrl.searchParams.get('file'), /^[a-f0-9]{32}\.(png|gif)$/);
+                    assert.equal(thumbnailUrl.searchParams.get('thumbnail'), '1');
+                    const thumbnailResponse = await page.request.get(thumbnailUrl.href);
+                    assert.equal(thumbnailResponse.status(), 200);
+                    const etag = thumbnailResponse.headers().etag;
+                    assert.ok(etag);
+                    const repeat = await page.request.get(thumbnailUrl.href, { headers: { 'If-None-Match': etag } });
+                    assert.equal(repeat.status(), 304);
+                    const anonymous = await fetch(thumbnailUrl, { headers: { 'If-None-Match': etag } });
+                    assert.equal(anonymous.status, 401);
+                    thumbnailUrl.searchParams.delete('thumbnail');
+                    const saved = await page.request.get(thumbnailUrl.href);
                     assert.equal(saved.status(), 200);
                     assert.deepEqual(await saved.body(), bytes);
                 } else {
@@ -126,6 +138,42 @@ const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ
                 await fillDetails(name);
                 await submitUntil(save, 'success');
                 await assertSaved(name, photo, true);
+
+                await open();
+                const png = await page.evaluate(() => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 640;
+                    canvas.height = 400;
+                    const context = canvas.getContext('2d');
+                    const gradient = context.createLinearGradient(0, 0, 640, 400);
+                    gradient.addColorStop(0, '#132782');
+                    gradient.addColorStop(1, '#ffbc1a');
+                    context.fillStyle = gradient;
+                    context.fillRect(0, 0, 640, 400);
+                    context.font = '28px sans-serif';
+                    for (let y = 34; y < 400; y += 35) context.strokeText('Product label and details', y / 2, y);
+                    return canvas.toDataURL('image/png').split(',')[1];
+                });
+                const original = Buffer.from(png, 'base64');
+                await dialog.getByLabel('Product photo', {exact: true}).setInputFiles({name: 'detail.png', mimeType: 'image/png', buffer: original});
+                await fillDetails(detailName);
+                await submitUntil(save, 'success');
+                const detailRow = page.getByRole('button', {name: 'Manage ' + detailName, exact: true}).locator('xpath=ancestor::tr');
+                const thumbnailPath = await detailRow.locator('img').getAttribute('src');
+                const variants = await page.evaluate(async source => {
+                    return Promise.all(['1', 'card', 'card-2x'].map(async name => {
+                        const url = new URL(source, location.href);
+                        url.searchParams.set('thumbnail', name);
+                        const response = await fetch(url);
+                        const bytes = await response.blob();
+                        const bitmap = await createImageBitmap(bytes);
+                        return {width: bitmap.width, height: bitmap.height, bytes: bytes.size, etag: response.headers.get('ETag')};
+                    }));
+                }, thumbnailPath);
+                assert.deepEqual(variants.map(({width, height}) => [width, height]), [[96, 60], [192, 120], [384, 240]]);
+                assert.ok(variants.every(image => image.bytes < original.length), 'Each thumbnail is lighter than the original');
+                assert.equal(new Set(variants.map(image => image.etag)).size, 3, 'Cache validators are specific to each size');
+                await assertSaved(detailName, original);
             } else {
                 const name = 'Removed provider photo';
                 await dialog.getByRole('button', { name: 'Remove photo' }).click();
@@ -167,6 +215,8 @@ const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ
             }
             if (width === 390) {
                 await page.goto(origin + '/components/report/stock_receiving.php', { waitUntil: 'domcontentloaded' });
+                const receivingPhoto = page.locator('.receiving-card').filter({hasText: detailName}).locator('img');
+                assert.match(await receivingPhoto.getAttribute('srcset'), /thumbnail=card 1x, .*thumbnail=card-2x 2x/);
                 await page.locator('#invoice_number').fill('Photo recovery delivery');
                 const code = '55555555';
                 const scanner = page.locator('#product_search_scan');
@@ -210,6 +260,23 @@ const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQ
             assert.deepEqual(errors, []);
             await page.close();
         }
+        const tablet = await browser.newPage({viewport: {width: 1024, height: 768}, deviceScaleFactor: 2});
+        await tablet.route('https://**/*', route => route.abort());
+        await tablet.goto(origin + '/?login=1', {waitUntil: 'domcontentloaded'});
+        await tablet.locator('#landing-login-username').fill('theme_cashier');
+        await tablet.locator('#landing-login-password').fill(data.password);
+        await Promise.all([
+            tablet.waitForURL(url => !url.search.includes('login=1'), {waitUntil: 'domcontentloaded'}),
+            tablet.getByRole('button', {name: 'Log in', exact: true}).click(),
+        ]);
+        await tablet.goto(origin + '/components/cashier/pos.php', {waitUntil: 'domcontentloaded'});
+        const posPhoto = tablet.locator('.quick-product-card').filter({hasText: detailName}).locator('img');
+        await posPhoto.scrollIntoViewIfNeeded();
+        await tablet.waitForFunction(name => [...document.querySelectorAll('.quick-product-card')].some(card => {
+            const image = card.querySelector('img');
+            return card.textContent.includes(name) && image?.complete && image.naturalWidth > 0
+                && new URL(image.currentSrc).searchParams.get('thumbnail') === 'card-2x';
+        }), detailName);
         console.log('Add Product catalog photos passed.');
     } finally {
         await browser?.close();

@@ -290,7 +290,7 @@ $categoryIcon = static function (string $categoryName): string {
                     <section id="receiving_code_recovery" class="receiving-code-recovery" aria-labelledby="scan_recovery_title" hidden>
                         <div class="receiving-code-header">
                             <h3 id="scan_recovery_title" tabindex="-1" aria-describedby="scan_recovery_code scan_recovery_message"></h3>
-                            <span id="scan_recovery_code"></span>
+                            <code id="scan_recovery_code"></code>
                             <p id="scan_recovery_message"></p>
                         </div>
                         <fieldset id="scan_classification" class="receiving-fieldset-reset" aria-describedby="scan_packaging_hint">
@@ -309,15 +309,17 @@ $categoryIcon = static function (string $categoryName): string {
                             <button type="button" class="btn btn-secondary" id="scan_use_units">Enter actual base units</button>
                             <a id="scan_correct_config" class="btn btn-secondary" target="_blank" rel="noopener" href="../inventory_management/products.php">Correct product configuration</a>
                         </div>
-                        <div class="receiving-code-actions">
-                            <button type="button" class="btn" id="scan_create_product" hidden>Create product</button>
-                            <button type="button" class="btn btn-secondary" id="scan_find_existing">Find existing product</button>
-                            <a id="scan_manage_product" href="../inventory_management/products.php" hidden>Review inactive products</a>
-                        </div>
-                        <div class="receiving-code-actions receiving-code-utilities">
-                            <button type="button" id="scan_retry">Retry lookup</button>
-                            <button type="button" id="scan_back" hidden>Back to scanned code</button>
-                            <button type="button" id="scan_cancel">Cancel</button>
+                        <div class="receiving-code-footer">
+                            <div class="receiving-code-actions">
+                                <button type="button" class="btn btn-primary" id="scan_create_product" hidden>Create product</button>
+                                <button type="button" class="btn btn-secondary" id="scan_find_existing">Find existing product</button>
+                                <a id="scan_manage_product" href="../inventory_management/products.php" hidden>Review inactive products</a>
+                            </div>
+                            <div class="receiving-code-actions receiving-code-utilities">
+                                <button type="button" id="scan_retry">Retry lookup</button>
+                                <button type="button" id="scan_back" hidden>Back to scanned code</button>
+                                <button type="button" id="scan_cancel">Cancel</button>
+                            </div>
                         </div>
                     </section>
                     <small id="product_search_status" role="status"></small>
@@ -518,9 +520,14 @@ $categoryIcon = static function (string $categoryName): string {
     </ol>
 </dialog>
 
-<script id="receiving_products_data" type="application/json"><?= json_encode($products, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?></script>
+<script id="receiving_products_data" type="application/json"><?= json_encode([
+    'fields' => array_keys($products[0] ?? []),
+    'rows' => array_map('array_values', $products),
+], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?></script>
 <script>
-let productsCatalog = JSON.parse(document.getElementById('receiving_products_data').textContent);
+const catalogData = JSON.parse(document.getElementById('receiving_products_data').textContent);
+let productsCatalog = Array.isArray(catalogData) ? catalogData : catalogData.rows.map(row =>
+    Object.fromEntries(catalogData.fields.map((field, index) => [field, row[index]])));
 const canReceive = <?= json_encode((bool)$canReceive) ?>;
 const productMap = new Map(productsCatalog.map(p => [String(p.product_id), p]));
 const receivingHelpDialog = document.getElementById('receiving_help_dialog');
@@ -1107,7 +1114,8 @@ function renderCatalog() {
         media.className = 'receiving-card-media';
         if (p.product_image) {
             const img = document.createElement('img');
-            img.src = p.product_image;
+            img.srcset = `${p.product_image}&thumbnail=card 1x, ${p.product_image}&thumbnail=card-2x 2x`;
+            img.src = p.product_image + '&thumbnail=card';
             img.alt = '';
             img.loading = 'lazy';
             const fallback = document.createElement('i');

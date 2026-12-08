@@ -4,11 +4,9 @@ require_once __DIR__ . '/../../../backend/includes/auth.php';
 require_once __DIR__ . '/../../../backend/includes/functions.php';
 require_once __DIR__ . '/../../../backend/includes/product_images.php';
 require_once __DIR__ . '/../../../backend/app/Services/InventoryService.php';
-require_once __DIR__ . '/../../../backend/app/Services/ProductService.php';
 require_role(['admin', 'super_admin', 'inventory_manager']);
 
 $inventoryService = new InventoryService($pdo);
-$productService = new ProductService($pdo);
 
 if (isset($_GET['action']) && $_GET['action'] === 'get_batches') {
     $productId = (int)($_GET['product_id'] ?? 0);
@@ -18,29 +16,108 @@ if (isset($_GET['action']) && $_GET['action'] === 'get_batches') {
     exit;
 }
 
+$action = $_GET['action'] ?? null;
+if (in_array($action, ['product_page', 'movement', 'movement_detail', 'movement_report'], true)) {
+    App\Core\Session::closeWrite();
+}
 $products = $inventoryService->getProductsWithBatchSummaries();
+if (in_array($action, ['movement', 'movement_detail', 'movement_report'], true)) {
+    $movementPart = $action;
+    if ($action === 'movement_detail') {
+        $id = (int)($_GET['product_id'] ?? 0);
+        $products = array_filter($products, static fn(array $product): bool => (int)$product['product_id'] === $id);
+        if (!$products) {
+            http_response_code(404);
+            exit;
+        }
+    }
+    try {
+        $movementPeriod = \App\Inventory\StockMovementReader::period();
+        $riskRows = \App\Inventory\StockMovementReader::read($pdo, $products, $movementPeriod);
+    } catch (Throwable $e) {
+        $riskError = \App\Support\OperatorAlert::message($e, 'Stock Movement could not be loaded. Refresh the page and try again. Tell your Administrator if this keeps happening.');
+        http_response_code(500);
+    }
+    header('Cache-Control: no-store');
+    include __DIR__ . '/stock_risk.php';
+    exit;
+}
 $low_stock = $inventoryService->getLowStockProducts();
 $expiring_batches = $inventoryService->getExpiringSoonBatches(30);
 $expired_batches = $inventoryService->getExpiredBatches();
-$fefo_recommendations = $inventoryService->getFefoRecommendations();
 $lowStockProductIds = array_fill_keys(array_map('intval', array_column($low_stock, 'product_id')), true);
 $expiringProductIds = array_fill_keys(array_map('intval', array_column($expiring_batches, 'product_id')), true);
 $expiredProductIds = array_fill_keys(array_map('intval', array_column($expired_batches, 'product_id')), true);
+if ($action === 'product_page') {
+    $query = trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : '');
+    $category = is_string($_GET['category'] ?? null) ? $_GET['category'] : '';
+    $status = $_GET['status'] ?? 'all';
+    $products = array_filter($products, static function (array $product) use ($query, $category, $status, $lowStockProductIds, $expiringProductIds, $expiredProductIds): bool {
+        $id = (int)$product['product_id'];
+        $expired = (int)($product['expired_quantity'] ?? 0) > 0 || isset($expiredProductIds[$id]);
+        $quantity = (int)($product['quantity_on_hand'] ?? 0);
+        $matchesStatus = match ($status) {
+            'in-stock' => $quantity > 0,
+            'out' => $quantity <= 0,
+            'low' => isset($lowStockProductIds[$id]),
+            'expiring' => !$expired && isset($expiringProductIds[$id]),
+            'expired' => $expired,
+            'missing-exp' => !empty($product['has_missing_expiration']),
+            default => true,
+        };
+        $productCategory = trim((string)($product['category_name'] ?? ''));
+        return $matchesStatus && ($category === '' || ($productCategory === '' ? 'Uncategorized' : $productCategory) === $category)
+            && ($query === '' || mb_stripos(implode(' ', [$product['product_name'], $product['brand'] ?? '', $product['sku'] ?? '', $product['barcode'] ?? '']), $query) !== false);
+    });
+    $sort = (int)($_GET['sort'] ?? 0);
+    if (in_array($sort, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11], true)) {
+        $sortValue = static fn(array $product): string|float => match ($sort) {
+            1 => $product['product_name'],
+            2 => match (true) {
+                (int)($product['expired_quantity'] ?? 0) > 0 || isset($expiredProductIds[$product['product_id']]) => 'Expired',
+                isset($expiringProductIds[$product['product_id']]) => 'Expiring soon',
+                (int)$product['quantity_on_hand'] <= 0 => 'Out of stock',
+                (int)$product['quantity_on_hand'] <= max((int)$product['reorder_level'], (int)$product['safety_stock']) => 'Low stock',
+                default => 'Available',
+            },
+            3 => ($product['sku'] ?? '') . ' ' . ($product['barcode'] ?? ''),
+            4 => trim((string)($product['category_name'] ?? '')) ?: 'Uncategorized',
+            5 => (float)($product['cost_price'] ?? 0),
+            6 => (float)($product['unit_price'] ?? 0),
+            7 => (float)($product['cost_price'] ?? 0) - (float)($product['unit_price'] ?? 0),
+            8 => (float)($product['quantity_on_hand'] ?? 0),
+            9 => (float)($product['expired_quantity'] ?? 0),
+            11 => $product['next_expiration'] ?? '',
+        };
+        $direction = ($_GET['direction'] ?? null) === '-1' ? -1 : 1;
+        usort($products, static function (array $a, array $b) use ($sort, $sortValue, $direction): int {
+            $left = $sortValue($a);
+            $right = $sortValue($b);
+            if ($sort === 11 && ($left === '' || $right === '')) return ($left === '') <=> ($right === '');
+            return $direction * (is_float($left) ? $left <=> $right : strnatcasecmp($left, $right));
+        });
+    }
+    $count = count($products);
+    $size = max(1, min(100, (int)($_GET['size'] ?? 15)));
+    $page = max(1, min((int)($_GET['page'] ?? 1), (int)ceil($count / $size)));
+    $products = array_slice($products, ($page - 1) * $size, $size);
+    ob_start();
+    include __DIR__ . '/../../../backend/app/Views/stock_overview_product_rows.php';
+    $rows = ob_get_clean();
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(['count' => $count, 'page' => $page, 'rows' => $rows], JSON_THROW_ON_ERROR);
+    exit;
+}
+$fefo_recommendations = $inventoryService->getFefoRecommendations();
 $total_products = count($products);
 $total_units = 0;
 $out_of_stock = 0;
-$out_of_stock_products = [];
 foreach ($products as $p) {
     $qty = (int)($p['quantity_on_hand'] ?? 0);
     $total_units += $qty;
     if ($qty <= 0) {
         $out_of_stock++;
-        $out_of_stock_products[] = [
-            'sku' => $p['sku'] ?? '',
-            'product_name' => $p['product_name'] ?? '',
-            'quantity_on_hand' => $qty,
-            'reorder_level' => (int)($p['reorder_level'] ?? 0),
-        ];
     }
 }
 [$scopeSql, $scopeParams] = store_product_scope('p');
@@ -127,14 +204,6 @@ $chartDataJson = json_encode([
     ],
 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
 
-$riskRows = [];
-$riskError = '';
-try {
-    $movementPeriod = \App\Inventory\StockMovementReader::period();
-    $riskRows = \App\Inventory\StockMovementReader::read($pdo, $products, $movementPeriod);
-} catch (Throwable $e) {
-    $riskError = \App\Support\OperatorAlert::message($e, 'Stock Movement could not be loaded. Refresh the page and try again. Tell your Administrator if this keeps happening.');
-}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -161,7 +230,7 @@ try {
             </div>
         </header>
         <section id="overview-risk" role="tabpanel" aria-labelledby="overview-risk-tab" hidden>
-            <?php include __DIR__ . '/stock_risk.php'; ?>
+            <p role="status">Loading Stock Movement…</p>
         </section>
         <section class="overview-metrics" id="overview-metrics" aria-label="Inventory summary">
             <button type="button" class="overview-metric" data-overview-view="out" aria-controls="overview-product-view">
@@ -276,68 +345,6 @@ try {
                         </tr>
                     </thead>
                     <tbody id="overview-product-table-body">
-                    <?php foreach ($products as $product): ?>
-                    <?php
-                        $productId = (int)$product['product_id'];
-                        $productImage = product_image_url($product['product_image'] ?? null);
-                        $quantity = (int)($product['quantity_on_hand'] ?? 0);
-                        $threshold = max((int)($product['reorder_level'] ?? 0), (int)($product['safety_stock'] ?? 0));
-                        $stockState = $quantity <= 0 ? 'out' : ($quantity <= $threshold ? 'low' : 'available');
-                        $isLowStock = isset($lowStockProductIds[$productId]);
-                        $expiredQty = (int)($product['expired_quantity'] ?? 0);
-                        $undatedQty = (int)($product['undated_quantity'] ?? 0);
-                        $isExpired = $expiredQty > 0 || isset($expiredProductIds[$productId]);
-                        $isExpiring = !$isExpired && isset($expiringProductIds[$productId]);
-                        $hasMissingExp = !empty($product['has_missing_expiration']);
-                        $hasUnbatched = !empty($product['has_unbatched_stock']);
-                        $unbatchedQty = (int)($product['unbatched_quantity'] ?? 0);
-                        $nextExp = $product['next_expiration'] ? htmlspecialchars($product['next_expiration']) : '—';
-                        $statusClass = $isExpired ? 'expired' : ($isExpiring ? 'expiring' : $stockState);
-                        $statusLabel = $isExpired ? 'Expired' : ($isExpiring ? 'Expiring soon' : ($stockState === 'out' ? 'Out of stock' : ($stockState === 'low' ? 'Low stock' : 'Available')));
-                        $productCategory = trim((string)($product['category_name'] ?? ''));
-                        $productCategory = $productCategory === '' ? 'Uncategorized' : $productCategory;
-                    ?>
-                    <tr data-overview-product-row data-category="<?= htmlspecialchars($productCategory) ?>" data-search="<?= htmlspecialchars(implode(' ', [$product['product_name'], $product['brand'] ?? '', $product['sku'] ?? '', $product['barcode'] ?? ''])) ?>" data-stock-state="<?= $stockState ?>" data-low="<?= $isLowStock ? '1' : '0' ?>" data-expiring="<?= $isExpiring ? '1' : '0' ?>" data-expired="<?= $isExpired ? '1' : '0' ?>" data-missing-exp="<?= $hasMissingExp ? '1' : '0' ?>" data-unbatched="<?= $hasUnbatched ? '1' : '0' ?>">
-                        <td class="overview-select-cell"><label class="inventory-table-pick"><input type="checkbox" class="overview-row-select" aria-label="Select <?= htmlspecialchars($product['product_name']) ?>"></label></td>
-                        <td data-sort-value="<?= htmlspecialchars($product['product_name']) ?>"><div class="overview-product-name"><span class="overview-product-thumb"><?php if ($productImage !== ''): ?><img src="<?= htmlspecialchars($productImage) ?>" alt="" width="40" height="40" loading="lazy"><?php endif; ?><i class="bi bi-box-seam" aria-hidden="true"></i></span><span><strong><?= htmlspecialchars($product['product_name']) ?></strong><small><?= htmlspecialchars($product['brand'] ?: 'No brand') ?></small></span></div></td>
-                        <td><span class="overview-stock-status overview-stock-status--<?= $statusClass ?>"><?= htmlspecialchars($statusLabel) ?></span></td>
-                        <td data-sort-value="<?= htmlspecialchars(($product['sku'] ?? '') . ' ' . ($product['barcode'] ?? '')) ?>"><strong><?= htmlspecialchars($product['sku'] ?? '-') ?></strong><small><?= htmlspecialchars($product['barcode'] ?: 'Not assigned') ?></small></td>
-                        <td><?= htmlspecialchars($productCategory) ?></td>
-                        <td data-sort-value="<?= (float)($product['cost_price'] ?? 0) ?>">₱<?= number_format((float)($product['cost_price'] ?? 0), 2) ?></td>
-                        <td data-sort-value="<?= (float)($product['unit_price'] ?? 0) ?>">₱<?= number_format((float)($product['unit_price'] ?? 0), 2) ?></td>
-                        <td data-sort-value="<?= (float)($product['cost_price'] ?? 0) - (float)($product['unit_price'] ?? 0) ?>">₱<?= number_format((float)($product['cost_price'] ?? 0) - (float)($product['unit_price'] ?? 0), 2) ?></td>
-                        <td data-sort-value="<?= $quantity ?>">
-                            <strong><?= number_format($quantity) ?></strong>
-                            <?php if ($expiredQty > 0): ?>
-                                <small class="text-muted d-block">Saleable: <?= number_format(max(0, $quantity - $expiredQty)) ?></small>
-                            <?php endif; ?>
-                            <small>Reorder at <?= number_format((int)($product['reorder_level'] ?? 0)) ?></small>
-                            <?php if ($hasUnbatched): ?>
-                                <span class="overview-stock-flag overview-stock-flag--unbatched" title="Reconciliation exception: Recorded stock exceeds batch balances"><i class="bi bi-exclamation-diamond-fill" aria-hidden="true"></i> Unbatched: <?= number_format($unbatchedQty) ?></span>
-                            <?php endif; ?>
-                        </td>
-                        <td data-sort-value="<?= $expiredQty ?>">
-                            <?php if ($expiredQty > 0): ?>
-                                <strong class="text-danger"><?= number_format($expiredQty) ?></strong>
-                            <?php else: ?>
-                                <span class="text-muted">0</span>
-                            <?php endif; ?>
-                        </td>
-                        <td class="overview-col-undated" style="display:none;">
-                            <?php if ($undatedQty > 0): ?>
-                                <strong class="text-warning"><?= number_format($undatedQty) ?></strong>
-                            <?php else: ?>
-                                <span class="text-muted">0</span>
-                            <?php endif; ?>
-                        </td>
-                        <td data-sort-value="<?= htmlspecialchars($product['next_expiration'] ?? '') ?>"><span class="overview-next-exp"><?= $nextExp ?></span></td>
-                        <td>
-                            <button type="button" class="btn btn-sm btn-quiet btn-view-batches" data-product-id="<?= $productId ?>" data-product-name="<?= htmlspecialchars($product['product_name']) ?>" data-unbatched="<?= $hasUnbatched ? '1' : '0' ?>" data-unbatched-qty="<?= $unbatchedQty ?>" title="View Batches">
-                                <i class="bi bi-boxes" aria-hidden="true"></i> View Batches
-                            </button>
-                        </td>
-                    </tr>
-                    <?php endforeach; ?>
                     </tbody>
                 </table>
                 <div class="overview-product-empty" id="overview-product-empty" hidden><i class="bi bi-inbox" aria-hidden="true"></i><strong>No matching products</strong><span>Clear your search or change the category and stock filters.</span></div>
@@ -449,20 +456,13 @@ try {
 
     </main>
 </div>
-<?php include __DIR__ . '/../modals/product_overview/lowOfStack.php'; ?>
-<?php include __DIR__ . '/../modals/product_overview/outOfStack.php'; ?>
-<?php include __DIR__ . '/../modals/product_overview/expringSoon.php'; ?>
-<?php include __DIR__ . '/../modals/product_overview/expiredStock.php'; ?>
-<?php include __DIR__ . '/../modals/product_overview/product.php'; ?>
 <?php include __DIR__ . '/../modals/product_overview/viewBatches.php'; ?>
 <script src="<?= htmlspecialchars(app_url('assets/js/stock-risk.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/stock-risk.js')) ?>"></script>
 <script src="<?= htmlspecialchars(app_url('assets/js/info-tooltip.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/info-tooltip.js')) ?>"></script>
 <script>
-document.querySelectorAll('.overview-product-thumb img').forEach(image => {
-    const showPlaceholder = () => image.remove();
-    image.addEventListener('error', showPlaceholder, {once: true});
-    if (image.complete && image.naturalWidth === 0) showPlaceholder();
-});
+document.getElementById('overview-product-table-body').addEventListener('error', event => {
+    if (event.target.matches('.overview-product-thumb img')) event.target.remove();
+}, true);
 
 window.addEventListener('pagehide', () => document.documentElement.classList.remove('overview-fefo-active'));
 
@@ -814,7 +814,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const defaultView = document.getElementById('overview-default-view');
     const productView = document.getElementById('overview-product-view');
     const productEmpty = document.getElementById('overview-product-empty');
-    const productRows = Array.from(document.querySelectorAll('[data-overview-product-row]'));
+    const productTableBody = document.getElementById('overview-product-table-body');
     const productSearch = document.getElementById('overview-product-search');
     const stockFilter = document.getElementById('overview-filter-select');
     const categoryFilter = document.getElementById('overview-category-filter');
@@ -828,23 +828,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const stockMovementHashes = ['#stock-risk', '#stock-movement'];
     let activeProductView = 'all';
     let productPage = 1;
-    function rowMatchesView(row, view) {
-        if (view === 'all') return true;
-        if (view === 'in-stock') return row.dataset.stockState !== 'out';
-        if (view === 'out') return row.dataset.stockState === 'out';
-        if (view === 'low') return row.dataset.low === '1';
-        if (view === 'expiring') return row.dataset.expiring === '1';
-        if (view === 'expired') return row.dataset.expired === '1';
-        if (view === 'missing-exp') return row.dataset.missingExp === '1';
-        return true;
-    }
-
-    function rowMatchesFilters(row) {
-        return rowMatchesView(row, activeProductView)
-            && (!categoryFilter.value || row.dataset.category === categoryFilter.value)
-            && row.dataset.search.toLowerCase().includes(productSearch.value.trim().toLowerCase());
-    }
-
+    let pageCount = 1;
+    let productRequest;
+    let sortColumn = null;
+    let sortDirection = 1;
     function showProductView(view) {
         activeProductView = view;
         productPage = 1;
@@ -898,13 +885,34 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('overview-products-tab').addEventListener('click', function () {
         showProductView(activeProductView);
     });
-    function showStockRisk() {
+    let movementRequest;
+    async function showStockRisk() {
         productView.hidden = true;
         defaultView.hidden = true;
         ['overview-metrics', 'overview-charts'].forEach(id => { document.getElementById(id).hidden = true; });
         document.documentElement.classList.remove('overview-fefo-active');
         setOverviewTab('risk');
-        document.getElementById('stock-risk').dispatchEvent(new Event('retailmind:stockmovementopen'));
+        const panel = document.getElementById('overview-risk');
+        if (!panel.querySelector('#stock-risk')) {
+            if (movementRequest) return;
+            const status = panel.querySelector('[role="status"]');
+            status.textContent = 'Loading Stock Movement…';
+            movementRequest = fetch('?action=movement');
+            try {
+                const response = await movementRequest;
+                if (!response.ok || response.redirected) throw new Error('Could not load Stock Movement');
+                const fragment = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const movement = fragment.getElementById('stock-risk');
+                if (!movement) throw new Error('Could not load Stock Movement');
+                panel.replaceChildren(movement);
+                RetailMindUI.initStockMovement(movement);
+            } catch {
+                status.textContent = 'Could not load Stock Movement. Select the tab to try again.';
+            } finally {
+                movementRequest = null;
+            }
+        }
+        panel.querySelector('#stock-risk')?.dispatchEvent(new Event('retailmind:stockmovementopen'));
     }
     document.getElementById('overview-risk-tab').addEventListener('click', showStockRisk);
     const pageTabs = Array.from(document.querySelectorAll('#overview-product-tabs [data-overview-page-tab]'));
@@ -931,51 +939,49 @@ document.addEventListener('DOMContentLoaded', function () {
 
     RetailMindUI.tablePageSize(productPagination, productPageSize, size => { productPageSize = size; productPage = 1; renderProductPage(); });
 
-    function renderProductPage() {
-        const showUndated = activeProductView === 'missing-exp';
-        document.querySelectorAll('.overview-col-undated').forEach(function (el) {
-            el.style.display = showUndated ? '' : 'none';
-        });
-
-        const matchingRows = productRows.filter(rowMatchesFilters);
-        const pageCount = Math.max(1, Math.ceil(matchingRows.length / productPageSize));
-        productPage = Math.min(productPage, pageCount);
-        const firstRow = (productPage - 1) * productPageSize;
-        const pageRows = new Set(matchingRows.slice(firstRow, firstRow + productPageSize));
-        productRows.forEach(function (row) {
-            row.hidden = !pageRows.has(row);
-            row.querySelector('.overview-row-select').checked = false;
-        });
-        productEmpty.hidden = matchingRows.length !== 0;
-        selectAll.checked = false;
-        pageSummary.textContent = matchingRows.length ? 'Showing ' + (firstRow + 1) + '-' + Math.min(firstRow + productPageSize, matchingRows.length) + ' of ' + matchingRows.length : 'Showing 0 products';
-        pageStatus.textContent = 'Page ' + productPage + ' of ' + pageCount;
-        const productNumbers = document.getElementById('overview-page-numbers');
-        RetailMindUI.renderPageButtons(productNumbers, productPage, pageCount, target => { productPage = target; renderProductPage(); }, false);
-        previousPageButton.disabled = productPage === 1;
-        nextPageButton.disabled = productPage === pageCount;
-        productPagination.hidden = matchingRows.length === 0;
+    async function renderProductPage() {
+        productRequest?.abort();
+        const request = new AbortController();
+        productRequest = request;
+        const params = new URLSearchParams({ action: 'product_page', page: productPage, size: productPageSize,
+            q: productSearch.value, category: categoryFilter.value, status: activeProductView,
+            sort: sortColumn ?? 0, direction: sortDirection });
+        productTableBody.setAttribute('aria-busy', 'true');
+        try {
+            const response = await fetch('?' + params, {signal: request.signal});
+            if (!response.ok || response.redirected) throw new Error('Could not load products');
+            const data = await response.json();
+            if (productRequest !== request) return;
+            productTableBody.innerHTML = data.rows;
+            productPage = data.page;
+            pageCount = Math.max(1, Math.ceil(data.count / productPageSize));
+            const firstRow = (productPage - 1) * productPageSize;
+            document.querySelectorAll('.overview-col-undated').forEach(el => {
+                el.style.display = activeProductView === 'missing-exp' ? '' : 'none';
+            });
+            productEmpty.hidden = data.count !== 0;
+            selectAll.checked = false;
+            pageSummary.textContent = data.count ? 'Showing ' + (firstRow + 1) + '-' + Math.min(firstRow + productPageSize, data.count) + ' of ' + data.count : 'Showing 0 products';
+            pageStatus.textContent = 'Page ' + productPage + ' of ' + pageCount;
+            const productNumbers = document.getElementById('overview-page-numbers');
+            RetailMindUI.renderPageButtons(productNumbers, productPage, pageCount, target => { productPage = target; renderProductPage(); }, false);
+            previousPageButton.disabled = productPage === 1;
+            nextPageButton.disabled = productPage === pageCount;
+            productPagination.hidden = data.count === 0;
+        } catch (error) {
+            if (error.name === 'AbortError' || productRequest !== request) return;
+            pageSummary.textContent = 'Products could not be loaded. Try again.';
+            RetailMindUI.toast(pageSummary.textContent, 'error');
+        } finally {
+            if (productRequest === request) productTableBody.removeAttribute('aria-busy');
+        }
     }
-
-    renderProductPage();
-    let sortColumn = null;
-    let sortDirection = 1;
     const sortButtons = Array.from(document.querySelectorAll('.overview-product-table [data-sort-column]'));
-    const productCollator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
     sortButtons.forEach(function (button) {
         button.addEventListener('click', function () {
             const column = Number(button.dataset.sortColumn);
             sortDirection = sortColumn === column ? -sortDirection : 1;
             sortColumn = column;
-            productRows.sort(function (a, b) {
-                const left = a.cells[column].dataset.sortValue ?? a.cells[column].textContent.trim();
-                const right = b.cells[column].dataset.sortValue ?? b.cells[column].textContent.trim();
-                if (button.dataset.sortType === 'date' && (!left || !right)) {
-                    return left === right ? 0 : (left ? -1 : 1);
-                }
-                return sortDirection * (button.dataset.sortType === 'number' ? Number(left) - Number(right) : productCollator.compare(left, right));
-            });
-            document.getElementById('overview-product-table-body').append(...productRows);
             sortButtons.forEach(function (sortButton) {
                 const active = sortButton === button;
                 sortButton.closest('th').setAttribute('aria-sort', active ? (sortDirection === 1 ? 'ascending' : 'descending') : 'none');
@@ -1005,9 +1011,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     selectAll.addEventListener('change', function () {
-        productRows.filter(function (row) { return !row.hidden; }).forEach(function (row) {
-            row.querySelector('.overview-row-select').checked = selectAll.checked;
-        });
+        productTableBody.querySelectorAll('.overview-row-select').forEach(box => { box.checked = selectAll.checked; });
     });
 
     previousPageButton.addEventListener('click', function () {
@@ -1018,41 +1022,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     nextPageButton.addEventListener('click', function () {
-        const matchingCount = productRows.filter(rowMatchesFilters).length;
-        const pageCount = Math.max(1, Math.ceil(matchingCount / productPageSize));
         if (productPage >= pageCount) return;
         productPage += 1;
         renderProductPage();
         productView.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-
-    document.querySelectorAll('.product-overview-modal .table-wrap').forEach(function (tableWrap) {
-        const rows = Array.from(tableWrap.querySelectorAll('tbody tr')).filter(row => !row.querySelector('.u-empty-cell'));
-        if (!rows.length) return;
-        let size = 15, page = 1;
-        const footer = document.createElement('div');
-        const summary = document.createElement('span');
-        const nav = document.createElement('nav');
-        nav.setAttribute('aria-label', 'Product list pages');
-        footer.append(summary, nav);
-        tableWrap.after(footer);
-        RetailMindUI.tablePageSize(footer, size, value => { size = value; page = 1; render(); });
-        function render() {
-            const pages = Math.max(1, Math.ceil(rows.length / size));
-            const start = (page - 1) * size;
-            rows.forEach((row, index) => { row.hidden = index < start || index >= start + size; });
-            summary.textContent = `Showing ${start + 1} to ${Math.min(start + size, rows.length)} of ${rows.length} entries`;
-            RetailMindUI.renderPageButtons(nav, page, pages, target => { page = target; render(); });
-        }
-        render();
-    });
-
-    document.querySelectorAll('[data-modal-target]').forEach(function (trigger) {
-        const modal = document.getElementById(trigger.dataset.modalTarget);
-        if (!modal) return;
-        trigger.addEventListener('click', function () {
-            RetailMindUI.openOverlay(modal);
-        });
     });
 
     function escapeBatchHtml(str) {
@@ -1062,60 +1035,60 @@ document.addEventListener('DOMContentLoaded', function () {
         return d.innerHTML;
     }
 
-    document.querySelectorAll('.btn-view-batches').forEach(function (button) {
-        button.addEventListener('click', function () {
-            const productId = this.dataset.productId;
-            const productName = this.dataset.productName || 'Product';
-            const hasUnbatched = this.dataset.unbatched === '1';
-            const modal = document.getElementById('view-batches-modal');
-            if (!modal) return;
+    productTableBody.addEventListener('click', function (event) {
+        const button = event.target.closest('.btn-view-batches');
+        if (!button) return;
+        const productId = button.dataset.productId;
+        const productName = button.dataset.productName || 'Product';
+        const hasUnbatched = button.dataset.unbatched === '1';
+        const modal = document.getElementById('view-batches-modal');
+        if (!modal) return;
 
-            document.getElementById('view-batches-title').textContent = 'Batches: ' + productName;
-            const reconAlert = document.getElementById('view-batches-reconciliation-alert');
-            if (reconAlert) {
-                reconAlert.style.display = hasUnbatched ? 'block' : 'none';
-            }
+        document.getElementById('view-batches-title').textContent = 'Batches: ' + productName;
+        const reconAlert = document.getElementById('view-batches-reconciliation-alert');
+        if (reconAlert) {
+            reconAlert.style.display = hasUnbatched ? 'block' : 'none';
+        }
 
-            const tbody = document.getElementById('view-batches-table-body');
-            tbody.innerHTML = '<tr><td class="u-empty-cell" colspan="7"><i class="bi bi-arrow-repeat"></i> Loading batches…</td></tr>';
-            RetailMindUI.openOverlay(modal);
+        const tbody = document.getElementById('view-batches-table-body');
+        tbody.innerHTML = '<tr><td class="u-empty-cell" colspan="7"><i class="bi bi-arrow-repeat"></i> Loading batches…</td></tr>';
+        RetailMindUI.openOverlay(modal);
 
-            fetch('inventory_overview.php?action=get_batches&product_id=' + encodeURIComponent(productId))
-                .then(function (res) { return res.json(); })
-                .then(function (batches) {
-                    tbody.innerHTML = '';
-                    if (!batches || batches.length === 0) {
-                        tbody.innerHTML = '<tr><td class="u-empty-cell" colspan="7">No batches recorded for this product.</td></tr>';
-                        return;
+        fetch('inventory_overview.php?action=get_batches&product_id=' + encodeURIComponent(productId))
+            .then(function (res) { return res.json(); })
+            .then(function (batches) {
+                tbody.innerHTML = '';
+                if (!batches || batches.length === 0) {
+                    tbody.innerHTML = '<tr><td class="u-empty-cell" colspan="7">No batches recorded for this product.</td></tr>';
+                    return;
+                }
+                batches.forEach(function (b) {
+                    const tr = document.createElement('tr');
+                    const expLabel = b.expiration_date ? escapeBatchHtml(b.expiration_date) : '<span class="text-muted">Not recorded</span>';
+                    const daysLabel = b.days_remaining !== null ? (b.days_remaining >= 0 ? (b.days_remaining + ' days') : (Math.abs(b.days_remaining) + ' days ago')) : '—';
+                    let actionHtml = '—';
+                    if (b.return_to_supplier_url) {
+                        actionHtml = '<a href="' + escapeBatchHtml(b.return_to_supplier_url) + '" class="btn btn-sm btn-outline-danger btn-return-supplier"><i class="bi bi-arrow-return-left"></i> Return to Supplier</a>';
                     }
-                    batches.forEach(function (b) {
-                        const tr = document.createElement('tr');
-                        const expLabel = b.expiration_date ? escapeBatchHtml(b.expiration_date) : '<span class="text-muted">Not recorded</span>';
-                        const daysLabel = b.days_remaining !== null ? (b.days_remaining >= 0 ? (b.days_remaining + ' days') : (Math.abs(b.days_remaining) + ' days ago')) : '—';
-                        let actionHtml = '—';
-                        if (b.return_to_supplier_url) {
-                            actionHtml = '<a href="' + escapeBatchHtml(b.return_to_supplier_url) + '" class="btn btn-sm btn-outline-danger btn-return-supplier"><i class="bi bi-arrow-return-left"></i> Return to Supplier</a>';
-                        }
 
-                        let sourceBadge = '<span class="badge">' + escapeBatchHtml(b.source) + '</span>';
-                        if (b.pullout_id) {
-                            sourceBadge += ' <small class="text-muted d-block">Pullout #' + escapeBatchHtml(String(b.pullout_id)) + '</small>';
-                        }
+                    let sourceBadge = '<span class="badge">' + escapeBatchHtml(b.source) + '</span>';
+                    if (b.pullout_id) {
+                        sourceBadge += ' <small class="text-muted d-block">Pullout #' + escapeBatchHtml(String(b.pullout_id)) + '</small>';
+                    }
 
-                        tr.innerHTML = '<td><strong>' + escapeBatchHtml(b.batch_number) + '</strong></td>' +
-                            '<td>' + sourceBadge + '</td>' +
-                            '<td><strong>' + Number(b.remaining_quantity).toLocaleString() + '</strong></td>' +
-                            '<td>' + expLabel + '</td>' +
-                            '<td>' + daysLabel + '</td>' +
-                            '<td><span class="overview-stock-status overview-stock-status--' + (b.status === 'Expired' ? 'expired' : (b.status === 'Active' ? 'available' : 'out')) + '">' + escapeBatchHtml(b.status) + '</span></td>' +
-                            '<td>' + actionHtml + '</td>';
-                        tbody.appendChild(tr);
-                    });
-                })
-                .catch(function () {
-                    tbody.innerHTML = '<tr><td class="u-empty-cell text-danger" colspan="7">Failed to load batches. Please try again.</td></tr>';
+                    tr.innerHTML = '<td><strong>' + escapeBatchHtml(b.batch_number) + '</strong></td>' +
+                        '<td>' + sourceBadge + '</td>' +
+                        '<td><strong>' + Number(b.remaining_quantity).toLocaleString() + '</strong></td>' +
+                        '<td>' + expLabel + '</td>' +
+                        '<td>' + daysLabel + '</td>' +
+                        '<td><span class="overview-stock-status overview-stock-status--' + (b.status === 'Expired' ? 'expired' : (b.status === 'Active' ? 'available' : 'out')) + '">' + escapeBatchHtml(b.status) + '</span></td>' +
+                        '<td>' + actionHtml + '</td>';
+                    tbody.appendChild(tr);
                 });
-        });
+            })
+            .catch(function () {
+                tbody.innerHTML = '<tr><td class="u-empty-cell text-danger" colspan="7">Failed to load batches. Please try again.</td></tr>';
+            });
     });
 });
 </script>

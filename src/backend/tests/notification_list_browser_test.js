@@ -120,6 +120,8 @@ const query = sql => {
         await page.locator('#landing-login-password').fill(data.password);
         await Promise.all([page.waitForURL(u => !u.search.includes('login=1')), page.getByRole('button', {name: 'Log in', exact: true}).click()]);
         await page.goto(url);
+        assert.equal(await page.getByRole('link', {name: 'History', exact: true}).count(), 0, 'Notifications has no History shortcut');
+        assert.ok(await page.getByRole('heading', {name: 'History', exact: true}).isVisible(), 'The History section remains visible');
         await page.goto(url + '?view=resolved');
         assert.equal(await page.locator('.notification-item').filter({hasText: 'Resolved notice'}).count(), 3, 'Resolved history retains completed updates');
         assert.equal(await page.locator('.notification-item.unread').count(), 0);
@@ -479,6 +481,51 @@ const query = sql => {
         await submit(page.getByRole('button', {name: 'Mark all as read', exact: true}));
         assert.equal(await user3Unread(), user3Before, 'Bulk read never touches another account\'s unread rows');
         assert.equal(Number((await query("SELECT COUNT(*) AS c FROM notifications WHERE user_id = 1 AND workspace = 'admin' AND is_read = 0"))[0].c), 0, 'Own Workspace unread work is still cleared');
+
+        await page.goto(origin + '/components/auth/logout.php');
+        await login('theme_inventory_manager');
+        query("UPDATE inventory SET quantity_on_hand = 0 WHERE product_id = 1013");
+        query("UPDATE notifications SET title = 'Out of stock: Notice 13', message = 'Current: 0, Threshold: 5' WHERE notification_id = 13");
+        query("UPDATE notifications SET message = 'Current: 0.00, Threshold: 5' WHERE notification_id = 12");
+        await page.goto(url);
+        await page.getByLabel('Category').selectOption({label: 'Out of stock'});
+        await submit(page.getByRole('button', {name: 'Apply Filter', exact: true}));
+        assert.deepEqual(await page.locator('.notification-content h2').allTextContents(), ['Notice 13', 'Notice 12']);
+        assert.match(await page.locator('.notification-more').innerText(), /Showing 2 of 2/);
+        await page.getByLabel('Category').selectOption({label: 'Low stock'});
+        await submit(page.getByRole('button', {name: 'Apply Filter', exact: true}));
+        assert.equal(await page.getByRole('heading', {name: 'Notice 13', exact: true}).count(), 0);
+
+        await page.goto(url + '?category=out_of_stock');
+        const stockout = page.getByRole('article').filter({has: page.getByRole('heading', {name: 'Notice 13', exact: true})});
+        const badge = stockout.getByText(/^Out of stock(?: · Unread)?$/);
+        const name = stockout.getByRole('button', {name: 'Notice 13', exact: true});
+        const color = locator => locator.evaluate(element => getComputedStyle(element).color);
+        const stockoutDesktop = {width: 1280, height: 900};
+        const colors = [];
+        for (const [theme, viewport] of [['light', stockoutDesktop], ['dark', {width: 390, height: 844}]]) {
+            await page.setViewportSize(viewport);
+            await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
+            colors.push(await color(badge));
+            await stockout.screenshot({path: path.join(output, `stockout-${theme}.png`)});
+        }
+        await page.setViewportSize(stockoutDesktop);
+        await page.evaluate(() => document.documentElement.dataset.theme = 'light');
+        await page.mouse.move(0, 0);
+        const nameColor = await color(name);
+        await name.hover();
+        assert.deepEqual([...colors, await color(name)], ['rgb(153, 27, 27)', 'rgb(252, 165, 165)', nameColor],
+            'Stockout badge is red in both themes and the product name keeps its color on hover');
+        await badge.scrollIntoViewIfNeeded();
+        const badgeBounds = await badge.boundingBox();
+        await Promise.all([
+            page.waitForURL('**/components/inventory_management/products.php?*'),
+            page.mouse.click(badgeBounds.x + badgeBounds.width / 2, badgeBounds.y + badgeBounds.height / 2),
+        ]);
+        await page.waitForFunction(() => document.getElementById('product-search')?.value === 'NOTICE-13');
+        assert.equal(await page.getByText('Notice 13', {exact: true}).isVisible(), true);
+        assert.equal(await page.getByText('Notice 12', {exact: true}).isVisible(), false);
+
         console.log('Notification list: passed; screenshots ' + output);
     } finally {
         if (browser) await browser.close();

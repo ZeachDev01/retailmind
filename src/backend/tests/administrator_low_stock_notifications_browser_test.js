@@ -126,13 +126,12 @@ const query = sql => {
         await page.locator('#landing-login-username').fill('theme_inventory_manager');
         await page.locator('#landing-login-password').fill(data.password);
         await Promise.all([page.waitForURL(u => !u.search.includes('login=1')), page.getByRole('button', {name: 'Log in', exact: true}).click()]);
-        await page.goto(url + '?category=low_stock&view=unread&batch=10');
+        await page.goto(url + '?view=unread&batch=10');
         const inventoryStock = page.locator('.notification-item[data-notification-type="low_stock"]').filter({hasText: 'Theme Test Item'});
         assert.equal(await inventoryStock.count(), 1, 'Partial replenishment keeps the Inventory Manager warning');
         fixture('workspace_receive_stock');
-        await page.goto(url + '?category=low_stock&view=unread&batch=10');
-        assert.equal(await inventoryStock.count(), 0, 'Successful Stock Receiving clears unread stock before any scheduled run');
         await page.goto(url + '?view=unread&batch=10');
+        assert.equal(await inventoryStock.count(), 0, 'Successful Stock Receiving clears unread stock before any scheduled run');
         await assertBells(Number(await page.locator('.notification-view-count').textContent()));
         assert.equal(await page.locator('.notification-required-item, .active-batch-reminders article').filter({hasText: 'Theme Test Item'}).count(), 0,
             'Recovered product has no active reminder after receiving');

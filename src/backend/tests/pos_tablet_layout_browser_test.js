@@ -28,6 +28,7 @@ const { chromium } = require('playwright');
             const skuInput = document.getElementById('sku-input');
             const quickCategoryFilters = document.getElementById('quick-category-filters');
             const quickProductGrid = document.getElementById('quick-product-grid');
+            ${between('const moreQuickProducts =', 'const quickGridToggle =')}
             const quickProducts = Array.from({length: 24}, (_, i) => ({product_id: i + 1, name: i ? 'Peanut Butter 340g' : 'Long Grain Rice 1kg', price: 125, quantity_on_hand: 50, sku: 'GROCERY-001', category_name: 'Grocery', ...(i === 0 ? {pack_size: 12, pack_price: 1400, sealed_packs: 4} : {})}));
             const quickProductById = new Map(quickProducts.map(p => [p.product_id, p]));
             const checkoutForm = document.getElementById('checkout-form');
