@@ -1679,13 +1679,13 @@ foreach ($products as $product) {
 </div>
 <div class="form-group" id="create-unit-lookup-field">
     <label for="create-barcode-input">Individual Item Barcode</label>
-    <input name="barcode" id="create-barcode-input" maxlength="50" autocomplete="off" spellcheck="false" aria-describedby="create-barcode-help">
+    <input name="barcode" id="create-barcode-input" maxlength="50" autocomplete="off" spellcheck="false" aria-describedby="create-barcode-help create-barcode-feedback">
     <small class="field-help" id="create-barcode-help">Leave blank to generate an internal barcode.</small>
-    <small class="field-error">This barcode is already used by another product.</small>
+    <small class="field-error">This barcode is already assigned to a Product.</small>
 </div>
 <div class="form-group" id="create-packaging-lookup-field" hidden>
     <label for="create-packaging-lookup-code">Packaging Barcode</label>
-    <input id="create-packaging-lookup-code" maxlength="80" autocomplete="off" spellcheck="false">
+    <input id="create-packaging-lookup-code" maxlength="80" autocomplete="off" spellcheck="false" aria-describedby="create-barcode-feedback">
 </div>
 <div class="product-create-lookup-actions">
     <button type="button" class="btn btn-quiet" id="create-barcode-lookup" data-url="<?= htmlspecialchars(app_url('components/barcodeScanner/apiScanner/product_code_lookup.php')) ?>">Look up</button>
@@ -3277,6 +3277,11 @@ foreach ($products as $product) {
             categoryError.focus();
         });
         const saveButton = document.getElementById('product-create-save');
+        let productSaveBusy = saveButton.disabled;
+        let productBarcodeConflict = false;
+        function syncProductSave() {
+            saveButton.disabled = productSaveBusy || productBarcodeConflict;
+        }
         const productCreationOrigin = addProductForm.elements.creation_origin.value;
         const unitSelects = addProductForm.querySelectorAll('[data-unit-field]');
         const costEntryMode = document.getElementById('create-cost-mode');
@@ -3483,7 +3488,15 @@ foreach ($products as $product) {
             const codes = ['create-barcode-input', 'create-receiving-barcode', 'create-pack-barcode'].map(id => document.getElementById(id));
             codes.forEach(field => {
                 const code = field.value.trim().toLowerCase();
-                field.setCustomValidity(!field.disabled && code && (existingBarcodes.has(code) || codes.some(other => other !== field && !other.disabled && other.value.trim().toLowerCase() === code)) ? 'Use a unique barcode.' : '');
+                let error = '';
+                if (!field.disabled && code) {
+                    if (existingBarcodes.has(code) || addProductForm.barcodeLookup?.isConflicting(field)) {
+                        error = 'This barcode is already assigned to a Product.';
+                    } else if (codes.some(other => other !== field && !other.disabled && other.value.trim().toLowerCase() === code)) {
+                        error = 'Use a different barcode for each package or individual item.';
+                    }
+                }
+                field.setCustomValidity(error);
             });
             const packPrice = document.getElementById('create-pack-price');
             packPrice.setCustomValidity(sellSealedPacks.checked && Number(packPrice.value) >= Number(document.getElementById('create-pack-size').value) * Number(selling.value) ? 'Pack price must be below buying its pieces separately.' : '');
@@ -3503,7 +3516,8 @@ foreach ($products as $product) {
                 RetailMindUI.toast('Review the highlighted fields before saving.', 'error');
                 return;
             }
-            saveButton.disabled = true;
+            productSaveBusy = true;
+            syncProductSave();
             saveButton.innerHTML = '<i class="bi bi-arrow-repeat" aria-hidden="true"></i> Saving...';
         });
 
@@ -3710,7 +3724,6 @@ foreach ($products as $product) {
             const id = addProductForm.elements.handoff_id.value;
             const csrf = addProductForm.elements.csrf_token.value;
             const receivingUrl = <?= json_encode(app_url('components/report/stock_receiving.php')) ?>;
-            const save = document.getElementById('product-create-save');
             const body = addProductForm.querySelector('.rm-modal-body');
             const error = document.getElementById('product-create-error');
             const reset = document.getElementById('product-create-reset');
@@ -3769,8 +3782,9 @@ foreach ($products as $product) {
                     showError('Check your connection and sign-in, then try Save Product again.');
                 }
                 saving = false;
-                save.disabled = false;
-                save.innerHTML = '<i class="bi bi-check2" aria-hidden="true"></i> Save Product';
+                productSaveBusy = false;
+                syncProductSave();
+                saveButton.innerHTML = '<i class="bi bi-check2" aria-hidden="true"></i> Save Product';
             });
             productModalOverlay.addEventListener('retailmind:overlayclose', async () => {
                 if (cancelling) return;
@@ -3834,7 +3848,8 @@ foreach ($products as $product) {
                     }
                     verified = true;
                     reset.disabled = false;
-                    save.disabled = false;
+                    productSaveBusy = false;
+                    syncProductSave();
                 } catch (_) {
                     handoffEditorReady = false;
                     body.inert = false;
@@ -3850,7 +3865,10 @@ foreach ($products as $product) {
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            addProductForm.barcodeLookup = window.RetailMindProductCreateBarcode?.init(addProductForm);
+            addProductForm.barcodeLookup = window.RetailMindProductCreateBarcode?.init(addProductForm, hasConflict => {
+                productBarcodeConflict = hasConflict;
+                syncProductSave();
+            });
         });
 
         let productKeyboardCode = '';

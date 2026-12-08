@@ -7,6 +7,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const duplicateMessage = 'This barcode is already assigned to a Product.';
 
 if (process.env.RUN_DB_TESTS !== '1') {
     console.log('Add Product barcode lookup: skipped (RUN_DB_TESTS=1 required)');
@@ -125,7 +126,8 @@ const fixture = action => {
             assert.equal(await dialog.getByLabel('Declared Size').inputValue(), '');
             const manage = feedback.getByRole('link', { name: 'Manage Product' });
             await manage.waitFor();
-            assert.match(await feedback.innerText(), /Theme Test Item.*Store SKU.*Active/s);
+            assert.equal(await feedback.innerText(), `${duplicateMessage}\nManage Product`);
+            assert.equal(await save.isDisabled(), true);
             if (process.env.IMPECCABLE_REVIEW_DIR) {
                 mkdirSync(process.env.IMPECCABLE_REVIEW_DIR, { recursive: true });
                 await page.screenshot({ path: path.join(process.env.IMPECCABLE_REVIEW_DIR, `add-product-barcode-${width}.png`) });
@@ -141,6 +143,7 @@ const fixture = action => {
             }
 
             await type.selectOption('pack_barcode');
+            assert.equal(await save.isDisabled(), true, 'Switching barcode types keeps earlier conflicts blocked');
             const packInput = dialog.getByLabel('Sales Pack Barcode', { exact: true });
             const wedge = page.waitForResponse(response => response.url().startsWith(lookupUrl));
             await packInput.pressSequentially('THEME-PACK');
@@ -148,6 +151,7 @@ const fixture = action => {
             assert.equal((await (await wedge).json()).matched_code_kind, 'pack_barcode');
             assert.equal(requests.at(-1).get('barcode_type'), 'pack_barcode');
             assert.equal(await dialog.locator('#create-pack-barcode').inputValue(), 'THEME-PACK');
+            assert.equal(await save.isDisabled(), true);
 
             await type.selectOption('case_barcode');
             const cartonInput = dialog.getByLabel('Receiving Carton Barcode', { exact: true });
@@ -157,6 +161,15 @@ const fixture = action => {
             assert.equal((await (await carton).json()).matched_code_kind, 'case_barcode');
             assert.equal(requests.at(-1).get('barcode_type'), 'case_barcode');
             assert.equal(await dialog.locator('#create-receiving-barcode').inputValue(), 'THEME-CASE');
+            await cartonInput.fill('');
+            await type.selectOption('pack_barcode');
+            await packInput.fill('');
+            assert.equal(await save.isDisabled(), true, 'The Individual Item still conflicts');
+            await type.selectOption('unit_barcode');
+            await unit.fill('');
+            await lookup.click();
+            await dialog.getByRole('button', { name: 'Keep entered details' }).click();
+            assert.equal(await save.isEnabled(), true, 'Removing all conflicting barcodes restores saving');
             assert.deepEqual(errors, []);
             await page.close();
         }
@@ -294,7 +307,8 @@ const fixture = action => {
         await manager.getByRole('button', { name: 'Look up', exact: true }).click();
         const inactive = manager.locator('#create-barcode-feedback');
         await inactive.getByRole('link', { name: 'Manage Product' }).waitFor();
-        assert.match(await inactive.innerText(), /Theme Test Item.*Individual Item.*Inactive/s);
+        assert.equal(await inactive.innerText(), `${duplicateMessage}\nManage Product`);
+        assert.equal(await manager.getByRole('button', { name: 'Save Product', exact: true }).isDisabled(), true);
         const unavailable = await manager.request.get(lookupUrl + '?code=THEME-BARCODE&context=receiving');
         const oldResult = await unavailable.json();
         assert.equal(oldResult.outcome, 'inactive');
@@ -304,7 +318,7 @@ const fixture = action => {
         await manager.getByLabel('Product Name').fill('Duplicate inactive barcode test');
         await manager.locator('#cost-price').fill('2');
         await manager.locator('#selling-price').fill('5');
-        await manager.getByRole('button', { name: 'Save Product', exact: true }).click();
+        await manager.locator('#add-product-form').evaluate(form => form.requestSubmit());
         await manager.locator('#create-barcode-input[aria-invalid="true"]').waitFor();
         assert.equal(await manager.locator('#create-barcode-input').getAttribute('aria-invalid'), 'true');
         await Promise.all([

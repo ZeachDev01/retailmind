@@ -441,6 +441,9 @@ _Avoid_: Selling unit, retail unit, loose unit
 **SKU**:
 The Store's internal code for identifying a Product. The SKU lets staff find the Product alongside its scannable barcodes.
 
+**Product Barcode**:
+A scannable code for an individual item, **Sales Pack**, or receiving carton. A new assignment must be unique across the **Store**'s Product Barcodes and **SKUs**, including those of inactive Products.
+
 **Barcode Lookup Suggestion**:
 Draft Product details found using a scanned barcode, such as name, brand, declared package size, front photo, and a suggested Store category. Before saving the Product, the Inventory Manager verifies the details against the physical item, chooses the Store category, and sets the prices.
 

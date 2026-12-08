@@ -1,7 +1,7 @@
 'use strict';
 
 window.RetailMindProductCreateBarcode = {
-    init(form) {
+    init(form, updateSaveConflict) {
         const control = id => form.querySelector('#' + id);
         const type = control('create-barcode-type');
         const unit = control('create-barcode-input');
@@ -14,8 +14,7 @@ window.RetailMindProductCreateBarcode = {
         const labels = {
             unit_barcode: 'Individual Item',
             pack_barcode: 'Sales Pack',
-            case_barcode: 'Receiving Carton',
-            sku: 'Store SKU'
+            case_barcode: 'Receiving Carton'
         };
         const detailPrompts = {
             pack_barcode: 'Enter the Sales Pack size and price.',
@@ -39,10 +38,30 @@ window.RetailMindProductCreateBarcode = {
         let catalogMatch;
         let requestId = 0;
         let burst;
+        const conflicts = new Map();
+        const codeKey = code => code.trim().toLowerCase();
+        const isConflicting = field => !field.disabled && conflicts.has(codeKey(field.value));
+
+        function showFeedback(message = '') {
+            const field = [fields[type.value], ...Object.values(fields)].find(isConflicting);
+            updateSaveConflict(!!field);
+            const text = field ? 'This barcode is already assigned to a Product.' : message;
+            const manageUrl = field ? conflicts.get(codeKey(field.value)) : null;
+            if (feedback.firstChild?.textContent === text && feedback.querySelector('a')?.getAttribute('href') === (manageUrl || undefined)) return;
+            feedback.textContent = text;
+            if (manageUrl) {
+                const link = document.createElement('a');
+                link.href = manageUrl;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.textContent = 'Manage Product';
+                feedback.append(document.createElement('br'), link);
+            }
+        }
 
         function clearFeedback() {
             requestId++;
-            feedback.textContent = '';
+            showFeedback();
         }
 
         function sync() {
@@ -187,7 +206,7 @@ window.RetailMindProductCreateBarcode = {
 
         keep.addEventListener('click', () => {
             change.hidden = true;
-            feedback.textContent = 'Current barcode kept.';
+            showFeedback('Current barcode kept.');
             if (catalogMatch) renderSuggestions(catalogMatch.product, false);
             unit.focus();
         });
@@ -219,15 +238,15 @@ window.RetailMindProductCreateBarcode = {
             if (catalog.status === 'found') {
                 catalogMatch = catalog;
                 providerValues.value = JSON.stringify({ ...readProviderValues(), barcode: code });
-                feedback.textContent = 'Open Food Facts match. Compare the details with the package.';
+                showFeedback('Open Food Facts match. Compare the details with the package.');
                 renderSuggestions(catalog.product);
                 form.dispatchEvent(new CustomEvent('product-create:catalog-match', {
                     detail: { barcode: code, product: catalog.product, source: catalog.source }
                 }));
             } else {
-                feedback.textContent = catalog.status === 'not_found'
+                showFeedback(catalog.status === 'not_found'
                     ? 'No catalog match. Continue entering product details.'
-                    : 'Open Food Facts is unavailable. Try again or continue entering product details.';
+                    : 'Open Food Facts is unavailable. Try again or continue entering product details.');
             }
         }
 
@@ -235,7 +254,7 @@ window.RetailMindProductCreateBarcode = {
             const maxLength = fields[kind].maxLength;
             if (!code || code.length > maxLength) {
                 clearFeedback();
-                feedback.textContent = `Scan a barcode of ${maxLength} characters or fewer.`;
+                showFeedback(`Scan a barcode of ${maxLength} characters or fewer.`);
                 return;
             }
             if (kind === 'unit_barcode') {
@@ -254,12 +273,12 @@ window.RetailMindProductCreateBarcode = {
             change.hidden = true;
             const current = ++requestId;
             if (!code || code.length > field.maxLength) {
-                feedback.textContent = code ? `Use ${field.maxLength} characters or fewer.` : 'Enter or scan a barcode to look it up.';
+                showFeedback(code ? `Use ${field.maxLength} characters or fewer.` : 'Enter or scan a barcode to look it up.');
                 (field === unit ? unit : packaging).focus();
                 return;
             }
             focusPackagingDetails(kind);
-            feedback.textContent = 'Checking Store products…';
+            showFeedback('Checking Store products…');
             try {
                 const url = new URL(lookupButton.dataset.url, window.location.href);
                 url.search = new URLSearchParams({ context: 'add_product', barcode_type: kind, code });
@@ -267,34 +286,29 @@ window.RetailMindProductCreateBarcode = {
                 const result = await response.json();
                 if (current !== requestId || type.value !== kind || field.value.trim() !== code) return;
                 if (!response.ok || !result.success) throw new Error('Store lookup failed');
-                if (result.outcome === 'match') {
-                    const product = result.product;
-                    const status = product.status === 'active' ? 'Active' : 'Inactive';
-                    feedback.textContent = `${product.product_name} · ${labels[result.matched_code_kind]} · ${status}`;
-                    if (product.manage_url) {
-                        const link = document.createElement('a');
-                        link.href = product.manage_url;
-                        link.target = '_blank';
-                        link.rel = 'noopener';
-                        link.textContent = 'Manage Product';
-                        feedback.append(document.createElement('br'), link);
-                    }
-                } else if (result.catalog) {
+                if (result.outcome === 'match' || result.outcome === 'ambiguous') {
+                    conflicts.set(codeKey(code), result.product?.manage_url);
+                    showFeedback();
+                    return;
+                }
+                conflicts.delete(codeKey(code));
+                if (result.catalog) {
                     showCatalog(code, result.catalog);
                 } else {
-                    feedback.textContent = result.outcome === 'ambiguous'
-                        ? 'This barcode matches more than one Store identifier. Check the Products list.'
-                        : `No Store product uses this code. ${detailPrompts[kind] ?? 'Continue entering product details.'}`;
+                    showFeedback(`No Store product uses this code. ${detailPrompts[kind] ?? 'Continue entering product details.'}`);
                 }
             } catch (_) {
                 if (current !== requestId) return;
-                feedback.textContent = navigator.onLine === false
+                showFeedback(navigator.onLine === false
                     ? 'You’re offline. Continue entering product details or retry when connected.'
-                    : 'Store lookup is unavailable. Try again or continue entering product details.';
+                    : 'Store lookup is unavailable. Try again or continue entering product details.');
             }
         }
 
         type.addEventListener('change', () => { change.hidden = true; clearFeedback(); sync(); });
+        sellingPacks.addEventListener('change', () => {
+            if (conflicts.size) showFeedback();
+        });
         cartonItemScan.addEventListener('click', () => {
             type.value = 'unit_barcode';
             type.dispatchEvent(new Event('change', { bubbles: true }));
@@ -323,6 +337,8 @@ window.RetailMindProductCreateBarcode = {
             if (field === fields[type.value]) {
                 clearFeedback();
                 sync();
+            } else if (Object.values(fields).includes(field) && conflicts.size) {
+                showFeedback();
             }
         });
         form.addEventListener('submit', event => {
@@ -335,6 +351,7 @@ window.RetailMindProductCreateBarcode = {
         form.addEventListener('reset', () => {
             providerValues.value = '';
             clearCatalog();
+            conflicts.clear();
             clearFeedback();
             change.hidden = true;
             queueMicrotask(() => {
@@ -381,6 +398,6 @@ window.RetailMindProductCreateBarcode = {
         });
         modal.addEventListener('retailmind:overlayopen', sync);
         sync();
-        return { lookup, sync, restoreBarcode };
+        return { lookup, sync, restoreBarcode, isConflicting };
     }
 };
