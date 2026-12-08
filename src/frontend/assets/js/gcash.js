@@ -272,7 +272,7 @@
         const str = String(val).trim();
         if (!/^[1-9]\d{0,6}$/.test(str)) return null;
         const n = Number(str);
-        if (!Number.isInteger(n) || n < 1 || n > 50000) return null;
+        if (!Number.isInteger(n) || n < 1 || n > 20000) return null;
         return n;
     }
 

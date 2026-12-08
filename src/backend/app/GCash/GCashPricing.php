@@ -87,7 +87,7 @@ final class GCashPricing
             throw new DomainException('Enter a whole-peso principal amount from 1 to 50,000.');
         }
         $val = (int)$str;
-        if ($val < 1 || $val > 50000) {
+        if ($val < 1 || $val > 20000) {
             throw new DomainException('Enter a whole-peso principal amount from 1 to 50,000.');
         }
         return $val;
@@ -95,7 +95,7 @@ final class GCashPricing
 
     public static function feeForPrincipal(int $principal): float
     {
-        if ($principal < 500) {
+        if ($principal < 100) {
             return 5.0;
         }
         if ($principal <= 1000) {
