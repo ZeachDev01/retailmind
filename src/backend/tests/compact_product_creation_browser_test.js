@@ -38,22 +38,32 @@ const fixture = action => {
             await page.locator('#landing-login-password').fill(data.password);
             await Promise.all([page.waitForURL(url => !url.search.includes('login=1')),page.getByRole('button',{name:'Log in',exact:true}).click()]);
             const products = origin + '/components/inventory_management/products.php';
+            const readProduct = (field, value) => page.evaluate(({field, value}) => {
+                const script = Array.from(document.scripts).find(entry => entry.textContent.includes('const catalogData = '));
+                const {fields, rows} = JSON.parse(script.textContent.match(/const catalogData = (.*);/)[1]);
+                const row = rows.find(row => row[fields.indexOf(field)] === value);
+                return row && Object.fromEntries(fields.map((key, index) => [key, row[index]]));
+            }, {field, value});
             await page.goto(products);
             await page.locator('#product-add-trigger').click(); await page.locator('#add-product-btn').click();
+            const skuField = page.getByLabel('SKU (optional)');
             for (const theme of ['light','dark']) {
                 await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
-                for (const id of ['product-name','product-category-search','product-base-unit','cost-price','selling-price','create-barcode-input']) assert.equal(await page.locator('#'+id).isVisible(),true,id+' visible');
+                for (const id of ['product-name','create-product-sku','product-category-search','product-base-unit','cost-price','selling-price','create-barcode-input']) assert.equal(await page.locator('#'+id).isVisible(),true,id+' visible');
                 assert.equal(await page.locator('#add-product-form .wizard-progress').count(),0);
                 assert.equal(await page.locator('#add-product-form [name="preferred_supplier"]').count(),0);
                 const geometry = await page.locator('#add-product-modal .rm-modal').evaluate(el => ({width:el.clientWidth,scroll:el.scrollWidth}));
                 assert(geometry.scroll <= geometry.width+1, JSON.stringify(geometry));
+                await skuField.scrollIntoViewIfNeeded();
                 await page.screenshot({path:path.join(require('node:os').tmpdir(),`rm-478-${width}-${theme}.png`)});
                 await page.locator('#create-opening-stock summary').focus();
                 await page.keyboard.press('Enter'); assert.equal(await page.locator('#initial-stock-quantity').isVisible(),true);
                 await page.keyboard.press('Enter');
             }
-            const name = 'Compact free product ' + width;
+            const name = width === 1440 ? 'Lucky Me Pancit Canton' : 'Lucky Me Pancit Canton 80 g';
+            const expectedSku = width === 1440 ? 'LM-PANCIT-CANTON-80G' : 'LM-PANCIT-CANTON-80G-02';
             await page.locator('#product-name').fill(name);
+            await page.locator('#product-declared-size').fill('80 g');
             const category = await page.locator('#product-category option').nth(1).textContent();
             await page.locator('#product-category-search').fill(category);
             await page.getByRole('option',{name:category,exact:true}).click();
@@ -77,9 +87,18 @@ const fixture = action => {
             await Promise.all([page.waitForURL(url => url.pathname.endsWith('/print_barcodes.php')),page.locator('#product-create-save').click()]);
             assert.match(page.url(),/autoprint=1/);
             await page.goto(products);
-            const saved = await page.evaluate(name => JSON.parse(Array.from(document.scripts).find(script => script.textContent.includes('const productData =')).textContent.match(/const productData = (.*);/)[1]).find(product => product.product_name===name),name);
+            const saved = await readProduct('sku', expectedSku);
+            assert.equal(saved?.product_name, name);
+            assert.equal(Number(saved.sku_follows_barcode), 0, 'A generated SKU remains independent of the barcode');
             assert.equal(Number(saved.quantity_on_hand),2); assert.equal(Number(saved.cost_price),0); assert.equal(Number(saved.cost_known),1);
             assert.match(saved.barcode,/^RM/); assert.equal(saved.status,'active');
+            const corrected = await page.request.post(products, { form: {
+                action: 'correct_barcode', csrf_token: await page.locator('#generate-barcode-form [name=csrf_token]').inputValue(),
+                product_id: saved.product_id, barcode_field: 'barcode', previous_barcode: saved.barcode, replacement_barcode: 'TEST-ITEM-' + width
+            }});
+            assert.equal((await corrected.json()).success, true, 'The generated SKU can keep its identity on barcode correction');
+            await page.reload();
+            assert.equal((await readProduct('product_id', saved.product_id)).sku, expectedSku);
             for (const field of ['initial_stock_quantity','starting_packs','starting_loose']) {
                 await page.goto(products+'?origin=receiving');
                 await page.locator('#receiving-product-note').waitFor();
@@ -96,14 +115,22 @@ const fixture = action => {
                 assert.equal(await page.evaluate(() => Array.from(document.querySelectorAll('.manage-product')).some(button => button.getAttribute('aria-label').startsWith('Manage Tampered'))),false);
             }
             await page.locator('#product-name').fill('Receiving zero stock '+width);
+            await skuField.fill(expectedSku.toLowerCase());
+            await Promise.all([page.waitForNavigation(), page.locator('#product-create-save').click()]);
+            await page.locator('#product-create-error').waitFor();
+            assert.match(await page.locator('#product-create-error').innerText(), /This SKU is already used/);
+            assert.equal(await skuField.inputValue(), expectedSku.toLowerCase(), 'SKU conflict retains the entered value for retry');
+            const manualSku = 'STORE-RECEIVING-' + width;
+            await skuField.fill(manualSku);
             await Promise.all([page.waitForNavigation(),page.locator('#product-create-save').click()]);
-            await page.waitForFunction(() => Array.from(document.scripts).some(script => script.textContent.includes('const productData =')));
-            const receivingProduct = await page.evaluate(name => JSON.parse(Array.from(document.scripts).find(script => script.textContent.includes('const productData =')).textContent.match(/const productData = (.*);/)[1]).find(product => product.product_name===name),'Receiving zero stock '+width);
+            await page.waitForFunction(() => Array.from(document.scripts).some(script => script.textContent.includes('const catalogData = ')));
+            const receivingProduct = await readProduct('product_name', 'Receiving zero stock ' + width);
             assert.equal(Number(receivingProduct.quantity_on_hand),0,'Receiving-origin creation saves no opening stock');
+            assert.equal(receivingProduct.sku, manualSku, 'An entered SKU is kept');
             assert.deepEqual(errors,[]);
             await context.close();
         }
-        console.log('Compact product creation: desktop/mobile, themes, keyboard, server bypass, zero cost, opening stock and printing passed');
+        console.log('Compact product creation: desktop/mobile, generated and manual SKUs, retry, barcode correction and opening stock passed');
     } finally {
         if (browser) await browser.close(); if (server) server.kill(); if (created) fixture('cleanup');
     }

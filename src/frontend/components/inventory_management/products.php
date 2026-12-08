@@ -336,6 +336,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'operation_token' => $_POST['operation_token'] ?? '',
                 'creation_origin' => $receivingOrigin ? 'receiving' : 'products',
                 'barcode' => $_POST['barcode'] ?? '',
+                ...array_intersect_key($_POST, ['sku' => true]),
                 'product_name' => $_POST['product_name'] ?? '',
                 'brand' => $_POST['brand'] ?? '',
                 'declared_size' => $_POST['declared_size'] ?? null,
@@ -418,7 +419,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $photoError = in_array($e->getMessage(), [PRODUCT_PHOTO_LIMIT_MESSAGE, PRODUCT_PHOTO_UPLOAD_MESSAGE, PRODUCT_PHOTO_SAVE_MESSAGE, PRODUCT_PHOTO_PROVIDER_MESSAGE], true);
             $alert = \App\Support\OperatorAlert::message($e, 'The product could not be saved. Check the details and try again. Tell your Administrator if this keeps happening.');
-            $retry = ['values' => array_intersect_key($_POST, array_flip(['operation_token', 'inventory_draft_id', 'creation_origin', 'product_name', 'declared_size', 'category_id', 'base_unit', 'cost_price', 'selling_price', 'barcode', 'cost_entry_mode', 'manual_cost_price', 'pack_cost', 'purchase_pack_size', 'pack_markup_percent', 'receiving_unit', 'units_per_package', 'case_barcode', 'sell_sealed_packs', 'pack_size', 'pack_price', 'pack_barcode', 'brand', 'parent_product_id', 'variant_label', 'catalog_photo', 'catalog_photo_barcode', 'catalog_photo_source', 'initial_stock_quantity', 'starting_packs', 'starting_loose', 'expiration_date', 'print_after_create', 'label_quantity', 'minimum_order_quantity', 'reorder_level', 'safety_stock', 'supplier_lead_time_days', 'warning_lead_time_days', 'supplier_pullout_eligible'])), 'error' => $alert . (!$photoError && !empty($_FILES['product_image']['name']) ? ' Choose your photo again if it was not restored.' : ''), 'photoError' => $photoError];
+            $retry = ['values' => array_intersect_key($_POST, array_flip(['operation_token', 'inventory_draft_id', 'creation_origin', 'product_name', 'declared_size', 'sku', 'category_id', 'base_unit', 'cost_price', 'selling_price', 'barcode', 'cost_entry_mode', 'manual_cost_price', 'pack_cost', 'purchase_pack_size', 'pack_markup_percent', 'receiving_unit', 'units_per_package', 'case_barcode', 'sell_sealed_packs', 'pack_size', 'pack_price', 'pack_barcode', 'brand', 'parent_product_id', 'variant_label', 'catalog_photo', 'catalog_photo_barcode', 'catalog_photo_source', 'initial_stock_quantity', 'starting_packs', 'starting_loose', 'expiration_date', 'print_after_create', 'label_quantity', 'minimum_order_quantity', 'reorder_level', 'safety_stock', 'supplier_lead_time_days', 'warning_lead_time_days', 'supplier_pullout_eligible'])), 'error' => $alert . (!$photoError && !empty($_FILES['product_image']['name']) ? ' Choose your photo again if it was not restored.' : ''), 'photoError' => $photoError];
             $catalogDetailValues = $_POST['catalog_detail_values'] ?? '';
             if (is_string($catalogDetailValues) && strlen($catalogDetailValues) <= 4096) {
                 $retry['values']['catalog_detail_values'] = $catalogDetailValues;
@@ -1735,6 +1736,11 @@ foreach ($products as $product) {
 <div class="form-grid">
 <div class="form-group full"><label for="product-name">Product Name *</label><input name="product_name" id="product-name" required maxlength="180" autocomplete="off"><small class="field-error">Enter a product name.</small></div>
 <div class="form-group full"><label for="product-declared-size">Declared Size</label><input name="declared_size" id="product-declared-size" maxlength="100" placeholder="e.g. 330 mL"></div>
+<div class="form-group full">
+    <label for="create-product-sku">SKU (optional)</label>
+    <input name="sku" id="create-product-sku" maxlength="50" autocomplete="off" spellcheck="false" aria-describedby="create-product-sku-help">
+    <small class="field-help" id="create-product-sku-help">Leave blank to generate a SKU from the product name and size.</small>
+</div>
 <div class="form-group"><label for="product-category">Category *</label><select data-search-dropdown name="category_id" id="product-category" aria-describedby="create-category-status" required>
                                     <option value="">Select category</option><?php foreach ($categories as $category): ?><option value="<?= (int)$category['category_id'] ?>"><?= htmlspecialchars($category['category_name']) ?></option><?php endforeach; ?>
                                 </select><small class="field-error">Select a category.</small>

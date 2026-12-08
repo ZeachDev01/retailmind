@@ -9,7 +9,7 @@ const navigation = fs.readFileSync('src/frontend/assets/js/page-navigation.js', 
 const css = fs.readFileSync('src/frontend/assets/css/page-navigation.css', 'utf8');
 const scanner = fs.readFileSync('src/frontend/assets/vendor/html5-qrcode/html5-qrcode.min.js', 'utf8');
 const render = (html, partial) => {
-    const result = spawnSync(php, ['src/backend/tests/support/navigation_response_fixture.php', partial ? '1' : ''], {input: html, encoding: 'utf8'});
+    const result = spawnSync(php, ['src/backend/tests/support/navigation_response_fixture.php', partial ? '1' : ''], {input: html, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024});
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
 };
@@ -42,6 +42,7 @@ const render = (html, partial) => {
             <form id="ajax-form" method="post"><button>Existing AJAX</button></form></${contentTag}>
             <div id="page-modal" class="rm-modal-overlay" aria-hidden="true">Modal ${req.url}</div></div>
             <script src="/scanner.js"></script><script>
+            /* ${req.url.startsWith('/second.php') ? 'x'.repeat(1_100_000) : ''} */
             const localValue = 'Working';
             function changeControl() { document.querySelector('#control').textContent = localValue; }
             document.addEventListener('test-page-handler', () => window.handlerCalls = (window.handlerCalls || 0) + 1);

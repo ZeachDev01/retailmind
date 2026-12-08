@@ -145,9 +145,15 @@ class ProductService
             if ($caseBarcode === $barcode) throw new RuntimeException('Case barcode must be distinct from piece barcode.');
         }
 
-        $sku = trim((string)($data['sku'] ?? ''));
-        $automaticSku = $sku === '';
-        if ($automaticSku) $sku = $barcode;
+        // Add Product sends a blank SKU to request generation; older callers omit the field.
+        $enteredSku = $data['sku'] ?? '';
+        if (!is_string($enteredSku) || mb_strlen(trim($enteredSku)) > 50) {
+            throw new RuntimeException('Enter a SKU of up to 50 characters.');
+        }
+        $sku = trim($enteredSku);
+        $generateSku = $sku === '' && isset($data['sku']);
+        $skuFollowsBarcode = $sku === '' && !isset($data['sku']);
+        if ($skuFollowsBarcode) $sku = $barcode;
 
         $packConfig = $this->validatePackConfiguration(
             $data,
@@ -245,8 +251,14 @@ class ProductService
         }
         try {
             // The Store write gate serializes checks across barcode columns and the ensuing insert.
-            foreach (array_unique(array_filter([$barcode, $sku, $caseBarcode, $packBarcode], static fn($code) => $code !== null && $code !== '')) as $code) {
+            $barcodes = array_filter([$barcode, $caseBarcode, $packBarcode], static fn($code) => $code !== null && $code !== '');
+            foreach ($barcodes as $code) {
                 $this->assertBarcodeAvailable($code);
+            }
+            if ($generateSku) {
+                $sku = $this->generateProductSku($productName, $declaredSize, $barcodes);
+            } elseif (!$skuFollowsBarcode && $this->identifierOwner($sku) !== false) {
+                throw new RuntimeException('This SKU is already used as a SKU or barcode. Enter a different SKU.');
             }
             $stmt = $this->pdo->prepare(
                 "INSERT INTO products (
@@ -299,7 +311,7 @@ class ProductService
                 $this->pdo->prepare('UPDATE products SET cost_known = ? WHERE product_id = ?')->execute([(int)($enteredCost !== null), $productId]);
             }
             if (isset($productColumns['sku_follows_barcode'])) {
-                $this->pdo->prepare('UPDATE products SET sku_follows_barcode = ? WHERE product_id = ?')->execute([(int)$automaticSku, $productId]);
+                $this->pdo->prepare('UPDATE products SET sku_follows_barcode = ? WHERE product_id = ?')->execute([(int)$skuFollowsBarcode, $productId]);
             }
             if ($caseBarcode !== '') $this->assertBarcodeAvailable($caseBarcode, $productId, ['case_barcode']);
             if ($packBarcode !== null) $this->assertBarcodeAvailable($packBarcode, $productId, ['pack_barcode']);
@@ -751,23 +763,29 @@ class ProductService
 
     public function assertBarcodeAvailable(string $barcode, ?int $productId = null, array $replacingFields = []): void
     {
+        $owner = $this->identifierOwner($barcode, $productId, $replacingFields);
+        if ($owner !== false) {
+            throw new RuntimeException($productId === $owner
+                ? 'That barcode matches another barcode or the SKU on this product.'
+                : 'That barcode is already assigned to another product.');
+        }
+    }
+
+    private function identifierOwner(string $code, ?int $productId = null, array $replacingFields = []): int|false
+    {
         $match = static fn(array $fields): string => implode(' OR ', array_map(static fn(string $field): string => "$field = ?", $fields));
         $fields = self::IDENTIFIER_FIELDS;
         $where = '(' . $match($fields) . ')';
-        $params = array_fill(0, count($fields), $barcode);
+        $params = array_fill(0, count($fields), $code);
         if ($productId !== null) {
             $otherFields = array_values(array_diff($fields, $replacingFields));
             $where = "($where AND product_id <> ?) OR (product_id = ? AND (" . $match($otherFields) . '))';
-            $params = array_merge($params, [$productId, $productId], array_fill(0, count($otherFields), $barcode));
+            $params = array_merge($params, [$productId, $productId], array_fill(0, count($otherFields), $code));
         }
         $stmt = $this->pdo->prepare("SELECT product_id FROM products WHERE $where LIMIT 1" . $this->rowLock());
         $stmt->execute($params);
         $owner = $stmt->fetchColumn();
-        if ($owner !== false) {
-            throw new RuntimeException($productId === (int)$owner
-                ? 'That barcode matches another barcode or the SKU on this product.'
-                : 'That barcode is already assigned to another product.');
-        }
+        return $owner === false ? false : (int)$owner;
     }
 
     public function correctProductBarcode(int $productId, array $data, int $userId): array
@@ -849,6 +867,34 @@ class ProductService
             }
             return ['product' => ['product_id' => $productId] + $after, 'notice' => $notice];
         });
+    }
+
+    private function generateProductSku(string $name, ?string $declaredSize, array $barcodes): string
+    {
+        $barcodes = array_map('mb_strtoupper', $barcodes);
+        $name = trim(preg_replace('/[^\pL\pN]+/u', '-', mb_strtoupper($name)), '-');
+        $size = trim(preg_replace('/[^\pL\pN.]+/u', '', mb_strtoupper($declaredSize ?? '')), '.');
+        if ($size !== '') {
+            $sizeInName = implode('-?', array_map(static fn(string $char): string => $char === '.' ? '-' : preg_quote($char, '/'), mb_str_split($size)));
+            $name = preg_replace('/(?:^|-)' . $sizeInName . '$/u', '', $name);
+        }
+
+        $words = explode('-', $name);
+        if (count($words) >= 3 && preg_match('/^\pL+$/u', $words[0]) && preg_match('/^\pL{1,2}$/u', $words[1])) {
+            $words[0] = mb_substr($words[0], 0, 1) . mb_substr($words[1], 0, 1);
+            array_splice($words, 1, 1);
+        }
+        $name = rtrim(mb_substr(implode('-', $words), 0, 32), '-');
+        if ($name === '') $name = 'PRODUCT';
+        $base = $size === '' ? $name : $name . '-' . mb_substr($size, 0, 12);
+
+        for ($number = 1; ; $number++) {
+            $suffix = $number === 1 ? '' : '-' . str_pad((string)$number, 2, '0', STR_PAD_LEFT);
+            $sku = mb_substr($base, 0, 50 - strlen($suffix)) . $suffix;
+            if (!in_array($sku, $barcodes, true) && $this->identifierOwner($sku) === false) {
+                return $sku;
+            }
+        }
     }
 
     public function generateUniqueInternalBarcode(): string
