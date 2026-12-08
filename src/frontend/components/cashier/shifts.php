@@ -219,8 +219,12 @@ $shiftTasksUrl = app_url('components/cashier/shifts.php?' . http_build_query(['t
                 </div>
             </div>
             <?php if ($error !== ''): ?><div class="message error" role="alert"><?= htmlspecialchars($error) ?></div><?php endif; ?>
-            <?php foreach ([[$message, 'success'], [$error, 'error']] as [$notice, $noticeType]): ?>
-                <?php if ($notice !== ''): ?><script>RetailMindUI.toast(<?= json_encode($notice, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, <?= json_encode($noticeType) ?>, undefined, 4300);</script><?php endif; ?>
+            <?php $registerReady = isset($shiftId); ?>
+            <?php foreach ([
+                [$message, 'success', $registerReady ? 'Register ready' : null, $registerReady ? 3000 : 4300],
+                [$error, 'error', null, 4300],
+            ] as [$notice, $noticeType, $noticeTitle, $noticeDuration]): ?>
+                <?php if ($notice !== ''): ?><script>RetailMindUI.toast(<?= json_encode($notice, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, <?= json_encode($noticeType) ?>, <?= json_encode($noticeTitle) ?>, <?= $noticeDuration ?>);</script><?php endif; ?>
             <?php endforeach; ?>
             <?php if ($ownRegisterLocked): ?>
                 <div class="workflow-notice" role="note" data-rm-alert-processed="1">

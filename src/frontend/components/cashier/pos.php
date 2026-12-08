@@ -39,7 +39,7 @@ if (($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['recover_checkout']))
         $cancelled = !empty($saved['cancelled']);
         if ($cancelled) $saved = null;
         if ($saved !== null) $_SESSION['completed_checkout_sale'] = (int)$saved['sale_id'];
-        echo json_encode(['cancelled' => $cancelled, 'sale' => $saved, 'receipt_url' => $saved === null ? null : app_url('components/cashier/pos.php?sale_id=' . $saved['sale_id'] . '&checkout=complete')], JSON_THROW_ON_ERROR);
+        echo json_encode(['cancelled' => $cancelled, 'sale' => $saved, 'receipt_url' => $saved === null ? null : app_url('components/cashier/pos.php?sale_id=' . $saved['sale_id'] . '&checkout=complete&recovered=1')], JSON_THROW_ON_ERROR);
     } catch (Throwable $e) {
         http_response_code(409);
         echo json_encode(['message' => \App\Support\OperatorAlert::message($e, 'Checkout recovery is unavailable. Retry recovery before collecting another payment.')]);
@@ -449,6 +449,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
         }
         // Ticket #89: the active workspace is passed explicitly so the service,
         // not the account's stored role, decides who may sell.
+        $autoPrintRequested = ($_POST['auto_print_receipt'] ?? '') === '1'
+            && $attemptToken !== '' && !is_remote_request()
+            && $salesWorkflowService->recoverAttempt($attemptToken, $cashierId, $actorRole) === null;
         $result = $salesWorkflowService->checkout($cart, $cashierId, $actorRole, $payment_method, $paymentDetails);
         $_SESSION['completed_checkout_sale'] = (int)$result['sale_id'];
         $receiptUrl = app_url('components/cashier/pos.php?sale_id=' . $result['sale_id'] . '&checkout=complete');
@@ -462,6 +465,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
             exit;
         }
 
+        if ($autoPrintRequested) {
+            $_SESSION['pos_auto_print_sale'] = (int)$result['sale_id'];
+            $receiptUrl .= '&print_receipt=1';
+        }
         header('Location: ' . $receiptUrl);
         exit;
     } catch (StockConflictException $e) {
@@ -498,6 +505,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
 }
 
 require __DIR__ . '/../../../backend/app/Views/sale_receipt_support.php';
+$showPaymentCompleted = $announcePayment && $selected_sale && ($_GET['recovered'] ?? '') !== '1';
+$autoPrintSale = false;
+if ($checkoutCompleted && (int)($_SESSION['pos_auto_print_sale'] ?? 0) === $sale_id) {
+    unset($_SESSION['pos_auto_print_sale']);
+    $autoPrintSale = ($_GET['print_receipt'] ?? '') === '1' && !is_remote_request();
+}
 
 require_once __DIR__ . '/../../../backend/app/Services/PhilippineTime.php';
 $todayManila = \App\Services\PhilippineTime::today();
@@ -590,9 +603,6 @@ $quickCategoryIcon = static function (string $categoryName): string {
                 </div>
             </section>
         <?php else: ?>
-        <?php if ($posShiftOpen): ?>
-            <script>RetailMindUI.toast(<?= json_encode('Register: ' . ($openShift['register_name'] ?? 'Unassigned') . ' · Shift #' . (int)$openShift['shift_id'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>, 'info', 'Register ready', 3000);</script>
-        <?php endif; ?>
         <?php if (!$posShiftOpen): ?>
             <div class="workflow-notice" role="note" data-rm-alert-processed="1">
                 <div>
@@ -1979,6 +1989,9 @@ async function checkoutNow() {
         </div>
         <div class="review-total" role="group" aria-label="Total due"><span>Total due: </span><strong>₱${money(quote.total)}</strong></div>
         ${paymentLine}
+        <?php if (!is_remote_request()): ?>
+        <label><input type="checkbox" name="auto_print_receipt" value="1" form="checkout-form" autocomplete="off"> Auto-print receipt</label>
+        <?php endif; ?>
     `;
     RetailMindUI.openOverlay(checkoutModal);
     updateReviewedPayment();
@@ -2471,7 +2484,7 @@ function resetKeyboardBarcode() {
     keyboardBarcode = '';
     keyboardBarcodeAt = 0;
 }
-const posOpenDialogSelector = 'dialog[open], .checkout-modal.open, [aria-modal="true"].open, .swal2-container';
+const posOpenDialogSelector = 'dialog[open], .checkout-modal.open, [aria-modal="true"].open, .swal2-container:has(.swal2-popup:not(.swal2-toast))';
 document.addEventListener('keydown', event => {
     const editing = event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]');
     const dialogOpen = document.querySelector(posOpenDialogSelector);

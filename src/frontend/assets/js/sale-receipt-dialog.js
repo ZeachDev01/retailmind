@@ -1,6 +1,6 @@
 /* Native dialog supplies modal focus containment and inert background. Reads only saved receipts. */
 (function () {
-    function initialize() {
+    async function initialize() {
         const dialog = document.getElementById('receiptModal');
         if (!dialog) return;
         const content = document.getElementById('receiptContent');
@@ -38,17 +38,20 @@
             }
         });
         dialog.addEventListener('cancel', () => pending?.abort());
+        function clearReceiptUrl() {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('checkout');
+            url.searchParams.delete('recovered');
+            url.searchParams.delete('print_receipt');
+            url.searchParams.delete(dialog.dataset.receiptParam || 'sale_id');
+            if (window.location.protocol.startsWith('http')) history.replaceState(null, '', url);
+        }
         dialog.addEventListener('close', () => {
             window.RetailMindUI?.syncScrollLock?.();
             const warning = dialog.querySelector('.theme-save-alert');
             if (warning) document.body.append(warning);
             returnFocus?.focus({preventScroll: true});
-            // Refreshing a historical view must never repeat a payment announcement.
-            const url = new URL(window.location.href);
-            url.searchParams.delete('checkout');
-            url.searchParams.delete('print_receipt');
-            url.searchParams.delete(dialog.dataset.receiptParam || 'sale_id');
-            if (window.location.protocol.startsWith('http')) history.replaceState(null, '', url);
+            clearReceiptUrl();
         });
         window.closeReceiptModal = close;
         window.viewReceipt = async function (saleId, trigger) {
@@ -81,7 +84,24 @@
                 if (window.RetailMindUI) RetailMindUI.toast(easy + detail, 'error');
             }
         };
-        if (dialog.dataset.initialReceipt === '1') open();
+        if (dialog.dataset.paymentCompleted === '1') {
+            clearReceiptUrl();
+            let icon = 'success';
+            let text;
+            if (dialog.dataset.autoPrint === '1') {
+                const printStarted = await window.printReceiptSection(content.querySelector('.receipt-actions button'), {showError: false});
+                if (printStarted) {
+                    text = 'Receipt sent for printing';
+                } else {
+                    icon = 'warning';
+                    text = 'Printing could not start. Open the saved receipt and use Print Receipt to try again.';
+                }
+            }
+            window.Swal.fire({toast: true, position: 'center', icon, text,
+                title: 'Payment completed', timer: 3000, showConfirmButton: false, hideClass: {popup: ''}});
+        } else if (dialog.dataset.initialReceipt === '1') {
+            open();
+        }
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize);
     else initialize();

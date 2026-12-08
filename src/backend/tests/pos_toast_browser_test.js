@@ -1,10 +1,17 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 const source = fs.readFileSync('src/frontend/components/cashier/pos.php', 'utf8');
+const shiftFixture = 'src/backend/tests/support/drawer_movement_fixture.php';
 
 (async () => {
+    assert.doesNotMatch(source, /Register ready/, 'Loading POS with an open shift must not show Register ready');
+    const renderShifts = (...args) => execFileSync(process.env.PHP_BINARY || 'php', [shiftFixture, ...args], { encoding: 'utf8' });
+    assert.doesNotMatch(renderShifts(), /Register ready/, 'Refreshing Cashier Shifts must not show Register ready');
+    const registerToast = renderShifts('--opened').match(/<script>(RetailMindUI\.toast\([^\r\n]*"Register ready"[^\r\n]*\);)<\/script>/);
+    assert.ok(registerToast, 'Opening a shift renders a Register ready toast');
     const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
     try {
         const page = await browser.newPage();
@@ -12,11 +19,14 @@ const source = fs.readFileSync('src/frontend/components/cashier/pos.php', 'utf8'
         for (const file of ['style.css', 'cashier.css']) {
             await page.addStyleTag({ path: `src/frontend/assets/css/${file}` });
         }
+        // Use the full fixture viewport on browsers that reserve a scrollbar gutter.
+        await page.addStyleTag({ content: 'html { scrollbar-gutter: auto; }' });
         await page.addScriptTag({ path: 'src/frontend/assets/js/ui.js' });
-        const registerToast = source.match(/<script>(RetailMindUI\.toast\(<\?= json_encode\([^\r\n]*?\?>, 'info', 'Register ready', \d+\);)<\/script>/)[1];
         await page.clock.install();
         await page.clock.pauseAt(new Date());
-        await page.addScriptTag({ content: registerToast.replace(/<\?=[\s\S]*?\?>/, JSON.stringify('Register: 2nd Register · Shift #3243')) });
+        await page.addScriptTag({ content: registerToast[1] });
+        assert.equal(await page.locator('.rm-toast .rm-toast-copy strong').textContent(), 'Register ready');
+        assert.equal(await page.locator('.rm-toast .rm-toast-copy > span').textContent(), 'Shift #20 opened on Fixture Till.');
         await page.clock.runFor(2999);
         assert.equal(await page.locator('.rm-toast.show').count(), 1, 'Register ready remains visible before three seconds');
         await page.clock.runFor(1);

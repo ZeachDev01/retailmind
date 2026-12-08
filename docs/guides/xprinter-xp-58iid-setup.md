@@ -5,12 +5,13 @@
 - User-reported printer: Xprinter / Xinye XP-58IID, 58 mm paper.
 - Cashier device: Windows, Chrome or Edge.
 - Initial connection: USB. Bluetooth can be tested separately.
-- Default flow: complete checkout or refund, review the saved receipt, and print manually.
-- Sales, refunds, and GCash never print automatically. Click the saved receipt’s
-  Print button to print.
+- After checkout, the POS shows **Payment completed** for two seconds. Open the saved
+  receipt in **Receipt History** to print it manually.
+- Check **Auto-print receipt** in the payment review to print that Sale Receipt as soon as it is saved.
+  Refund and GCash Service Receipts use their saved receipt’s Print button.
 
 This uses the existing receipt flow and Register paper-width setting, with no direct
-device integration. See [manual receipt printing](../specs/opt-in-receipt-printing.md).
+device integration. See [POS receipt printing](../specs/opt-in-receipt-printing.md).
 
 ## Seamless printing on this cashier PC
 
@@ -52,9 +53,10 @@ the existing paper calibration. No driver or Register settings were changed.
 
 Test first by opening an existing saved receipt in the shortcut and clicking Print;
 this prints paper without creating a new sale. The click should send one job
-to the Windows default printer without another confirmation. Completing a sale,
-refund, or GCash exchange only opens the saved receipt; click Print when needed.
-Refresh/history do not print. A brief print-preview flash can occur.
+to the Windows default printer without another confirmation. For a sale with
+**Auto-print receipt** checked, completing payment sends that same print job.
+Recovery, refresh, and history use the saved receipt’s Print button.
+A brief print-preview flash can occur.
 
 To return to print confirmation, close the dedicated POS window and use normal
 Chrome, or remove `--kiosk-printing` from the shortcut's Properties before reopening

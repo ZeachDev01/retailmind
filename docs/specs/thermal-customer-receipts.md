@@ -1,8 +1,7 @@
 # Thermal Sale and Refund Receipts
 
-Printing update, 2026-10-24: [opt-in receipt printing](opt-in-receipt-printing.md)
-supersedes this specification's manual-only printing requirement. Direct device
-integration, ESC/POS, feed, drawer, and cutter control remain outside scope.
+Printing update, 2026-12-08: [POS receipt printing](opt-in-receipt-printing.md)
+adds optional per-sale printing at checkout. Refund receipts use manual printing.
 
 ## Problem Statement
 

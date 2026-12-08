@@ -20,11 +20,11 @@
     }
 
     window.addEventListener('afterprint', clearPrintCopy);
-    window.printReceiptSection = async function (trigger) {
+    window.printReceiptSection = async function (trigger, {showError = true} = {}) {
         const receipt = trigger
             ? trigger.closest('.receipt-container')?.querySelector('.receipt-print-area')
             : document.querySelector('.receipt-print-area');
-        if (!receipt) return;
+        if (!receipt) return false;
 
         clearPrintCopy();
         printRoot = document.createElement('div');
@@ -37,12 +37,16 @@
         try {
             const images = [...copy.querySelectorAll('img')];
             if (images.length) await Promise.all(images.map(image => image.decode()));
-            if (printRoot !== copy || !copy.isConnected) return;
+            if (printRoot !== copy || !copy.isConnected) return false;
             window.print();
+            return true;
         } catch (error) {
-            if (printRoot !== copy) return;
+            if (printRoot !== copy) return false;
             clearPrintCopy();
-            window.RetailMindUI?.toast('Receipt saved. Printing could not start. Use the receipt’s Print button to try again.', 'error');
+            if (showError) {
+                window.RetailMindUI?.toast('Receipt saved. Printing could not start. Open the saved receipt and use Print Receipt to try again.', 'error');
+            }
+            return false;
         }
     };
     window.exportReceiptPdf = window.printReceiptSection;

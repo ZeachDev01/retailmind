@@ -1,18 +1,18 @@
-# Manual receipt printing
+# POS receipt printing
 
-Updated 2026-11-12: automatic receipt printing is removed. This restores manual printing in
-[ADR-0006](../adr/0006-preserve-customer-receipt-details.md),
-[thermal receipts](thermal-customer-receipts.md), and
-[refund completion](show-receipt-after-refund.md).
+Updated 2026-12-08: automatic printing is available per sale at the local Point of Sale.
 
-- Sale, refund, and GCash confirmations offer no automatic-print option.
-- Successful completion opens the saved receipt. Only clicking its Print button
-  starts printing through the existing receipt print function.
-- Refresh, receipt history, and closing/reopening the receipt do not automatically
-  print. Manual Print remains available for retries, cancellation, or paper problems.
+- **Review sale before payment** offers **Auto-print receipt**, unchecked each time
+  the review opens. It works for Cash, Card, and E-Wallet sales.
+- Successful checkout shows **Payment completed** for three seconds and returns to
+  the POS. If the cashier checked the box, the app starts printing the saved receipt
+  once and includes the print status in the same notification. Failed checkouts do not print.
+- Checkout recovery, refresh, and Receipt History use manual printing. Refund and
+  GCash Service Receipts also use manual printing.
+- **Print Receipt** remains available for retries, cancellation, or paper problems.
 - Printing uses the current Register's 58/80 mm width. Printing failures never undo
   payment or refund; operators must reprint the saved receipt rather than repeat it.
-- On a cashier PC configured for silent browser printing, clicking Print sends the receipt
+- On a cashier PC configured for silent browser printing, either Print action sends the receipt
   to the default printer without confirmation. Otherwise the browser dialog opens.
   The website does not select or discover a printer or confirm physical output.
 

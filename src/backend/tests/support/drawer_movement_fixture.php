@@ -14,6 +14,10 @@ $message = $error = '';
 $ownRegisterLocked = false;
 $countPreview = $closedSummary = null;
 $openShift = ['shift_id'=>20, 'register_name'=>'Fixture Till', 'opened_at'=>'2026-10-01 08:00:00'];
+if (($argv[1] ?? '') === '--opened') {
+    $shiftId = $openShift['shift_id'];
+    $message = "Shift #{$shiftId} opened on Fixture Till.";
+}
 $summary = ['opening_cash'=>50, 'sale_count'=>1, 'refund_count'=>0, 'cash_sales'=>50, 'cash_in'=>100, 'safe_drop'=>50, 'calculated_expected_cash'=>150];
 if (($argv[1] ?? '') === '--refund') {
     $summary = ['opening_cash'=>0, 'sale_count'=>1, 'refund_count'=>2, 'cash_sales'=>71, 'cash_in'=>100, 'cash_refunds'=>60, 'ewallet_refunds'=>25, 'calculated_expected_cash'=>111];
