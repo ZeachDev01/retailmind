@@ -5,13 +5,13 @@
 - User-reported printer: Xprinter / Xinye XP-58IID, 58 mm paper.
 - Cashier device: Windows, Chrome or Edge.
 - Initial connection: USB. Bluetooth can be tested separately.
-- After checkout, the POS shows **Payment completed** for two seconds. Open the saved
-  receipt in **Receipt History** to print it manually.
-- Check **Auto-print receipt** in the payment review to print that Sale Receipt as soon as it is saved.
-  Refund and GCash Service Receipts use their saved receipt’s Print button.
+- Checkout shows a brief **Payment completed** notification. Open the saved receipt
+  in **Receipt History** to print it manually.
+- Check **Auto-print receipt** before completing a sale, GCash Cash In, GCash Cash Out,
+  or cash refund to print its saved receipt automatically.
 
-This uses the existing receipt flow and Register paper-width setting, with no direct
-device integration. See [POS receipt printing](../specs/opt-in-receipt-printing.md).
+This uses the existing receipt flow and Register paper-width setting.
+See [Cashier receipt printing](../specs/opt-in-receipt-printing.md).
 
 ## Seamless printing on this cashier PC
 
@@ -86,7 +86,7 @@ For Bluetooth, first verify that the particular unit supports it and can print a
 
 ## Verification status
 
-Automated checks cover manual-only sale/refund/GCash printing, manual retry,
+Automated checks cover manual sale, refund, and GCash receipt printing, manual retry,
 refresh/history, failed operations, and 58/80 mm receipt layouts. The shortcut's
 saved target and launch options were read back and verified. On 2026-11-12,
 the user confirmed that clicking Print Receipt through the dedicated RetailMind

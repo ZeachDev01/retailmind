@@ -1,14 +1,16 @@
-# POS receipt printing
+# Cashier receipt printing
 
-Updated 2026-12-08: automatic printing is available per sale at the local Point of Sale.
+Automatic receipt printing is available per transaction in the local Cashier workspace.
 
 - **Review sale before payment** offers **Auto-print receipt**, unchecked each time
   the review opens. It works for Cash, Card, and E-Wallet sales.
 - Successful checkout shows **Payment completed** for three seconds and returns to
   the POS. If the cashier checked the box, the app starts printing the saved receipt
   once and includes the print status in the same notification. Failed checkouts do not print.
-- Checkout recovery, refresh, and Receipt History use manual printing. Refund and
-  GCash Service Receipts also use manual printing.
+- Cash refund confirmation and GCash Cash In and Cash Out completion also offer
+  **Auto-print receipt**, unchecked by default. Printing starts once after the
+  transaction is saved.
+- Checkout recovery, refresh, and receipt history use manual printing.
 - **Print Receipt** remains available for retries, cancellation, or paper problems.
 - Printing uses the current Register's 58/80 mm width. Printing failures never undo
   payment or refund; operators must reprint the saved receipt rather than repeat it.
