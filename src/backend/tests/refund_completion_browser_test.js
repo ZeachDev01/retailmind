@@ -44,7 +44,14 @@ const { chromium } = require('playwright');
         const refundIds = [];
         const receipts = [];
         for (const [sale, quantity, amount] of [[saleId, 1, '25.00'], [saleId + 1, 1, '25.00'], [saleId + 1, 2, '50.00']]) {
-            await page.goto(`${origin}/components/cashier/refunds.php?sale_id=${sale}`);
+            const autoPrint = refundIds.length === 1;
+            await page.goto(`${origin}/components/cashier/refunds.php`);
+            await page.evaluate(() => { window.refundShell = window.RetailMindUI; });
+            await page.locator('#sale_id').fill(String(sale));
+            await page.getByRole('button', {name: 'Load sale'}).click();
+            await page.waitForURL(`**/refunds.php?sale_id=${sale}`);
+            assert.equal(await page.evaluate(() => window.refundShell === window.RetailMindUI && !!window.refundShell), true,
+                'loading the refund form retains the already loaded UI shell');
             const form = page.locator('.refund-sale .refund-form');
             await form.locator('input[name^="quantity"]').first().fill(String(quantity));
             await form.locator('select[name^="disposition"]').first().selectOption('damaged');
@@ -53,19 +60,55 @@ const { chromium } = require('playwright');
             await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
             assert.ok(await page.evaluate(() => window.scrollY) > 0, 'refund form is scrolled before submit');
             await form.getByRole('button', { name: 'Record refund', exact: true }).click();
-            assert.equal(await page.getByRole('checkbox', {name: 'Print receipt automatically'}).count(), 0);
-            for (const viewport of [1440, 390]) {
+            const confirm = page.getByRole('dialog', {name: 'Record refund'});
+            const checkbox = confirm.getByRole('checkbox', {name: 'Auto-print receipt'});
+            assert.equal(await checkbox.isChecked(), false, 'auto-print starts unchecked for every refund');
+            if (refundIds.length === 0) {
+                await checkbox.check();
+                await page.keyboard.press('Escape');
+                await confirm.waitFor({state: 'hidden'});
+                await form.getByRole('button', {name: 'Record refund', exact: true}).click();
+                assert.equal(await checkbox.isChecked(), false, 'canceling clears the choice');
+            }
+            for (const viewport of [1440, 390, 320]) {
                 await page.setViewportSize({width: viewport, height: 900});
                 if (refundIds.length === 0) await page.screenshot({path: path.join(output, `manual-print-refund-${viewport}.png`)});
-                assert.equal(await page.locator('[data-rm-confirm] .rm-modal').last().evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
+                assert.equal(await confirm.evaluate(el => el.scrollWidth > el.clientWidth + 1), false);
+                const shellControls = await page.locator('.global-notification-button:visible, .sidebar-brand:visible').evaluateAll(controls =>
+                    controls.map(control => {
+                        const {x, y, width, height} = control.getBoundingClientRect();
+                        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+                        return !!hit?.closest('#refund-confirm');
+                    }));
+                assert.ok(shellControls.length > 0 && shellControls.every(Boolean), 'the refund backdrop covers the top bar and sidebar');
             }
-            await page.locator('.rm-modal-overlay[data-rm-confirm] .rm-accept').click();
-            await page.waitForURL('**/refunds.php?refund_id=*');
+            if (autoPrint) await checkbox.check();
+            const saved = page.waitForResponse(response => response.request().method() === 'POST' && response.status() === 303);
+            await confirm.getByRole('button', {name: 'Record refund', exact: true}).click();
+            const refundId = Number(new URL((await saved).headers().location, origin).searchParams.get('refund_id'));
+            assert.ok(refundId > 0 && !refundIds.includes(refundId), 'each completion saves a distinct refund');
+            await page.locator('.cashier-payment-toast').getByText('Refund completed', {exact: true}).waitFor();
+            if (autoPrint) {
+                assert.equal(await page.locator('.cashier-payment-toast').getByText('Receipt sent for printing').isVisible(), true);
+                assert.equal(await page.locator('.receipt-print-root .receipt-print-area').getAttribute('data-paper-width-mm'), String(width));
+                await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+            }
+            assert.equal(await page.evaluate(() => window.printCalls), Number(autoPrint), 'only the opted-in refund prints');
+            assert.equal(await page.locator('#receiptModal[open]').count(), 0, 'completion shows the POS-style toast');
+            if (refundIds.length < 2) {
+                await page.setViewportSize({width: autoPrint ? 390 : 1440, height: 900});
+                await page.screenshot({path: path.join(output, `refund-success-${autoPrint ? 'auto' : 'manual'}.png`)});
+            }
+            await page.waitForURL('**/refunds.php');
+            await page.reload();
+            assert.equal(await page.evaluate(() => window.printCalls), 0, 'refresh never auto-prints');
+            await page.setViewportSize({width: 1280, height: 720});
+            await page.getByRole('link', {name: `Preview Refund Receipt #${refundId}`, exact: true}).click();
             await page.locator('#receiptModal[open]').waitFor();
             assert.equal(await receipt.getByRole('button', { name: 'Print to Store Printer', exact: true }).count(), 0,
                 'refund receipt offers browser printing only');
             assert.equal(await page.locator('#receiptModal[open]').count(), 1,
-                'successful refund opens the same receipt modal as POS checkout');
+                'history opens the shared receipt modal');
             assert.equal(await page.locator('#receiptModal').evaluate(el => el.matches(':modal')), true);
             assert.equal(await page.locator('#saleReceiptTitle').evaluate(el => document.activeElement === el), true,
                 'focus enters the refund receipt modal');
@@ -73,15 +116,8 @@ const { chromium } = require('playwright');
             const receiptBox = await receipt.boundingBox();
             assert.ok(receiptBox && receiptBox.y >= 0 && receiptBox.y < await page.evaluate(() => innerHeight),
                 'completed receipt is scrolled into view');
-            const refundId = Number(new URL(page.url()).searchParams.get('refund_id'));
-            assert.ok(refundId > 0 && !refundIds.includes(refundId), 'each completion opens a distinct saved receipt');
             refundIds.push(refundId);
             assert.equal(await receipt.isVisible(), true);
-            const completion = receipt.getByRole('status');
-            assert.equal(await completion.isVisible(), true, 'completed refund shows a success banner');
-            assert.ok((await completion.innerText()).includes('Refund completed'));
-            assert.ok((await completion.innerText()).includes(`Refund Receipt #${refundId} was saved successfully.`));
-            assert.ok((await completion.innerText()).includes(`Amount refunded\n₱${amount}`));
             const preview = receipt.locator('.receipt-print-area');
             const text = await preview.innerText();
             receipts.push(text);
@@ -95,7 +131,7 @@ const { chromium } = require('playwright');
             }
             assert.equal(await preview.getAttribute('data-paper-width-mm'), String(width));
             assert.ok(Math.abs(await preview.evaluate(el => el.getBoundingClientRect().width) - width * 96 / 25.4) < 1);
-            assert.equal(await page.evaluate(() => window.printCalls), 0, 'completion waits for Print Refund Receipt');
+            assert.equal(await page.evaluate(() => window.printCalls), 0, 'history waits for Print Refund Receipt');
             if (refundIds.length === 1) {
                 for (const viewport of [1440, 390]) {
                     await page.setViewportSize({ width: viewport, height: 900 });
@@ -128,7 +164,7 @@ const { chromium } = require('playwright');
             await page.reload();
             assert.equal(await page.locator('#receiptModal[open]').count(), 0, 'refresh keeps a dismissed receipt closed');
         }
-        // A completed refund must still reveal its receipt when a page script fails.
+        // A completed refund remains available in history when a page script fails.
         const failedSaleId = Number(process.argv[6]);
         await page.goto(`${origin}/components/cashier/refunds.php?sale_id=${failedSaleId}`);
         await page.locator('.main-content').waitFor();
@@ -140,14 +176,16 @@ const { chromium } = require('playwright');
         await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
         assert.ok(await page.evaluate(() => window.scrollY) > 0, 'refund form is scrolled before submit');
         await failedForm.getByRole('button', { name: 'Record refund', exact: true }).click();
-        await page.locator('.rm-modal-overlay[data-rm-confirm] .rm-accept').click();
+        await page.getByRole('dialog', {name: 'Record refund'}).getByRole('button', {name: 'Record refund'}).click();
         await page.waitForURL('**/refunds.php?refund_id=*');
         await page.locator('[data-navigation-status][role="alert"]').waitFor();
         assert.equal(await page.evaluate(() => window.scrollY), 0, 'committed receipt is revealed when a page script fails');
-        const failedBox = await receipt.boundingBox();
-        assert.ok(failedBox && failedBox.y >= 0 && failedBox.y < await page.evaluate(() => innerHeight),
-            'completed receipt stays in view when a page script fails');
+        const failedRefundId = new URL(page.url()).searchParams.get('refund_id');
+        const savedReceipt = page.getByRole('link', {name: `Preview Refund Receipt #${failedRefundId}`, exact: true});
+        assert.equal(await savedReceipt.isVisible(), true, 'saved receipt is available from history');
         await page.unroute('**/assets/js/sale-receipt.js*');
+        await savedReceipt.click();
+        await receipt.waitFor();
         // Each receipt names only its own refund and original sale; nothing cumulative.
         for (const [index, text] of receipts.entries()) {
             for (const [other, refundId] of refundIds.entries()) {

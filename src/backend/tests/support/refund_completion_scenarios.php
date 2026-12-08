@@ -1,8 +1,8 @@
 <?php
 // Reuse the running refund handler and its disposable database.
 $shifts->addDrawerMovement(1, 'cashier', 'cash_in', 250, 'additional_float');
-$pdo->exec("INSERT INTO products(product_id,sku,barcode,product_name,unit_price,cost_price,branch_id)
-    VALUES(30,'RETURNED','RETURNED','Returned item',25,10,1),(31,'KEPT','KEPT','Kept item',10,5,1)");
+$pdo->exec("INSERT INTO products(product_id,sku,barcode,product_name,unit_price,cost_price)
+    VALUES(30,'RETURNED','RETURNED','Returned item',25,10),(31,'KEPT','KEPT','Kept item',10,5)");
 $pdo->exec('INSERT INTO inventory(product_id,quantity_on_hand) VALUES(30,5),(31,5)');
 foreach ([80 => 30, 58 => 40] as $width => $saleId) {
     $partialSaleId = $saleId + 1;

@@ -12,7 +12,7 @@ try {
     $login = $pdo->prepare('INSERT INTO cashier_login_sessions (user_id,owner_hash,session_version,authenticated_at,last_activity)
         SELECT user_id, ?, session_version, ?, ? FROM users WHERE user_id IN (1,5)');
     $login->execute([hash('sha256', 'fixture-owner-token'), time(), time()]);
-    file_put_contents($router,'<?php require '.$bootstrap.'; $_ENV["DB_NAME"]='.$fixtureDatabase.'; App\Core\Session::start(); $_SESSION=["user_id"=>(int)($_SERVER["HTTP_X_FIXTURE_USER"]??1),"role"=>($_SERVER["HTTP_X_FIXTURE_WORKSPACE"]??"cashier"),"session_version"=>1,"csrf_token"=>"fixture-csrf","_cashier_login_token"=>"fixture-owner-token","_authenticated_at"=>time(),"_last_activity"=>time(),"_restore_epoch"=>App\Backup\RecoveryStore::epoch()]; require match (parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH)) {"/invoice", "/components/invoice/sales.php" => '.$storeEndpoint.', "/components/cashier/refund_corrections.php" => '.$legacyEndpoint.', default => '.$endpoint.'};');
+    file_put_contents($router,'<?php require '.$bootstrap.'; $_ENV["DB_NAME"]='.$fixtureDatabase.'; App\Core\Session::start(); $_SESSION=["user_id"=>(int)($_SERVER["HTTP_X_FIXTURE_USER"]??1),"role"=>($_SERVER["HTTP_X_FIXTURE_WORKSPACE"]??"cashier"),"session_version"=>1,"csrf_token"=>"fixture-csrf","_cashier_login_token"=>"fixture-owner-token","_authenticated_at"=>time(),"_last_activity"=>time(),"_restore_epoch"=>App\Backup\RecoveryStore::epoch()] + $_SESSION; require match (parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH)) {"/invoice", "/components/invoice/sales.php" => '.$storeEndpoint.', "/components/cashier/refund_corrections.php" => '.$legacyEndpoint.', default => '.$endpoint.'};');
     $socket=stream_socket_server('tcp://127.0.0.1:0',$errno,$error);
     $assert(is_resource($socket),'Reserve refund HTTP fixture port');
     $address=stream_socket_get_name($socket,false);fclose($socket);
@@ -30,6 +30,7 @@ try {
     require __DIR__.'/refund_return_condition_scenarios.php';
     [$status,$body]=$request(['sale_id'=>11],1,'cashier',false);
     $assert(str_contains($status,'200') && !str_contains($body,'Refund sale #11'),'Unapproved HTTP access exposes no other seller sale');
+    $assert(str_contains($body,'refund-supervisor-details'),'Supervisor lookup stays available after a failed sale lookup');
     $post=['csrf_token'=>'fixture-csrf','sale_id'=>11,'quantity'=>[11=>1],'disposition'=>[11=>'damaged'],'reason'=>'customer_return','approved_by'=>2,'cashier_id'=>3,'shift_id'=>2];
     $before=$snapshot();$request($post);
     $assert($snapshot()===$before,'Forged approver and actor IDs grant no refund');

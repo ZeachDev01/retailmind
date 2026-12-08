@@ -1,5 +1,61 @@
 /* Refund workspace styles do not affect printed customer receipts. */
 @media screen {
+    .cashier-refunds-page .refund-confirm-modal {
+        width: min(420px, calc(100% - 1.5rem));
+        margin: auto;
+        padding: 0;
+        border: 0;
+        color: var(--text);
+        transform: none;
+    }
+
+    .refund-confirm-modal:not([open]) {
+        display: none;
+    }
+
+    .refund-confirm-modal::backdrop {
+        background: rgba(15, 23, 42, .64);
+    }
+
+    @media (max-width: 760px) {
+        .cashier-refunds-page .refund-confirm-modal {
+            margin-block-end: .75rem;
+        }
+    }
+
+    .refund-confirm-modal .rm-modal-header {
+        align-items: center;
+    }
+
+    #refund-confirm-details {
+        margin: 0;
+    }
+
+    .refund-print-option {
+        display: flex;
+        align-items: center;
+        gap: .65rem;
+        min-height: 44px;
+        margin-top: .75rem;
+        padding: .5rem .75rem;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--theme-surface-soft);
+        cursor: pointer;
+    }
+
+    .refund-print-option input {
+        width: 1rem;
+        height: 1rem;
+        margin: 0;
+        accent-color: var(--primary);
+    }
+
+    .refund-print-option:focus-within {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+    }
+
     .cashier-refunds-page .dashboard-section {
         margin-bottom: 1.75rem;
         padding: 1.75rem;

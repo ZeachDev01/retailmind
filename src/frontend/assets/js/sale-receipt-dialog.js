@@ -43,6 +43,7 @@
             url.searchParams.delete('checkout');
             url.searchParams.delete('recovered');
             url.searchParams.delete('print_receipt');
+            url.searchParams.delete('refund_complete');
             url.searchParams.delete(dialog.dataset.receiptParam || 'sale_id');
             if (window.location.protocol.startsWith('http')) history.replaceState(null, '', url);
         }
@@ -54,6 +55,13 @@
             clearReceiptUrl();
         });
         window.closeReceiptModal = close;
+        async function loadReceipt(receiptId, signal) {
+            const url = new URL(dialog.dataset.receiptEndpoint, window.location.href);
+            url.searchParams.set(dialog.dataset.receiptParam || 'sale_id', Number(receiptId));
+            const response = await fetch(url, {signal, headers: {'Accept': 'text/html'}});
+            if (!response.ok || response.redirected) throw new Error('Receipt unavailable: ' + response.status);
+            return response.text();
+        }
         window.viewReceipt = async function (saleId, trigger) {
             pending?.abort();
             pending = new AbortController();
@@ -67,11 +75,7 @@
             content.appendChild(status);
             open(trigger || document.activeElement);
             try {
-                const url = new URL(dialog.dataset.receiptEndpoint, window.location.href);
-                url.searchParams.set(dialog.dataset.receiptParam || 'sale_id', Number(saleId));
-                const response = await fetch(url, {signal: request.signal, headers: {'Accept': 'text/html'}});
-                if (!response.ok || response.redirected) throw new Error('Receipt unavailable: ' + response.status);
-                const html = await response.text();
+                const html = await loadReceipt(saleId, request.signal);
                 if (pending !== request || !dialog.open) return;
                 content.innerHTML = html;
             } catch (error) {
@@ -84,12 +88,16 @@
                 if (window.RetailMindUI) RetailMindUI.toast(easy + detail, 'error');
             }
         };
-        if (dialog.dataset.paymentCompleted === '1') {
-            clearReceiptUrl();
+        async function showCompletion(completionTitle, print) {
             let icon = 'success';
             let text;
-            if (dialog.dataset.autoPrint === '1') {
-                const printStarted = await window.printReceiptSection(content.querySelector('.receipt-actions button'), {showError: false});
+            if (print) {
+                let printStarted = false;
+                try {
+                    printStarted = await print();
+                } catch (error) {
+                    console.error('Error loading the saved receipt for printing:', error);
+                }
                 if (printStarted) {
                     text = 'Receipt sent for printing';
                 } else {
@@ -97,8 +105,38 @@
                     text = 'Printing could not start. Open the saved receipt and use Print Receipt to try again.';
                 }
             }
-            window.Swal.fire({toast: true, position: 'center', icon, text,
-                title: 'Payment completed', timer: 3000, showConfirmButton: false, hideClass: {popup: ''}});
+            if (!dialog.isConnected) return;
+            if (!window.Swal) {
+                window.RetailMindUI?.toast(text || completionTitle, icon, text ? completionTitle : '');
+                return;
+            }
+            window.Swal.fire({
+                toast: true,
+                position: 'center',
+                customClass: {popup: 'cashier-payment-toast'},
+                icon,
+                iconHtml: icon === 'warning' ? '<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>'
+                    : '<i class="bi bi-check-lg" aria-hidden="true"></i>',
+                title: completionTitle,
+                text,
+                timer: icon === 'warning' ? 6000 : 3000,
+                showConfirmButton: false,
+                showClass: {popup: '', icon: ''},
+                hideClass: {popup: ''},
+            });
+        }
+        window.showReceiptCompletion = (completionTitle, receiptId) => showCompletion(completionTitle, receiptId ? async () => {
+            const receipt = document.createElement('template');
+            receipt.innerHTML = await loadReceipt(receiptId);
+            const button = receipt.content.querySelector('.receipt-actions button');
+            return button && dialog.isConnected && await window.printReceiptSection?.(button, {showError: false});
+        } : null);
+
+        const completionTitle = dialog.dataset.completionTitle || (dialog.dataset.paymentCompleted === '1' ? 'Payment completed' : '');
+        if (completionTitle && window.Swal) {
+            clearReceiptUrl();
+            await showCompletion(completionTitle, dialog.dataset.autoPrint === '1'
+                ? () => window.printReceiptSection?.(content.querySelector('.receipt-actions button'), {showError: false}) : null);
         } else if (dialog.dataset.initialReceipt === '1') {
             open();
         }

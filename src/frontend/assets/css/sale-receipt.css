@@ -56,6 +56,57 @@
 .sale-receipt-dialog :focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
 .receipt-dialog-status { padding: 1rem; }
 .sale-receipt-dialog[open] { top: var(--cashier-visible-top, 0px); bottom: auto; margin: 12px auto; max-height: calc(var(--cashier-visible-height, 100dvh) - 24px); }
+
+.swal2-toast.cashier-payment-toast {
+    width: max-content;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: .75rem;
+    padding: .875rem 1rem;
+    border: 1px solid var(--theme-border, #e5e7eb);
+    border-radius: 10px;
+    background: var(--theme-surface, #fff);
+    color: var(--theme-ink, #1f2937);
+    box-shadow: 0 4px 12px rgb(15 23 42 / 8%);
+    pointer-events: none;
+}
+
+.cashier-payment-toast .swal2-icon {
+    align-self: start;
+    width: 2rem;
+    min-width: 2rem;
+    height: 2rem;
+    margin: 0;
+    border: 0;
+    border-radius: 6px;
+    background: var(--theme-success-surface, #dcfce7);
+    color: var(--theme-success-text, #166534);
+    font-size: 1.125rem;
+}
+
+.cashier-payment-toast .swal2-icon.swal2-warning {
+    background: var(--theme-warning-surface, #fef3c7);
+    color: var(--theme-warning-text, #92400e);
+}
+
+.cashier-payment-toast .swal2-icon-content {
+    font-size: inherit;
+    line-height: 1;
+}
+
+.swal2-toast.cashier-payment-toast .swal2-title {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 650;
+    line-height: 2rem;
+}
+
+.swal2-toast.cashier-payment-toast .swal2-html-container {
+    margin: 0;
+    color: var(--theme-muted, #4b5563);
+    font-size: 1rem;
+    line-height: 1.4;
+}
+
 @media print {
     @page { size: auto; margin: 0; }
     /* A direct body child avoids modal height/overflow and shell positioning. */

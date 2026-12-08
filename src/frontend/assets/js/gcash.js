@@ -469,120 +469,95 @@
     el('confirm-wallet')?.addEventListener('change', updateSave);
     el('confirm-cash')?.addEventListener('change', updateSave);
 
-    if (el('complete-cash-in')) {
-        el('complete-cash-in').addEventListener('click', async () => {
-            if (saving) return;
-            const validPrincipal = validatePrincipal(el('amount').value);
-            if (!validPrincipal) {
-                notify('Enter a whole-peso amount from ₱1 to ₱50,000.', 'warning');
-                el('amount').focus();
-                return;
-            }
-            if (!el('confirm-wallet')?.checked || !el('confirm-cash')?.checked) {
-                notify('Confirm the wallet transfer and cash collected.', 'warning');
-                return;
-            }
-            saving = true;
-            updateSave();
-            try {
-                if (!await checkReference() || !el('form').reportValidity()) return;
-                const preview = calculatePreview('Cash-In', validPrincipal);
-                const body = {
-                    action: 'record_cash_in',
-                    outcome: 'Completed',
-                    principal: validPrincipal,
-                    reference: reference.value,
-                    confirmed_wallet: true,
-                    confirmed_cash: true,
-                    preview_fee: preview.fee,
-                    preview_counter_collect: preview.counterCollect,
-                    preview_wallet_transfer: preview.walletTransfer,
-                };
-                for (const input of el('form').elements) input.disabled = true;
-                const data = await request(null, body);
-                el('form').reset();
-                if (el('confirm-wallet')) el('confirm-wallet').checked = false;
-                if (el('confirm-cash')) el('confirm-cash').checked = false;
-                updatePreview();
-                duplicate = false;
-                scanStatus('Cash-In completed successfully.');
-                notify('Cash-In #' + data.id + ' completed.', 'success');
-                if (data.receipt_id) window.viewReceipt(data.receipt_id, el('amount'));
-                page = 1;
-            } catch (error) {
-                notify(error.message + ' If the connection dropped, check History before retrying.', 'error');
-            } finally {
-                saving = false;
-                if (currentSession?.is_controlling_cashier) {
-                    for (const input of el('form').elements) input.disabled = false;
-                }
-                updateSave();
-                updatePreview();
-            }
-            loadHistory();
-            loadSessionStatus();
+    const completeDialog = el('complete-dialog');
+    const completeForm = el('complete-form');
+    const fundsDialog = el('funds-dialog');
+    for (const [button, type] of [['complete-cash-in', 'Cash-In'], ['complete-cash-out', 'Cash-Out']]) {
+        el(button)?.addEventListener('click', () => {
+            if (saving || !el('form').reportValidity()) return;
+            completeForm.reset();
+            el('complete-title').textContent = 'Complete ' + type;
+            el('complete-summary').textContent = formatPhp(validatePrincipal(el('amount').value)) + ' · Ref ' + reference.value;
+            completeDialog.showModal();
+            window.RetailMindUI.syncScrollLock?.();
         });
     }
+    el('complete-cancel')?.addEventListener('click', () => completeDialog.close());
+    completeForm?.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (saving || !completeDialog.open) return;
+        const autoPrint = el('print-receipt')?.checked;
+        completeDialog.close();
+        const tillForm = el('form');
+        const type = el('type').value;
+        const isCashOut = type === 'Cash-Out';
+        const principal = validatePrincipal(el('amount').value);
+        if (!principal || !el('confirm-wallet').checked || !el('confirm-cash').checked) return;
+        const feeMethod = isCashOut ? (el('fee-method')?.value || 'Fee via GCash') : 'Fee in cash';
+        const preview = calculatePreview(type, principal, feeMethod);
 
-    if (el('complete-cash-out')) {
-        el('complete-cash-out').addEventListener('click', async () => {
-            if (saving) return;
-            const validPrincipal = validatePrincipal(el('amount').value);
-            if (!validPrincipal) {
-                notify('Enter a whole-peso amount from ₱1 to ₱50,000.', 'warning');
-                el('amount').focus();
-                return;
-            }
-            if (!el('confirm-wallet')?.checked || !el('confirm-cash')?.checked) {
-                notify('Confirm the wallet transfer and cash paid out.', 'warning');
-                return;
-            }
-            saving = true;
-            updateSave();
-            try {
-                if (!await checkReference() || !el('form').reportValidity()) return;
-                const feeMethod = el('fee-method')?.value || 'Fee via GCash';
-                const preview = calculatePreview('Cash-Out', validPrincipal, feeMethod);
-                const body = {
-                    action: 'record_cash_out',
-                    outcome: 'Completed',
-                    principal: validPrincipal,
+        saving = true;
+        updateSave();
+        let completed = false;
+        let fundsIssue;
+        try {
+            if (!tillForm.reportValidity()) return;
+            for (const input of tillForm.elements) input.disabled = true;
+            if (!await checkReference()) return;
+            const body = {
+                action: isCashOut ? 'record_cash_out' : 'record_cash_in',
+                outcome: 'Completed',
+                principal,
+                reference: reference.value,
+                confirmed_wallet: true,
+                confirmed_cash: true,
+                preview_fee: preview.fee,
+                preview_counter_collect: preview.counterCollect,
+                ...(isCashOut ? {
                     fee_method: feeMethod,
-                    reference: reference.value,
-                    confirmed_wallet: true,
-                    confirmed_cash: true,
-                    preview_fee: preview.fee,
                     preview_customer_transfer: preview.customerTransfer,
-                    preview_counter_collect: preview.counterCollect,
                     preview_cash_payout: preview.cashPayout,
                     net_service_cash: preview.netServiceCash,
                     net_wallet: preview.netWallet,
-                };
-                for (const input of el('form').elements) input.disabled = true;
-                const data = await request(null, body);
-                el('form').reset();
-                if (el('confirm-wallet')) el('confirm-wallet').checked = false;
-                if (el('confirm-cash')) el('confirm-cash').checked = false;
-                updatePreview();
-                duplicate = false;
-                scanStatus('Cash-Out completed successfully.');
-                notify('Cash-Out #' + data.id + ' completed.', 'success');
-                if (data.receipt_id) window.viewReceipt(data.receipt_id, el('amount'));
-                page = 1;
-            } catch (error) {
+                } : {preview_wallet_transfer: preview.walletTransfer}),
+            };
+            const data = await request(null, body);
+            completed = true;
+            tillForm.reset();
+            updatePreview();
+            duplicate = false;
+            scanStatus(type + ' completed.');
+            window.showReceiptCompletion(type + ' completed', autoPrint ? data.receipt_id : null);
+            page = 1;
+        } catch (error) {
+            fundsIssue = /^Insufficient (Store GCash wallet|service cash) balance\. Available: PHP (-?\d+\.\d{2}), required: PHP (\d+\.\d{2})\.$/.exec(error.message);
+            if (!fundsIssue) {
                 notify(error.message + ' If the connection dropped, check History before retrying.', 'error');
-            } finally {
-                saving = false;
-                if (currentSession?.is_controlling_cashier) {
-                    for (const input of el('form').elements) input.disabled = false;
-                }
-                updateSave();
-                updatePreview();
             }
-            loadHistory();
-            loadSessionStatus();
-        });
-    }
+        } finally {
+            saving = false;
+            if (currentSession?.is_controlling_cashier) {
+                for (const input of tillForm.elements) input.disabled = false;
+            }
+            updateSave();
+            updatePreview();
+            if (completed) el('amount').focus({preventScroll: true});
+        }
+        if (fundsIssue) {
+            const [, fund, available, required] = fundsIssue;
+            const availableBalance = Number(available);
+            el('funds-dialog-title').textContent = 'Insufficient ' + fund;
+            el('funds-dialog-summary').textContent = type + ' was not saved.';
+            el('funds-shortfall').textContent = formatPhp(Number(required) - availableBalance);
+            el('funds-available').textContent = formatPhp(availableBalance, availableBalance < 0);
+            el('funds-required').textContent = formatPhp(required);
+            el('amount').focus({preventScroll: true});
+            fundsDialog.showModal();
+            window.RetailMindUI.syncScrollLock?.();
+        }
+        loadHistory();
+        loadSessionStatus();
+    });
 
     let holdDraft = false;
     el('form').addEventListener('reset', () => {
@@ -1548,6 +1523,11 @@
         const returning = action === 'return';
         const hadMoney = resolveTx && (Number(resolveTx.service_cash_delta || 0) !== 0 || Number(resolveTx.wallet_delta || 0) !== 0);
         el('resolve-ref-group').hidden = action !== 'complete';
+        const printOption = el('resolve-print-option');
+        if (printOption) {
+            printOption.hidden = action !== 'complete';
+            if (printOption.hidden) el('resolve-print-receipt').checked = false;
+        }
         el('return-fields').hidden = !returning;
         el('resolve-form').elements.evidence.required = returning;
         const needsApproval = returning || (action === 'cancel' && hadMoney);
@@ -1562,6 +1542,8 @@
         if (!resolveTx) return;
         const form = el('resolve-form');
         const submitBtn = el('resolve-submit');
+        if (submitBtn.disabled) return;
+        const autoPrint = form.resolve_action.value === 'complete' && el('resolve-print-receipt')?.checked;
         submitBtn.disabled = true;
         try {
             const body = {
@@ -1581,10 +1563,13 @@
             };
             const result = await request(null, body);
             el('resolve-dialog').close();
-            notify(result.completed === false ? 'Partial return recorded. Exchange still pending.' : 'Transaction #' + resolveTx.transaction_id + ' updated.', 'success');
+            if (body.resolve_action === 'complete') {
+                window.showReceiptCompletion(resolveTx.transaction_type + ' completed', autoPrint ? result.receipt_id : null);
+            } else {
+                notify(result.completed === false ? 'Partial return recorded. Exchange still pending.' : 'Transaction #' + resolveTx.transaction_id + ' updated.', 'success');
+            }
             await loadSessionStatus();
             await loadHistory();
-            if (result.receipt_id) await window.viewReceipt(result.receipt_id, document.getElementById('tab-history'));
         } catch (err) {
             notify(err.message, 'error');
         } finally {

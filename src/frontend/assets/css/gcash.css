@@ -1598,6 +1598,11 @@ dialog[id^="gcash-"]::backdrop {
     background: rgba(15, 23, 42, 0.55);
 }
 
+#gcash-complete-dialog,
+#gcash-funds-dialog {
+    width: min(420px, calc(100% - 2rem));
+}
+
 #gcash-photo-dialog {
     width: min(960px, calc(100% - 2rem));
 }
@@ -1645,6 +1650,41 @@ dialog[id^="gcash-"]::backdrop {
     margin: 0;
     padding-top: 0.65rem;
     border-top: 1px solid var(--border);
+}
+
+#gcash-workspace #gcash-funds-dialog-title {
+    font-size: 1.25rem;
+}
+
+#gcash-workspace #gcash-funds-dialog-shortfall {
+    padding: 0.65rem 0.8rem;
+    border-radius: 10px;
+    background: var(--theme-warning-surface, #fef3c7);
+    color: var(--theme-warning-text, #92400e);
+    font-size: 1.125rem;
+    font-variant-numeric: tabular-nums;
+}
+
+#gcash-funds-dialog-shortfall i {
+    margin-inline-end: 0.4rem;
+}
+
+#gcash-funds-dialog-amounts {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0;
+}
+
+#gcash-funds-dialog-amounts div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+#gcash-funds-dialog-amounts dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
 }
 
 #gcash-workspace dialog textarea {

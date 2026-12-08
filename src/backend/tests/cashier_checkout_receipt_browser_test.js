@@ -107,17 +107,25 @@ const fixture = action => {
         const [paymentPage] = await Promise.all([waitForCompletedSale(), page.locator('#confirm-checkout-button').click()]);
         const attempt = new URLSearchParams((await paymentRequest).postData()).get('checkout_attempt');
         assert.equal(new URL(page.url()).pathname, '/components/cashier/pos.php', 'Payment stays in cashier POS');
-        const paymentToast = page.locator('.swal2-toast', {hasText: 'Payment completed'});
+        const paymentToast = page.locator('.swal2-toast.cashier-payment-toast', {hasText: 'Payment completed'});
         await paymentToast.waitFor();
-        await page.waitForFunction(() => {
-            const rect = document.querySelector('.swal2-toast')?.getBoundingClientRect();
-            return rect && Math.abs(rect.left + rect.width / 2 - window.innerWidth / 2) < 10
-                && Math.abs(rect.top + rect.height / 2 - window.innerHeight / 2) < 2;
+        const toastBounds = await paymentToast.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            return {
+                offsetX: Math.abs(rect.left + rect.width / 2 - window.innerWidth / 2),
+                offsetY: Math.abs(rect.top + rect.height / 2 - window.innerHeight / 2),
+                width: rect.width,
+                height: rect.height,
+            };
         });
+        assert.ok(toastBounds.offsetX < 10 && toastBounds.offsetY < 2 && toastBounds.width <= 360 && toastBounds.height < 76,
+            'Payment confirmation is compact and centered ' + JSON.stringify(toastBounds));
+        assert.equal(await paymentToast.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
         assert.equal(await page.evaluate(() => window.printCalls), 0, 'checkout waits for Print Receipt');
         assert.equal((await paymentToast.innerText()).trim(), 'Payment completed');
         assert.equal(await paymentToast.getByRole('button').count(), 0);
         assert.equal(await page.locator('#receiptModal[open]').count(), 0);
+        await page.locator('#rm-nav-progress').waitFor({state: 'hidden'});
         await page.screenshot({path: path.join(output, 'payment-completed.png')});
         const receiptUrl = paymentPage.url();
         assert.equal(await page.locator('#receiptsTable').count(), 0, 'Checkout does not show Receipt History');
@@ -153,6 +161,13 @@ const fixture = action => {
         const [autoPrintPage] = await Promise.all([waitForCompletedSale(), page.locator('#confirm-checkout-button').click()]);
         await page.waitForFunction(() => window.printCalls === 1);
         await paymentToast.getByText('Receipt sent for printing', {exact: true}).waitFor();
+        await page.locator('#rm-nav-progress').waitFor({state: 'hidden'});
+        assert.ok(await paymentToast.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            return rect.left >= 0 && rect.right <= window.innerWidth && el.scrollWidth <= el.clientWidth
+                && Math.abs(rect.top + rect.height / 2 - window.innerHeight / 2) < 2;
+        }), 'Payment and print confirmation are centered and fit the mobile viewport');
+        await page.screenshot({path: path.join(output, 'payment-completed-auto-print-390.png')});
         assert.equal(await page.locator('.swal2-toast').count(), 1, 'Payment and automatic printing share one SweetAlert');
         assert.equal(await page.locator('#receiptModal[open]').count(), 0, 'Auto-print uses the saved receipt without opening the modal');
         assert.equal(await page.locator('.receipt-print-root .receipt-print-area').getAttribute('data-paper-width-mm'), '80');

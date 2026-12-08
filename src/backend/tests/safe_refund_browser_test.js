@@ -29,6 +29,7 @@ const { chromium } = require('playwright');
             }
             assert.equal(await page.locator('input[type=password]').evaluateAll(inputs => inputs.every(input => input.value === '')), true,
                 'Administrator passwords are never retained in rendered forms');
+            assert.equal(await page.locator('.refund-supervisor-details').count(), 0, 'Supervisor lookup is hidden once a sale loads');
             const form = page.locator('.refund-sale .refund-form');
             await form.locator('input[name^=quantity]').first().fill('1');
             await form.locator('select[name^=disposition]').first().selectOption('damaged');
@@ -62,7 +63,6 @@ const { chromium } = require('playwright');
             assert.ok((await form.innerText()).includes('Stock Issue'));
             for (const width of [1440, 390]) {
                 await page.setViewportSize({ width, height: 900 });
-                await page.locator('.refund-search details').evaluate(el => { el.open = true; });
                 await page.screenshot({ path: path.join(output, `${variant}-${width}.png`), fullPage: true });
                 assert.equal(await page.locator('.refund-sale').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true,
                     'Refund form stays within desktop and narrow screen surface');

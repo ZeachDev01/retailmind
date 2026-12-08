@@ -17,11 +17,12 @@ const run = (file, args) => {
     assert.equal(result.status, 0, result.stderr || result.stdout);
     return result.stdout;
 };
-const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php', [action, database]);
+const fixture = action => run('src/backend/tests/support/theme_fixture.php', [action, database]);
 (async () => {
     let server, browser;
     try {
         const data = JSON.parse(fixture('create'));
+        fixture('open_fiscal_period');
         const listener = net.createServer();
         await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
         const port = listener.address().port;
@@ -113,7 +114,7 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
         await tabNewTx.focus();
         await page.keyboard.press('ArrowRight');
         assert.equal(await tabHistory.getAttribute('aria-selected'), 'true');
-        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Home');
         assert.equal(await tabNewTx.getAttribute('aria-selected'), 'true');
         await overviewPage.locator('#gcash-overview-action-cash-out').click();
         await overviewPage.waitForFunction(() => document.getElementById('gcash-type')?.value === 'Cash-Out');
@@ -128,7 +129,7 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
         // Ticket #239: Verify closed status, open responsibility session
         await page.locator('#gcash-session-status').filter({hasText: 'Closed'}).waitFor();
         assert.equal(await page.locator('#panel-new-transaction #gcash-balances').isVisible(), true);
-        assert.match(await page.locator('#gcash-balances-message').textContent(), /Open GCash/);
+        await page.locator('#gcash-session-message').filter({hasText: /Open GCash/}).waitFor();
         assert.equal(await page.locator('#gcash-open-session-btn').isVisible(), true);
         assert.equal(await page.locator('#gcash-cash-in-confirm-group').isVisible(), false, 'No zero-amount confirmations');
         assert.equal(await page.locator('#gcash-complete-cash-in').isDisabled(), true, 'Closed session cannot complete transactions');
@@ -174,6 +175,48 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
         await page.getByText('Reference captured. Review the number and amount; payment remains unverified.', {exact: true}).waitFor();
         assert.equal(await reference.inputValue(), '0012345678901');
         assert.equal(await page.locator('#gcash-history-body tr').count(), 0, 'Enter must never save');
+
+        for (const [type, trigger, amount, fund, balances] of [
+            ['Cash-In', page.locator('#gcash-complete-cash-in'), '6000', 'Store GCash wallet', ['₱5,000.00', '₱6,000.00']],
+            ['Cash-Out', page.locator('#gcash-complete-cash-out'), '2000', 'service cash', ['₱1,000.00', '₱2,000.00']],
+        ]) {
+            await page.locator('#gcash-type').selectOption(type);
+            if (type === 'Cash-Out') await page.locator('#gcash-fee-method').selectOption('Fee via GCash');
+            await page.locator('#gcash-amount').fill(amount);
+            await page.locator('#gcash-confirm-wallet').check();
+            await page.locator('#gcash-confirm-cash').check();
+            await trigger.click();
+            await page.locator('#gcash-complete-dialog').getByRole('button', {name: 'Complete exchange'}).click();
+            const alert = page.getByRole('alertdialog', {name: 'Insufficient ' + fund});
+            await alert.waitFor();
+            assert.equal(await alert.locator('#gcash-funds-dialog-summary').textContent(), type + ' was not saved.');
+            assert.equal(await alert.locator('#gcash-funds-shortfall').textContent(), '₱1,000.00');
+            assert.deepEqual(await alert.locator('#gcash-funds-dialog-amounts dd').allTextContents(), balances);
+            const backToForm = alert.getByRole('button', {name: 'Back to form'});
+            assert.equal(await backToForm.evaluate(button => button === document.activeElement), true);
+            for (const width of [1440, 320]) {
+                await page.setViewportSize({width, height: 900});
+                await page.evaluate(theme => document.documentElement.dataset.theme = theme, width === 320 ? 'dark' : 'light');
+                const box = await alert.boundingBox();
+                const layoutWidth = await page.evaluate(() => document.documentElement.getBoundingClientRect().width);
+                assert.ok(Math.abs(box.x + box.width / 2 - layoutWidth / 2) <= 2, 'Dialog is horizontally centered at ' + width);
+                assert.ok(Math.abs(box.y + box.height / 2 - 450) <= 2, 'Dialog is vertically centered at ' + width);
+                assert.equal(await alert.evaluate(dialog => dialog.scrollWidth === dialog.clientWidth), true);
+                await page.screenshot({path: path.join(output, 'gcash-insufficient-' + type + '-' + width + '.png')});
+            }
+            if (type === 'Cash-In') await page.keyboard.press('Escape');
+            else await backToForm.click();
+            await alert.waitFor({state: 'hidden'});
+            await page.waitForFunction(button => button === document.activeElement, await page.locator('#gcash-amount').elementHandle());
+            assert.equal(await page.locator('#gcash-amount').inputValue(), amount);
+            assert.equal(await reference.inputValue(), '0012345678901');
+        }
+        await page.setViewportSize({width: 1440, height: 900});
+        await page.evaluate(() => document.documentElement.dataset.theme = 'light');
+        await page.locator('#gcash-type').selectOption('Cash-In');
+        await page.locator('#gcash-amount').fill('');
+        assert.equal(await page.locator('#gcash-history-body tr').count(), 0, 'Shortages must not save');
+        console.log('GCash insufficient funds dialogs: passed (' + output + ')');
 
         // Fractional-peso rejected, preview hidden
         await page.locator('#gcash-amount').fill('125.50');
@@ -426,24 +469,38 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
         await page.setViewportSize({width: 1440, height: 900});
 
 
-        assert.equal(await page.locator('#gcash-print-receipt').count(), 0, 'Automatic print option removed');
+        const confirmation = page.locator('#gcash-complete-dialog');
+        const confirmExchange = confirmation.getByRole('button', {name: 'Complete exchange'});
+        const autoPrint = confirmation.getByRole('checkbox', {name: 'Auto-print receipt'});
+        const paymentToast = page.locator('.cashier-payment-toast');
+        await completeBtn.click();
+        assert.equal(await confirmation.evaluate(dialog => dialog.matches(':modal')), true);
+        assert.equal(await autoPrint.isChecked(), false);
+        await autoPrint.check();
+        await confirmation.getByRole('button', {name: 'Cancel'}).click();
+        await completeBtn.click();
+        assert.equal(await autoPrint.isChecked(), false, 'Cancel clears the print choice');
+        await page.screenshot({path: path.join(output, 'gcash-confirm-desktop.png')});
+        await autoPrint.check();
         await page.evaluate(() => { window.receiptPrints = 0; window.print = () => { window.receiptPrints++; throw new Error('Printer unavailable'); }; });
         const completionResponse = page.waitForResponse(response => response.url().includes('gcash_api.php') && response.request().method() === 'POST');
-        await completeBtn.click();
+        await confirmExchange.click();
         const completedReceiptId = (await (await completionResponse).json()).receipt_id;
         assert.ok(completedReceiptId, 'Completion returns saved-receipt locator');
+        await paymentToast.getByText('Cash-In completed', {exact: true}).waitFor();
+        assert.equal(await paymentToast.getByText(/Printing could not start/).isVisible(), true, 'Failure keeps the exchange completed');
+        assert.equal(await page.evaluate(() => window.receiptPrints), 1);
+        assert.equal(await page.locator('#receiptModal').isVisible(), false);
+        await tabHistory.click();
+        const historyReceipt = page.locator('#gcash-history-body tr', {hasText: '0012345678910'}).getByRole('button', {name: 'Receipt', exact: true});
+        await historyReceipt.click();
         await page.locator('#receiptModal .gcash-service-receipt').waitFor();
-        assert.equal(await page.evaluate(() => window.receiptPrints), 0, 'Completion never prints before clicking Print Receipt');
-        await page.getByRole('button', {name: 'Print Receipt', exact: true}).click();
-        await page.waitForFunction(() => window.receiptPrints === 1);
         const savedPaper = await page.locator('#receiptModal .gcash-service-receipt').innerText();
         assert.match(savedPaper, /Cash collected\s+₱1,010.00/);
         assert.match(savedPaper, /Wallet sent to customer\s+₱1,000.00/);
         assert.match(savedPaper, /0012345678910/);
         assert.doesNotMatch(savedPaper, /Change due|Service cash|Wallet balance|notes/i);
-        assert.equal(await page.locator('#receiptModal .gcash-receipt-reference svg').getAttribute('aria-label'), 'Barcode 0012345678910');
         assert.equal(await page.locator('#saleReceiptTitle').evaluate(el => el === document.activeElement), true, 'Receipt heading receives focus');
-        await page.locator('.rm-toast').filter({hasText: 'Printing could not start'}).waitFor();
         const reprintWrites = [];
         const recordReprintWrite = request => { if (request.method() === 'POST') reprintWrites.push(request.url()); };
         page.on('request', recordReprintWrite);
@@ -452,11 +509,9 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
         assert.equal(await page.evaluate(() => window.receiptPrints), 2, 'Manual retry remains available');
         await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
         await page.keyboard.press('Escape');
-        assert.equal(await page.locator('#gcash-amount').evaluate(el => el === document.activeElement), true, 'Close returns focus to ready GCash input');
-        assert.equal(await page.locator('#gcash-print-receipt').count(), 0, 'Automatic print option removed');
+        await page.waitForFunction(button => document.activeElement === button, await historyReceipt.elementHandle());
         const exchangeBeforeReopen = await (await context.request.get(api + '?action=overview')).json();
         await tabHistory.click();
-        const historyReceipt = page.locator('#gcash-history-body tr', {hasText: '0012345678910'}).getByRole('button', {name: 'Receipt', exact: true});
         await historyReceipt.click();
         await page.locator('#receiptModal .gcash-service-receipt').waitFor();
         assert.equal(await page.locator('#receiptModal .gcash-service-receipt').innerText(), savedPaper, 'Reopening reads the same saved receipt');
@@ -546,31 +601,33 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
         await page.locator('#gcash-confirm-cash').check();
         assert.equal(await completeOutBtn.isDisabled(), false);
 
-        assert.equal(await page.locator('#gcash-print-receipt').count(), 0, 'Automatic print option removed');
         const cashOutResponse = page.waitForResponse(response => response.url().includes('gcash_api.php') && response.request().method() === 'POST');
         await completeOutBtn.click();
+        assert.equal(await autoPrint.isChecked(), false);
+        await page.setViewportSize({width: 390, height: 900});
+        assert.equal(await confirmation.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth + 1), true);
+        await page.screenshot({path: path.join(output, 'gcash-confirm-mobile.png')});
+        await autoPrint.check();
+        await confirmExchange.click();
         const cashOutReceiptId = (await (await cashOutResponse).json()).receipt_id;
         assert.ok(cashOutReceiptId, 'Cash-Out returns saved-receipt locator');
+        await paymentToast.getByText('Receipt sent for printing', {exact: true}).waitFor();
+        await page.screenshot({path: path.join(output, 'gcash-completed-mobile.png')});
+        assert.equal(await page.evaluate(() => window.receiptPrints), 3, 'Checked Cash-Out prints once');
+        assert.match(await page.locator('.receipt-print-root').textContent(), /0012345678920/);
+        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+        await page.setViewportSize({width: 1440, height: 900});
+        await tabHistory.click();
+        const coGkRow = page.locator('#gcash-history-body tr', {hasText: '0012345678920'});
+        await coGkRow.getByRole('button', {name: 'Receipt', exact: true}).click();
         await page.locator('#receiptModal .gcash-service-receipt').waitFor();
-        assert.equal(await page.evaluate(() => window.receiptPrints), 2, 'Completion never prints before clicking Print Receipt');
-        await page.getByRole('button', {name: 'Print Receipt', exact: true}).click();
-        await page.waitForFunction(() => window.receiptPrints === 3);
         const walletFeePaper = await page.locator('#receiptModal .gcash-service-receipt').innerText();
         assert.match(walletFeePaper, /Wallet received from customer\s+₱1,010.00/);
         assert.match(walletFeePaper, /Cash paid out\s+₱1,000.00/);
         assert.match(walletFeePaper, /Fee via GCash/);
         await page.screenshot({path: path.join(os.tmpdir(), 'retailmind-291-cash-out-receipt.png'), fullPage: true});
         assert.doesNotMatch(walletFeePaper, /Cash collected|Change due|Service cash|Wallet balance|notes/i);
-        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
-        await page.keyboard.press('Escape');
-        assert.equal(await page.locator('#gcash-print-receipt').count(), 0, 'Automatic print option removed');
-        await tabHistory.click();
-        const coGkRow = page.locator('#gcash-history-body tr', {hasText: '0012345678920'});
-        await coGkRow.waitFor();
-        await coGkRow.getByRole('button', {name: 'Receipt', exact: true}).click();
-        await page.locator('#receiptModal .gcash-service-receipt').waitFor();
         assert.equal(await page.evaluate(() => window.receiptPrints), 3, 'Cash-Out history reopening never prints');
-        assert.equal(await page.locator('#receiptModal .gcash-service-receipt').innerText(), walletFeePaper);
         await page.keyboard.press('Escape');
         assert.equal((await coGkRow.textContent()).includes('Fee: ₱10.00 (wallet)'), true);
         assert.equal((await coGkRow.textContent()).includes('Cash: -₱1,000.00 · Wallet: +₱1,010.00'), true);
@@ -591,8 +648,14 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
 
         await page.locator('#gcash-confirm-wallet').check();
         await page.locator('#gcash-confirm-cash').check();
-        assert.equal(await page.locator('#gcash-print-receipt').count(), 0, 'Automatic print option removed');
         await completeOutBtn.click();
+        assert.equal(await autoPrint.isChecked(), false);
+        await confirmExchange.click();
+        await paymentToast.getByText('Cash-Out completed', {exact: true}).waitFor();
+        assert.equal(await page.locator('#receiptModal').isVisible(), false);
+        await tabHistory.click();
+        const coCkRow = page.locator('#gcash-history-body tr', {hasText: '0012345678921'});
+        await coCkRow.getByRole('button', {name: 'Receipt', exact: true}).click();
         await page.locator('#receiptModal .gcash-service-receipt').waitFor();
         const cashFeePaper = await page.locator('#receiptModal .gcash-service-receipt').innerText();
         assert.match(cashFeePaper, /Wallet received from customer\s+₱1,000.00/);
@@ -606,7 +669,6 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
         await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
         await page.keyboard.press('Escape');
         await tabHistory.click();
-        const coCkRow = page.locator('#gcash-history-body tr', {hasText: '0012345678921'});
         await coCkRow.waitFor();
         await coCkRow.getByRole('button', {name: 'Receipt', exact: true}).click();
         await page.locator('#receiptModal .gcash-service-receipt').waitFor();
@@ -772,8 +834,10 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
         // Resolve Needs checking via dialog -> complete
         await s2NcRow.getByRole('button', {name: 'Resolve', exact: true}).click();
         await page.locator('#gcash-resolve-dialog').waitFor();
-        assert.equal(await page.locator('#gcash-resolve-dialog').getByLabel('Print receipt automatically', {exact: true}).count(), 0, 'Automatic print option removed');
         await page.locator('#gcash-resolve-action').selectOption('complete');
+        const resolveAutoPrint = page.locator('#gcash-resolve-print-receipt');
+        assert.equal(await resolveAutoPrint.isChecked(), false);
+        await resolveAutoPrint.check();
         await page.locator('#gcash-resolve-reference').fill('0012345678999');
         await page.locator('#gcash-resolve-notes').fill('Wallet transfer confirmed in terminal');
         await page.route('**/gcash_api.php', route => route.request().method() === 'POST' ? route.fulfill({status: 503, contentType: 'application/json', body: JSON.stringify({success: false, message: 'Resolution unavailable'})}) : route.continue());
@@ -784,14 +848,14 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
         await page.locator('#gcash-resolve-submit').click();
         await page.locator('#gcash-resolve-dialog').waitFor({state: 'hidden'});
         await s2NcRow.locator('.gcash-status-completed').waitFor();
+        await paymentToast.getByText('Receipt sent for printing', {exact: true}).waitFor();
+        assert.equal(await page.evaluate(() => window.receiptPrints), 5, 'Held exchange prints once after completion');
+        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+        await s2NcRow.getByRole('button', {name: 'Receipt', exact: true}).click();
         await page.locator('#receiptModal .gcash-service-receipt').waitFor();
-        assert.equal(await page.evaluate(() => window.receiptPrints), 4, 'Completion never prints before clicking Print Receipt');
-        await page.getByRole('button', {name: 'Print Receipt', exact: true}).click();
-        await page.waitForFunction(() => window.receiptPrints === 5);
         assert.match(await page.locator('#receiptModal').innerText(), /0012345678999/);
         const laterPaper = await page.locator('#receiptModal .gcash-service-receipt').innerText();
         await page.getByRole('button', {name: 'Close GCash Service Receipt'}).click();
-        await page.waitForFunction(() => document.getElementById('tab-history') === document.activeElement);
         await s2NcRow.getByRole('button', {name: 'Receipt', exact: true}).click();
         await page.locator('#receiptModal .gcash-service-receipt').waitFor();
         assert.equal(await page.locator('#receiptModal .gcash-service-receipt').innerText(), laterPaper, 'Later completion history reopens same saved receipt');
@@ -799,7 +863,7 @@ const fixture = action => run('src/backend/tests/support/cashier_ui_fixture.php'
         await page.getByRole('button', {name: 'Close GCash Service Receipt'}).click();
 
         await page.locator('#gcash-history-body').getByRole('button', {name: 'Resolve', exact: true}).first().click();
-        assert.equal(await page.locator('#gcash-resolve-print-receipt').count(), 0, 'Automatic print option removed');
+        assert.equal(await resolveAutoPrint.isChecked(), false);
         await page.locator('#gcash-resolve-cancel').click();
         assert.equal(await page.evaluate(() => window.receiptPrints), 5, 'Canceling resolution never prints');
 

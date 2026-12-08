@@ -447,6 +447,38 @@ $gcashRules = require __DIR__ . '/../../../backend/config/gcash.php';
             <img id="gcash-photo-dialog-image" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="Selected GCash receipt or notification photo enlarged" width="800" height="600">
         </dialog>
 
+        <dialog id="gcash-complete-dialog" aria-labelledby="gcash-complete-title" aria-describedby="gcash-complete-summary">
+            <form id="gcash-complete-form">
+                <h2 id="gcash-complete-title">Complete exchange</h2>
+                <p id="gcash-complete-summary"></p>
+                <?php if (!is_remote_request()): ?>
+                    <label class="gcash-confirm"><input type="checkbox" id="gcash-print-receipt" autocomplete="off"> Auto-print receipt</label>
+                <?php endif; ?>
+                <div class="gcash-actions">
+                    <button class="btn btn-secondary" type="button" id="gcash-complete-cancel">Cancel</button>
+                    <button class="btn btn-primary" type="submit">Complete exchange</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="gcash-funds-dialog" role="alertdialog" aria-labelledby="gcash-funds-dialog-title" aria-describedby="gcash-funds-dialog-shortfall gcash-funds-dialog-amounts gcash-funds-dialog-summary">
+            <form method="dialog">
+                <h2 id="gcash-funds-dialog-title">Insufficient funds</h2>
+                <p id="gcash-funds-dialog-shortfall">
+                    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                    <strong id="gcash-funds-shortfall"></strong> short
+                </p>
+                <dl id="gcash-funds-dialog-amounts">
+                    <div><dt>Available</dt><dd id="gcash-funds-available"></dd></div>
+                    <div><dt>Required</dt><dd id="gcash-funds-required"></dd></div>
+                </dl>
+                <p id="gcash-funds-dialog-summary"></p>
+                <div class="gcash-actions">
+                    <button class="btn btn-primary" type="submit" autofocus>Back to form</button>
+                </div>
+            </form>
+        </dialog>
+
         <dialog id="gcash-review-dialog" aria-labelledby="gcash-review-title">
             <form id="gcash-review-form">
                 <h2 id="gcash-review-title">Review transaction</h2>
@@ -766,6 +798,9 @@ $gcashRules = require __DIR__ . '/../../../backend/config/gcash.php';
                         </div>
                     </div>
                 </div>
+                <?php if (!is_remote_request()): ?>
+                    <label class="gcash-confirm" id="gcash-resolve-print-option"><input type="checkbox" id="gcash-resolve-print-receipt" autocomplete="off"> Auto-print receipt</label>
+                <?php endif; ?>
                 <div class="gcash-actions">
                     <button class="btn btn-primary" type="submit" id="gcash-resolve-submit">Confirm</button>
                     <button class="btn btn-secondary" type="button" id="gcash-resolve-cancel">Cancel</button>

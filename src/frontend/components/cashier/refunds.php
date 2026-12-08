@@ -98,7 +98,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $exceptionToken === '' ? null : ['token'=>$exceptionToken,
                 'username'=>(string)($_POST['approver_username'] ?? ''), 'password'=>(string)($_POST['approver_password'] ?? '')]
         );
-        $receiptUrl = app_url('components/cashier/refunds.php?refund_id=' . $refundId);
+        $_SESSION['completed_refunds'] = array_slice($_SESSION['completed_refunds'] ?? [], -19, null, true);
+        $_SESSION['completed_refunds'][$refundId] = ($_POST['auto_print_receipt'] ?? '') === '1' && !is_remote_request();
+        $receiptUrl = app_url('components/cashier/refunds.php?refund_id=' . $refundId . '&refund_complete=1');
         // A refresh or canceled print revisits a GET, never another payout.
         header('Location: ' . $receiptUrl, true, 303);
         exit;
@@ -131,6 +133,14 @@ $paginationFilters = array_filter($paginationFilters, static fn($value): bool =>
 $url = static fn(array $params): string => app_url('components/cashier/refunds.php?' . http_build_query($params + $paginationFilters + ['length' => $pageSize])) . '#refund-history';
 $receiptId = (int)($_GET['refund_id'] ?? 0);
 $receipt = $receiptId > 0 ? (new \App\Receipts\ReceiptEngine($pdo))->fetchRefundForCashier($receiptId, $actorId, $storeId) : null;
+$refundCompleted = $receipt !== null && ($_GET['refund_complete'] ?? '') === '1'
+    && ($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1'
+    && isset($_SESSION['completed_refunds'][$receiptId]);
+$autoPrintRefund = false;
+if ($refundCompleted) {
+    $autoPrintRefund = $_SESSION['completed_refunds'][$receiptId] && !is_remote_request();
+    unset($_SESSION['completed_refunds'][$receiptId]);
+}
 $savedConditionRefund = null;
 if (isset($_GET['condition_saved'], $_SESSION['condition_correction_refund'])) {
     $savedQuery = $pdo->prepare('SELECT * FROM cash_refunds WHERE refund_id=? AND cashier_id=?');
@@ -155,8 +165,8 @@ if ($receiptId > 0 && $receipt === null) {
     <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/css/cashier-pages.css') . '?v=' . filemtime(__DIR__ . '/../../assets/css/cashier-pages.css')) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/css/refunds.css') . '?v=' . filemtime(__DIR__ . '/../../assets/css/refunds.css')) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/css/sale-receipt.css') . '?v=' . filemtime(__DIR__ . '/../../assets/css/sale-receipt.css')) ?>">
-    <script src="<?= htmlspecialchars(app_url('assets/js/sale-receipt-dialog.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/sale-receipt-dialog.js')) ?>" defer></script>
     <script src="<?= htmlspecialchars(app_url('assets/js/sale-receipt.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/sale-receipt.js')) ?>" defer></script>
+    <script src="<?= htmlspecialchars(app_url('assets/js/sale-receipt-dialog.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/sale-receipt-dialog.js')) ?>" defer></script>
 </head>
 
 <body class="cashier-refunds-page">
@@ -190,20 +200,17 @@ if ($receiptId > 0 && $receipt === null) {
 
             <?php if ($receipt !== null): ?>
             <dialog id="receiptModal" class="sale-receipt-dialog" aria-labelledby="saleReceiptTitle"
-                data-receipt-param="refund_id" data-initial-receipt="1">
+                data-receipt-param="refund_id" data-initial-receipt="1"
+                <?= $refundCompleted ? 'data-completion-title="Refund completed"' : '' ?>
+                <?= $autoPrintRefund ? 'data-auto-print="1"' : '' ?>>
                 <div class="sale-receipt-dialog-header">
                     <h2 id="saleReceiptTitle" tabindex="-1">Refund Receipt #<?= (int)$receipt['refund']['refund_id'] ?></h2>
                     <button type="button" class="btn btn-secondary" data-close-receipt aria-label="Close Refund Receipt">Close</button>
                 </div>
                 <div id="receiptContent">
                     <section class="receipt-container" aria-label="Completed Refund Receipt">
-                        <div class="checkout-complete-banner no-print" role="status">
-                            <div class="checkout-complete-icon"><i class="bi bi-check2-circle" aria-hidden="true"></i></div>
-                            <div class="checkout-complete-copy"><strong>Refund completed</strong><span>Refund Receipt #<?= (int)$receipt['refund']['refund_id'] ?> was saved successfully.</span></div>
-                            <div class="checkout-complete-change"><span>Amount refunded</span><strong><?= htmlspecialchars($receipt['store']['currency_symbol']) . number_format((float)$receipt['refund']['refund_amount'], 2) ?></strong></div>
-                        </div>
                         <div class="receipt-actions no-print">
-                            <button class="btn btn-secondary" type="button" onclick="printReceiptSection(this)" data-print-receipt><i class="bi bi-printer" aria-hidden="true"></i> Print Refund Receipt</button>
+                            <button class="btn btn-secondary" type="button" data-print-receipt><i class="bi bi-printer" aria-hidden="true"></i> Print Refund Receipt</button>
                         </div>
                         <?php \App\Receipts\ReceiptEngine::renderRefund($receipt, $paperWidthMm); ?>
                     </section>
@@ -232,32 +239,34 @@ if ($receiptId > 0 && $receipt === null) {
                     </div>
                     <button class="btn refund-submit-btn" type="submit"><i class="bi bi-arrow-right" aria-hidden="true"></i> Load sale</button>
                 </form>
-                <details class="refund-supervisor-details">
-                    <summary><i class="bi bi-shield-lock" aria-hidden="true"></i> Refund another Cashier’s sale <span class="refund-override-pill">Supervisor override</span></summary>
-                    <form method="POST" class="refund-form refund-supervisor-form" autocomplete="off">
-                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token()) ?>">
-                        <input type="hidden" name="action" value="exception_lookup">
-                        <div class="refund-supervisor-grid">
-                            <div>
-                                <label for="exception-sale">Receipt number</label>
-                                <input id="exception-sale" name="sale_id" type="number" min="1" inputmode="numeric" autocomplete="off" placeholder="e.g. 1042…" required>
+                <?php if (!$sale): ?>
+                    <details class="refund-supervisor-details">
+                        <summary><i class="bi bi-shield-lock" aria-hidden="true"></i> Refund another Cashier’s sale <span class="refund-override-pill">Supervisor override</span></summary>
+                        <form method="POST" class="refund-form refund-supervisor-form" autocomplete="off">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token()) ?>">
+                            <input type="hidden" name="action" value="exception_lookup">
+                            <div class="refund-supervisor-grid">
+                                <div>
+                                    <label for="exception-sale">Receipt number</label>
+                                    <input id="exception-sale" name="sale_id" type="number" min="1" inputmode="numeric" autocomplete="off" placeholder="e.g. 1042…" required>
+                                </div>
+                                <div>
+                                    <label for="exception-reason">Override reason</label>
+                                    <input id="exception-reason" name="exception_reason" maxlength="255" autocomplete="off" placeholder="e.g. Shift ended, absent…" required>
+                                </div>
+                                <div>
+                                    <label for="lookup-approver">Administrator username or email</label>
+                                    <input id="lookup-approver" name="approver_username" autocomplete="off" spellcheck="false" placeholder="e.g. admin@example.com…" required>
+                                </div>
+                                <div>
+                                    <label for="lookup-password">Administrator password</label>
+                                    <input id="lookup-password" name="approver_password" type="password" autocomplete="current-password" placeholder="Password…" required>
+                                </div>
                             </div>
-                            <div>
-                                <label for="exception-reason">Override reason</label>
-                                <input id="exception-reason" name="exception_reason" maxlength="255" autocomplete="off" placeholder="e.g. Shift ended, absent…" required>
-                            </div>
-                            <div>
-                                <label for="lookup-approver">Administrator username or email</label>
-                                <input id="lookup-approver" name="approver_username" autocomplete="off" spellcheck="false" placeholder="e.g. admin@example.com…" required>
-                            </div>
-                            <div>
-                                <label for="lookup-password">Administrator password</label>
-                                <input id="lookup-password" name="approver_password" type="password" autocomplete="current-password" placeholder="Password…" required>
-                            </div>
-                        </div>
-                        <button class="btn" type="submit" <?= $canRefund ? '' : 'disabled' ?>><i class="bi bi-unlock" aria-hidden="true"></i> Authorize and open sale</button>
-                    </form>
-                </details>
+                            <button class="btn" type="submit" <?= $canRefund ? '' : 'disabled' ?>><i class="bi bi-unlock" aria-hidden="true"></i> Authorize and open sale</button>
+                        </form>
+                    </details>
+                <?php endif; ?>
             </section>
 
             <?php if ($sale): ?>
@@ -282,7 +291,7 @@ if ($receiptId > 0 && $receipt === null) {
                     <?php elseif (!in_array((string)$sale['payment_method'], CashRefundService::SUPPORTED_PAYMENT_METHODS, true)): ?>
                         <div class="message warning" role="status">This payment method cannot be refunded here. Ask your Administrator for help.</div>
                     <?php else: ?>
-                        <form method="POST" class="refund-form" data-confirm="Record this refund on the original payment method? Only Restockable items return to available inventory. Do not report damaged returns as Stock Issues. An exchange needs a separate paid sale." data-confirm-title="Record refund" data-confirm-button="Record refund">
+                        <form method="POST" class="refund-form" id="record-refund-form">
                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(generate_csrf_token()) ?>">
                             <input type="hidden" name="sale_id" value="<?= (int)$sale['sale_id'] ?>">
                             <?php if ($exceptionToken !== ''): ?>
@@ -367,6 +376,25 @@ if ($receiptId > 0 && $receipt === null) {
 
                             <button class="btn btn-primary" type="submit" <?= $canRefund ? '' : 'disabled' ?>><i class="bi bi-check2-circle" aria-hidden="true"></i> Record refund</button>
                         </form>
+                        <dialog class="rm-modal refund-confirm-modal" id="refund-confirm" aria-labelledby="refund-confirm-title" aria-describedby="refund-confirm-details">
+                            <div class="rm-modal-header">
+                                <h2 id="refund-confirm-title">Record refund</h2>
+                                <button class="rm-close" type="button" data-refund-confirm-close aria-label="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                            </div>
+                            <div class="rm-modal-body">
+                                <p id="refund-confirm-details">Use the original payment method. Only Restockable items go back into stock.</p>
+                                <?php if (!is_remote_request()): ?>
+                                    <label class="refund-print-option">
+                                        <input type="checkbox" name="auto_print_receipt" value="1" form="record-refund-form" autocomplete="off">
+                                        Auto-print receipt
+                                    </label>
+                                <?php endif; ?>
+                            </div>
+                            <div class="rm-modal-actions">
+                                <button class="btn btn-quiet" type="button" data-refund-confirm-close>Cancel</button>
+                                <button class="btn" type="submit" form="record-refund-form" <?= $canRefund ? '' : 'disabled' ?>>Record refund</button>
+                            </div>
+                        </dialog>
                     <?php endif; ?>
                 </section>
             <?php elseif ($saleId > 0): ?>
@@ -382,7 +410,7 @@ if ($receiptId > 0 && $receipt === null) {
                 </section>
             <?php endif; ?>
 
-            <section class="dashboard-section refund-history" id="refund-history">
+            <section class="dashboard-section refund-history" id="refund-history" <?= $sale ? 'hidden' : '' ?>>
                 <div class="refund-history-heading">
                     <div>
                         <h2 id="refund-history-heading">My refunds</h2>
@@ -526,11 +554,24 @@ if ($receiptId > 0 && $receipt === null) {
             });
         });
 
-        const refundForm = document.querySelector('.refund-sale form.refund-form');
+        const refundForm = document.getElementById('record-refund-form');
         if (refundForm) {
+            const confirmation = document.getElementById('refund-confirm');
+            const autoPrint = confirmation.querySelector('input[name="auto_print_receipt"]');
             let isSubmitting = false;
-            refundForm.addEventListener('submit', () => {
-                isSubmitting = true;
+            confirmation.addEventListener('click', (event) => {
+                if (event.target === confirmation || event.target.closest('[data-refund-confirm-close]')) confirmation.close();
+            });
+            refundForm.addEventListener('submit', (event) => {
+                if (confirmation.open && confirmation.contains(event.submitter)) {
+                    isSubmitting = true;
+                    confirmation.close();
+                    return;
+                }
+                event.preventDefault();
+                if (autoPrint) autoPrint.checked = false;
+                confirmation.showModal();
+                RetailMindUI.syncScrollLock();
             });
             window.addEventListener('beforeunload', (e) => {
                 if (isSubmitting) return;

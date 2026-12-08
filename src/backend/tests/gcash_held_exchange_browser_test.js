@@ -218,7 +218,8 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
             'Completing the held exchange does not collect its already recorded cash twice');
         assert.equal(completedStatus.session.expected_wallet_balance, 3855,
             'Completing the held exchange records only its remaining wallet transfer');
-        await page.getByRole('button', {name: 'Close GCash Service Receipt', exact: true}).click();
+        await page.locator('.cashier-payment-toast').getByText('Cash-In completed', {exact: true}).waitFor();
+        assert.equal(await page.locator('#receiptModal').isVisible(), false);
         const [newPhotoPicker] = await Promise.all([
             page.waitForEvent('filechooser'), page.locator('#gcash-photo-open').click()
         ]);
