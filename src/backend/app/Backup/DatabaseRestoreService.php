@@ -52,7 +52,7 @@ final class DatabaseRestoreService
     {
         $actor = $this->backups->authorizeActor($actorUserId, $actorRole);
         if ($loginPassword === '' || !password_verify($loginPassword, (string)$actor['password_hash'])) {
-            throw new DomainException('Your current destination login password is incorrect.');
+            throw new InvalidRestorePassword('Your current destination login password is incorrect.');
         }
         if (strtolower(pathinfo($originalName, PATHINFO_EXTENSION)) !== 'rmpkg' || !is_file($sourcePath)
             || filesize($sourcePath) > $this->supportedUploadBytes()) {
@@ -399,7 +399,7 @@ final class DatabaseRestoreService
         $lock = RecoveryStore::exclusive();
         try {
             if (!is_file($packagePath) || filesize($packagePath) > StorePackageFormat::MAX_BYTES) {
-                throw new DomainException('Select a valid encrypted Store package (.rmpkg), no larger than 48 MB.');
+                throw new DomainException('Select a valid encrypted Store package (.rmpkg), no larger than 60 MB.');
             }
             $state = RecoveryStore::state();
             $safetyOpId = (string)($state['safety_operation_id'] ?? '');

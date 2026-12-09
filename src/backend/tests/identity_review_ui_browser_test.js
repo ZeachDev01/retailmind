@@ -33,6 +33,7 @@ function render(state) {
         $restorer = new class { function supportedUploadBytes() { return 12 * 1048576; } };
         if ('${state}' === 'initial') { $review = $draft = null; unset($package); }
         if ('${state}' === 'retained') $decisions = [2=>['action'=>'distinct','username'=>'newalex','email'=>'']];
+        if ('${state}' === 'ready') $decisions = [2=>['action'=>'link','destination_id'=>2]];
         eval('?>' . base64_decode('${Buffer.from(template).toString('base64')}'));
     `;
     const result = spawnSync(process.env.PHP_BINARY || 'php', [], {input:'<?php ' + php, encoding:'utf8'});
@@ -65,11 +66,13 @@ function render(state) {
         const page = await browser.newPage();
         await page.goto(origin + '/initial');
         await page.locator('[name="backup_file"]').setInputFiles({name:'fixture.rmpkg',mimeType:'application/octet-stream',buffer:Buffer.from('fixture')});
-        await page.getByRole('button',{name:'Review identities',exact:true}).click();
+        await page.getByRole('button',{name:'Review backup',exact:true}).click();
         assert.equal(await page.getByRole('dialog').locator('.restore-introduction').count(), 0);
         await page.locator('[name="restore_password"]').fill('fixture-password');
-        await page.getByRole('dialog').getByRole('button',{name:'Review identities',exact:true}).click();
+        await page.getByRole('dialog').getByRole('button',{name:'Review backup',exact:true}).click();
         await page.locator('[data-account-action]').waitFor();
+        assert.equal(await page.getByLabel('Current login password').isVisible(), false, 'The password entered at Review backup stays in the closed dialog');
+        assert.equal(await page.locator('#identity-password').inputValue(), 'fixture-password');
         const action = page.locator('[data-account-action]');
         assert.equal(await page.locator('#destination-2').isVisible(), false);
         assert.equal(await page.locator('#username-2').isVisible(), false);
@@ -92,6 +95,22 @@ function render(state) {
         await page.goto(origin + '/retained');
         assert.equal(await action.inputValue(), 'distinct');
         assert.equal(await page.locator('#username-2').inputValue(), 'newalex');
+        const reviewResolutions = page.getByRole('button', {name: 'Review resolutions', exact: true});
+        const password = page.getByLabel('Current login password');
+        assert.equal(await password.isVisible(), false, 'Resuming a review does not show an inline password');
+        await reviewResolutions.click();
+        const dialog = page.getByRole('dialog', {name: 'Review resolutions'});
+        await dialog.waitFor();
+        await dialog.getByRole('button', {name: 'Cancel'}).click();
+        assert.equal(await page.locator('#username-2').inputValue(), 'newalex');
+        await reviewResolutions.click();
+        await dialog.getByLabel('Current login password').fill('fixture-password');
+        const [request] = await Promise.all([
+            page.waitForRequest(request => request.method() === 'POST'),
+            dialog.getByRole('button', {name: 'Review resolutions'}).click(),
+        ]);
+        assert.match(request.postData(), /name="restore_password"\r\n\r\nfixture-password/);
+        await dialog.waitFor({state: 'hidden'});
         const captures = path.resolve('.impeccable/review/identity-review');
         fs.mkdirSync(captures,{recursive:true});
         for (const width of [1440,390]) {
@@ -120,6 +139,16 @@ function render(state) {
         await noScript.goto(origin + '/review');
         assert.equal(await noScript.locator('#destination-2').isVisible(), true);
         assert.equal(await noScript.locator('#username-2').isVisible(), true);
+        await page.goto(origin + '/ready');
+        await page.locator('[name="confirm_replacement"]').check();
+        await page.getByRole('button', {name: 'Restore and verify'}).click();
+        const restoreDialog = page.getByRole('dialog', {name: 'Restore and verify'});
+        await restoreDialog.getByLabel('Current login password').fill('fixture-password');
+        const [restoreRequest] = await Promise.all([
+            page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/backup/restore.php')),
+            restoreDialog.getByRole('button', {name: 'Restore and verify'}).click(),
+        ]);
+        assert.match(restoreRequest.postData(), /name="restore_password"\r\n\r\nfixture-password/);
         console.log('Identity review UI: conditional fields, validation, retained choices, historical accounts and responsive steps passed.');
     } finally {
         if (browser) await browser.close();

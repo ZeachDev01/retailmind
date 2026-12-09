@@ -162,6 +162,14 @@ try {
     $assert($backups->resolveDownload($backup['token'], 2, 'admin')['path'] === $backup['path'], 'Owner resolves own download');
     $superBackup = $backups->create(1, 'super_admin');
     $assert($superBackup['status'] === DatabaseBackupService::OUTCOME_READY, 'Super Administrator can create backups too');
+    $backups->discardAfterDelivery($superBackup['path']);
+    $assert(!is_file($superBackup['path']), 'Delivered artifacts are removed');
+    foreach (['admin', 'super_admin'] as $role) {
+        $history = array_column($backups->history($role), 'artifact_state', 'backup_id');
+        $assert(DatabaseBackupService::artifactLabel($history[$superBackup['backup_id']]) === 'No server copy',
+            'Delivered manual backup history describes server storage without claiming a local copy');
+        $assert($history[$backup['backup_id']] === 'available', 'Undelivered manual backup still shows server availability');
+    }
     $assert($decoded['rows']['backup_operations'] === [] && $decoded['rows']['store_write_gate'] === [], 'Packages exclude source tokens, private artifact paths and transient pause state');
     $systemBackup = $backups->createForSystem();
     $assert(str_starts_with((string)file_get_contents($systemBackup['path']), "RMSTORE2\n"), 'System export also requires encrypted package format');
@@ -277,8 +285,6 @@ try {
     touch($backup['path'], time() - 7200);
     $backups->cleanupStrandedArtifacts();
     $assert(!is_file($backup['path']) && is_file($legacy) && is_file(RecoveryStore::path('latest-safety.sql')), 'Cleanup removes expired encrypted packages only, not safety or legacy files');
-    $backups->discardAfterDelivery($superBackup['path']);
-    $assert(!is_file($superBackup['path']), 'Delivered artifacts are removed');
     // Round-trip the repository's complete shipped schema plus all migrations,
     // not just the small failure-injection fixture above.
     $full = new PDO($dsn . ';dbname=' . $names[2], $config['username'], $config['password'], $options);

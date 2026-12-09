@@ -8,6 +8,7 @@ $backupPage = (string)current_role() === 'super_admin' ? 'system_administrator/b
 $review = null;
 $approval = null;
 $message = '';
+$passwordError = '';
 $packageHash = '';
 $escape = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 $backups = new \App\Backup\DatabaseBackupService($pdo, role_capability_policy());
@@ -24,7 +25,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && $draft) {
     $packageHash = $draft['package_hash'];
     $package = ['manifest' => ['snapshot_at' => $draft['snapshot_at']]];
     $action = $draft['action'];
-    $message = 'Review resumed. Enter your current login password to continue.';
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -62,6 +62,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'ready', 'active_administrators', 'preservation_closure', 'resulting_access', 'compatibility'])),
             'decisions' => $decisions, 'action' => $action,
         ];
+    } catch (\App\Backup\InvalidRestorePassword) {
+        $passwordError = 'Incorrect password. Enter your current login password and try again.';
     } catch (DomainException $e) {
         $message = $e->getMessage();
     } catch (Throwable $e) {
@@ -141,7 +143,7 @@ $isSuccessMessage = ($approval !== null) || ($review !== null && !empty($review[
                 </section>
             <?php endif; ?>
 
-            <form method="post" enctype="multipart/form-data" action="<?= $escape(app_url('components/system_administrator/identity_reconciliation.php')) ?>" data-identity-form<?= !$review ? ' data-password-authorization' : '' ?> class="reconcile-stack">
+            <form method="post" enctype="multipart/form-data" action="<?= $escape(app_url('components/system_administrator/identity_reconciliation.php')) ?>" data-identity-form data-password-authorization class="reconcile-stack">
                 <?= csrf_field() ?>
                 <?php if ($review): ?>
                     <input type="hidden" name="package_hash" value="<?= $escape($packageHash) ?>">
@@ -185,7 +187,10 @@ $isSuccessMessage = ($approval !== null) || ($review !== null && !empty($review[
                         </div>
                         <div class="form-group">
                             <label for="identity-password">Current login password</label>
-                            <input id="identity-password" type="password" name="restore_password" autocomplete="current-password" required>
+                            <?php if (!empty($passwordError)): ?>
+                                <p class="alert tag-warning" id="review-password-error" role="alert" data-review-password-error><?= $escape($passwordError) ?></p>
+                            <?php endif; ?>
+                            <input id="identity-password" type="password" name="restore_password" autocomplete="current-password" required<?= empty($passwordError) ? '' : ' aria-invalid="true" aria-describedby="review-password-error"' ?>>
                         </div>
                     </div>
                 </section>
@@ -436,7 +441,7 @@ $isSuccessMessage = ($approval !== null) || ($review !== null && !empty($review[
                 <?php if (!$review || empty($review['ready']) || $editing): ?>
                     <div class="reconcile-actions">
                         <button class="btn btn-primary" type="submit" name="action" value="review">
-                            <i class="bi bi-search" aria-hidden="true"></i> <?= $review ? 'Review resolutions' : 'Review identities' ?>
+                            <i class="bi bi-search" aria-hidden="true"></i> <?= $review ? 'Review resolutions' : 'Review backup' ?>
                         </button>
                     </div>
                 <?php endif; ?>

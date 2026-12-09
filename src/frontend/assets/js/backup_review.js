@@ -20,13 +20,14 @@
     function initializeAuthorization(root) {
         root.querySelectorAll('[data-password-authorization]').forEach(form => {
             const password = form.querySelector('input[type="password"]');
+            const identityReview = form.matches('[data-identity-form]');
             const dialog = document.createElement('dialog');
             dialog.className = 'backup-authorization';
             dialog.setAttribute('aria-labelledby', password.id + '-authorization-title');
             const title = document.createElement('h2');
             title.id = password.id + '-authorization-title';
             let warning = form.closest('#restore-package')?.querySelector('.restore-introduction');
-            if (!warning && password.name === 'restore_password' && !form.matches('[data-identity-form]')) {
+            if (!warning && password.name === 'restore_password' && !identityReview) {
                 warning = document.createElement('div');
                 warning.className = 'restore-introduction';
                 const text = document.createElement('p');
@@ -50,16 +51,17 @@
             actions.append(cancel, confirm);
             dialog.append(actions);
             form.append(dialog);
-            password.disabled = true;
+            password.disabled = !identityReview || !password.value;
             let submitter;
             let authorized = false;
             form.addEventListener('submit', event => {
                 if (authorized) { authorized = false; return; }
-                event.preventDefault();
-                event.stopImmediatePropagation();
                 submitter = event.submitter;
                 title.textContent = submitter.textContent.trim();
                 confirm.textContent = title.textContent;
+                if (identityReview && !password.disabled && password.value) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
                 password.disabled = false;
                 dialog.returnValue = '';
                 dialog.showModal();
@@ -68,6 +70,9 @@
             function clearPassword() {
                 password.value = '';
                 password.disabled = true;
+                form.querySelector('[data-review-password-error]')?.remove();
+                password.removeAttribute('aria-invalid');
+                password.removeAttribute('aria-describedby');
             }
             cancel.addEventListener('click', () => { clearPassword(); dialog.close(); });
             dialog.addEventListener('cancel', clearPassword);
@@ -96,11 +101,10 @@
             if (event.submitter?.matches('[data-start-restore][formaction]')) return;
             event.preventDefault();
             if (pending) return;
-            const fields = ['restore_password'];
-            const values = fields.map(name => form.elements.namedItem(name)?.value || '');
+            const password = form.elements.namedItem('restore_password');
+            const passwordValue = password.value;
             const files = form.elements.namedItem('backup_file').files;
-            const body = new FormData(form);
-            if (event.submitter?.name) body.set(event.submitter.name, event.submitter.value);
+            const body = new FormData(form, event.submitter);
             const button = event.submitter;
             pending = true;
             if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
@@ -110,6 +114,19 @@
                 const page = new DOMParser().parseFromString(await response.text(), 'text/html');
                 const main = page.querySelector('main');
                 if (!main || !main.querySelector('[data-identity-form]')) throw new Error('Your session expired. Reload and sign in again.');
+                const passwordError = main.querySelector('[data-review-password-error]');
+                if (passwordError) {
+                    form.querySelector('[data-review-password-error]')?.remove();
+                    password.before(passwordError);
+                    password.value = '';
+                    password.setAttribute('aria-invalid', 'true');
+                    password.setAttribute('aria-describedby', passwordError.id);
+                    const dialog = password.closest('dialog');
+                    if (dialog) dialog.showModal();
+                    else form.querySelector('[data-package-inputs]').hidden = false;
+                    password.focus();
+                    return;
+                }
                 await Promise.all(Array.from(page.querySelectorAll('link[rel="stylesheet"]'), link => {
                     if (Array.from(document.styleSheets).some(sheet => sheet.href === link.href)) return;
                     return new Promise((resolve, reject) => {
@@ -125,21 +142,16 @@
                 document.title = page.title;
                 document.body.className = page.body.className;
                 history.replaceState(null, '', response.url);
-                main.querySelectorAll('form').forEach(next => {
-                    const upload = next.elements.namedItem('backup_file');
-                    if (!upload) return;
-                    upload.files = files;
-                    fields.forEach((name, index) => {
-                        const input = next.elements.namedItem(name);
-                        if (input) input.value = values[index];
-                    });
-                    const summary = next.querySelector('[data-reviewed-package]');
-                    if (summary && upload.files.length && next.elements.namedItem('restore_password').value) {
-                        summary.querySelector('[data-selected-package-name]').textContent = upload.files[0].name;
-                        summary.hidden = false;
-                        next.querySelector('[data-package-inputs]').hidden = true;
-                    }
-                });
+                const next = main.querySelector('[data-identity-form]');
+                const upload = next.elements.namedItem('backup_file');
+                upload.files = files;
+                const summary = next.querySelector('[data-reviewed-package]');
+                if (summary && passwordValue) {
+                    next.elements.namedItem('restore_password').value = passwordValue;
+                    if (files.length) summary.querySelector('[data-selected-package-name]').textContent = files[0].name;
+                    summary.hidden = false;
+                    next.querySelector('[data-package-inputs]').hidden = true;
+                }
                 initializeAuthorization(main);
                 initializeAccountChoices(main);
                 const target = main.querySelector('#restore-package') || main;

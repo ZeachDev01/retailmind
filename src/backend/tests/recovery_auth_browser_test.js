@@ -65,6 +65,19 @@ const fixture = action => {
         const ordinaryBody = await ordinaryRes.text();
         assert.match(ordinaryBody, /Database recovery is in progress/);
 
+        const backupUrl = origin + '/components/administrator/database_backup.php';
+        for (const url of [backupUrl, origin + '/components/system_administrator/backup_restore.php',
+            origin + '/components/system_administrator/identity_reconciliation.php']) {
+            const response = await fetch(url, { redirect: 'manual' });
+            assert.equal(response.status, 303, 'Backup review pages redirect while recovery is in progress');
+            assert.equal(response.headers.get('location'), '/components/backup/recovery.php');
+        }
+        const jsonResponse = await fetch(backupUrl, { headers: { accept: 'application/json' }, redirect: 'manual' });
+        assert.equal(jsonResponse.status, 503, 'Non-page clients still see the recovery pause');
+        const restoreResponse = await fetch(origin + '/components/backup/restore.php', { method: 'POST', redirect: 'manual' });
+        assert.equal(restoreResponse.status, 303, 'An already-paused restore request leads to recovery');
+        assert.equal(restoreResponse.headers.get('location'), '/components/backup/recovery.php');
+
         // 2. Verify backup_status.php returns recovery status
         const statusRes = await fetch(origin + '/components/backup/backup_status.php');
         assert.equal(statusRes.status, 200, 'backup_status.php returns 200 during recovery');
@@ -81,7 +94,8 @@ const fixture = action => {
         const page = await context.newPage();
 
         const recoveryUrl = origin + '/components/backup/recovery.php';
-        await page.goto(recoveryUrl);
+        await page.goto(backupUrl + '#backup-history');
+        assert.equal(new URL(page.url()).pathname, new URL(recoveryUrl).pathname);
 
         // Assert login card and stage badge render without database tables
         assert.equal(await page.locator('[data-recovery-card="login"]').count(), 1, 'Recovery login form renders');

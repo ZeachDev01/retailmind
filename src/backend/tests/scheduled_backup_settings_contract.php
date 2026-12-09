@@ -176,14 +176,14 @@ try {
     // --- Shared history labels replace per-page copies ----------------------
     $backupService = $read('src/backend/app/Backup/DatabaseBackupService.php');
     $scheduledSettings = $read('src/backend/app/Backup/ScheduledBackupSettings.php');
-    foreach (['Manual', 'Scheduled', 'Restore', 'Available on server', 'Removed after replacement', 'Not retained', 'Missing'] as $needle) {
+    foreach (['Manual', 'Scheduled', 'Restore', 'Available on server', 'No server copy', 'Removed after replacement', 'Not retained', 'Missing'] as $needle) {
         $assert(str_contains($backupService, $needle), 'DatabaseBackupService must own history label ' . $needle);
     }
     foreach (['Skipped — retried next run', 'Completed', 'Failed'] as $needle) {
         $assert(str_contains($scheduledSettings, $needle), 'ScheduledBackupSettings must own outcome label ' . $needle);
     }
     foreach (['System Administrator page' => $superPage, 'Administrator page' => $adminPage] as $name => $page) {
-        foreach (['<th scope="col">Kind</th>', '<th scope="col">File</th>', 'colspan="7"'] as $needle) {
+        foreach (['<th scope="col">Kind</th>', '<th scope="col">Server copy</th>', 'colspan="7"'] as $needle) {
             $assert(str_contains($page, $needle), $name . ' history must contain ' . $needle);
         }
         foreach (["\$row['backup_type_label']", 'DatabaseBackupService::artifactLabel', 'DatabaseBackupService::artifactClass', 'ScheduledBackupSettings::outcomeLabel'] as $needle) {

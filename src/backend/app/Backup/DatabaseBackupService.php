@@ -100,15 +100,18 @@ final class DatabaseBackupService implements ScheduledBackupRunner
             }))->write($sqlPath, StorePackageFormat::MAX_CONTENT_BYTES, ['backup_operations', 'store_write_gate', 'schema_migrations', 'cashier_login_sessions']);
             $available = disk_free_space(dirname($sqlPath));
             if ($available === false || $available < 2 * StorePackageFormat::MAX_BYTES) {
-                throw new DomainException('Private backup storage needs at least 96 MB of free disk space.');
+                throw new DomainException('Private backup storage needs at least 120 MB of free disk space.');
             }
             $schema = SqlBackupFormat::schema($this->pdo);
             $sql = (string)file_get_contents($sqlPath);
             $files = [];
             $storage = $this->uploadDirectory ?? dirname(__DIR__, 2) . '/storage';
             $references = StorePackageFormat::references(SqlBackupFormat::rows($sql, $schema));
-            if (count($references) > StorePackageFormat::MAX_FILES || is_link($storage)) {
-                throw new DomainException('The upload collection exceeds the supported count or uses linked storage.');
+            if (count($references) > StorePackageFormat::MAX_FILES) {
+                throw new DomainException('The backup exceeds the limit of 5,000 referenced uploads.');
+            }
+            if (is_link($storage)) {
+                throw new DomainException('The backup upload directory cannot be a link.');
             }
             $contentBytes = strlen($sql);
             foreach ($references as $reference) {
@@ -121,7 +124,7 @@ final class DatabaseBackupService implements ScheduledBackupRunner
                 }
                 $contentBytes += (int)filesize($real);
                 if ($contentBytes > StorePackageFormat::MAX_CONTENT_BYTES) {
-                    throw new DomainException('The database and required uploads exceed the 32 MB content limit.');
+                    throw new DomainException('The database and required uploads exceed the 40 MB content limit.');
                 }
                 $files[$reference] = (string)file_get_contents($real);
             }
@@ -508,6 +511,7 @@ final class DatabaseBackupService implements ScheduledBackupRunner
     {
         return match ($state) {
             'available' => 'Available on server',
+            'no_server_copy' => 'No server copy',
             'removed' => 'Removed after replacement',
             'missing' => 'Missing',
             default => 'Not retained',
@@ -531,6 +535,9 @@ final class DatabaseBackupService implements ScheduledBackupRunner
         if (($row['removed_at'] ?? null) !== null) {
             return 'removed';
         }
-        return is_file($path) ? 'available' : 'missing';
+        if (is_file($path)) {
+            return 'available';
+        }
+        return $row['backup_type'] === 'manual' ? 'no_server_copy' : 'missing';
     }
 }

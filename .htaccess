@@ -1,8 +1,8 @@
 Options -Indexes
 
 <IfModule mod_php.c>
-    php_value upload_max_filesize 12M
-    php_value post_max_size 16M
+    php_value upload_max_filesize 60M
+    php_value post_max_size 64M
     php_value memory_limit 512M
 </IfModule>
 

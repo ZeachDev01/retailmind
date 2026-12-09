@@ -85,7 +85,7 @@ async function runScenario(initiator) {
             csrf_token: adminKeyCsrf, key_action: 'download', key_password: data.password
         } });
         assert.equal(keyDownload.status(), 200);
-        assert.equal(keyDownload.headers()['cache-control'], 'no-store');
+        assert.match(keyDownload.headers()['cache-control'], /(?:^|,\s*)no-store(?:,|$)/);
         const recoveryKey = await keyDownload.body();
         assert.match(recoveryKey.toString(), /^[a-f0-9]{64}\n$/);
         assert(!bytes.includes(recoveryKey.subarray(0, 64)), 'Backup does not contain its decryption key');
@@ -113,16 +113,25 @@ async function runScenario(initiator) {
         await admin.page.goto(backupPage);
         await admin.page.locator('#incoming-package').setInputFiles({ name: 'store.rmpkg', mimeType: 'application/octet-stream', buffer: bytes });
         await admin.page.getByRole('button', { name: 'Review backup', exact: true }).click();
+        const reviewDialog = admin.page.getByRole('dialog');
+        await reviewDialog.getByLabel('Current login password').fill('Wrong destination password');
+        await reviewDialog.getByRole('button', { name: 'Review backup', exact: true }).click();
+        await reviewDialog.getByRole('alert').waitFor({ timeout: 5000 });
+        assert.equal(admin.page.url(), backupPage, 'An invalid password keeps the operator at backup authorization');
+        assert.equal(await admin.page.locator('#incoming-package').evaluate(input => input.files.length), 1);
+        assert.equal(await reviewDialog.getByLabel('Current login password').inputValue(), '');
         await admin.page.locator('#incoming-password').fill(data.password);
         await Promise.all([admin.page.waitForResponse(r => r.url() === identityUrl && r.request().method() === 'POST'), admin.page.getByRole('dialog').getByRole('button', { name: 'Review backup', exact: true }).click()]);
         await admin.page.locator('#resolution-1').waitFor();
         assert.match(await admin.page.locator('.reconcile-steps [aria-current="step"]').innerText(), /Review identities/);
         assert.equal(await admin.page.locator('#identity-package').isVisible(), false, 'Reviewed package is summarized instead of prompting again');
         assert.equal(await admin.page.locator('#identity-password').isVisible(), false, 'Verified password is retained without another prompt');
+        assert.equal(await admin.page.getByText('Your current destination login password is incorrect.', {exact: true}).count(), 0);
         assert.equal(await admin.page.locator('[data-selected-package-name]').innerText(), 'store.rmpkg');
         assert.equal(await admin.page.locator('fieldset legend').first().evaluate(el => el.getBoundingClientRect().width), 1, 'Identity legends remain available to screen readers without duplicating visible names');
-        for (const id of [1, 2, 3, 4]) {
-            await admin.page.locator('#resolution-' + id).selectOption('link');
+        for (const resolution of await admin.page.locator('[data-account-action]').all()) {
+            const id = (await resolution.getAttribute('id')).replace('resolution-', '');
+            await resolution.selectOption('link');
             await admin.page.locator('#destination-' + id).selectOption(String(id));
         }
         assert.deepEqual(await admin.page.locator('[data-identity-form]').evaluate(form => Array.from(form.elements)
@@ -145,17 +154,15 @@ async function runScenario(initiator) {
         await admin.page.reload();
         assert.match(await admin.page.locator('.reconcile-steps [aria-current="step"]').innerText(), /Confirm restoration/, 'Refresh preserves completed review');
         assert.equal(await admin.page.locator('#identity-password').inputValue(), '', 'Refresh never restores a stored password');
-        await admin.page.locator('#identity-password').fill(data.password);
+        assert.equal(await admin.page.locator('#identity-password').isVisible(), false, 'Refresh keeps the password in the action dialog');
         for (const width of [390, 1440]) {
             await admin.page.setViewportSize({ width, height: 960 });
             assert(await admin.page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'Restore form fits viewport');
         }
         const csrf = await admin.page.locator('input[name="csrf_token"]').first().inputValue();
-        const choices = {};
-        for (const id of [1, 2, 3, 4]) {
-            choices[`people[${id}][action]`] = 'link';
-            choices[`people[${id}][destination_id]`] = String(id);
-        }
+        const choices = await admin.page.locator('[data-identity-form]').evaluate(form => Object.fromEntries(
+            Array.from(new FormData(form)).filter(([name]) => name.startsWith('people['))
+        ));
         const invalidRestore = async fields => admin.context.request.post(restoreUrl, { maxRedirects: 0, multipart: {
             csrf_token: csrf, confirm_replacement: '1', restore_password: data.password,
             package_hash: await admin.page.locator('input[name="package_hash"]').inputValue(), ...choices,
@@ -168,7 +175,10 @@ async function runScenario(initiator) {
         await invalidRestore({ restore_password: 'Wrong destination password' });
         assert(!fs.existsSync(path.join(env.BACKUP_STORAGE_PATH, 'restore-state.json')), 'Wrong password cannot authorize account choices');
         await admin.page.locator('input[name="confirm_replacement"]').check();
-        await Promise.all([admin.page.waitForURL(/\/backup\/recovery\.php/, { timeout: 120000 }), admin.page.locator('[data-start-restore]').click()]);
+        await admin.page.locator('[data-start-restore]').click();
+        const restoreDialog = admin.page.getByRole('dialog', {name: 'Restore and verify'});
+        await restoreDialog.getByLabel('Current login password').fill(data.password);
+        await Promise.all([admin.page.waitForURL(/\/backup\/recovery\.php/, { timeout: 120000 }), restoreDialog.getByRole('button', {name: 'Restore and verify'}).click()]);
         const preparation = JSON.parse(fs.readFileSync(path.join(env.BACKUP_STORAGE_PATH, 'reconciliation-approval.json')));
         assert.equal(preparation.approved_by_role, initiator, 'Restoring administrator records their own account choices');
         const state = JSON.parse(fs.readFileSync(path.join(env.BACKUP_STORAGE_PATH, 'restore-state.json')));

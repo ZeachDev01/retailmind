@@ -369,7 +369,7 @@ $storePaused = RecoveryStore::isPaused();
                             <th scope="col">Backup date</th>
                             <th scope="col">Kind</th>
                             <th scope="col">Backup file</th>
-                            <th scope="col">File</th>
+                            <th scope="col">Server copy</th>
                             <th scope="col" class="backup-size">Size</th>
                             <th scope="col">Outcome</th>
                             <th scope="col">Requested by</th>

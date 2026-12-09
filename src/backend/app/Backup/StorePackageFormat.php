@@ -12,9 +12,9 @@ final class StorePackageFormat
     public const VERSION = 'RMSTORE1';
     public const KEY_VERSION = 'RMSTORE2';
     public const CIPHER = 'aes-256-gcm';
-    public const MAX_BYTES = 48 * 1024 * 1024;
-    public const MAX_CONTENT_BYTES = 32 * 1024 * 1024;
-    public const MAX_FILES = 2000;
+    public const MAX_BYTES = 60 * 1024 * 1024;
+    public const MAX_CONTENT_BYTES = 40 * 1024 * 1024;
+    public const MAX_FILES = 5000;
     public const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
     private const KEY_HEADER = "RMSTORE2\n";
 
@@ -58,7 +58,7 @@ final class StorePackageFormat
         }
         self::unpackManifest($manifest);
         $plain = json_encode($manifest, JSON_THROW_ON_ERROR);
-        if (strlen($plain) > self::MAX_BYTES - 1024) throw new RuntimeException('The Store package exceeds the 48 MB package limit.');
+        if (strlen($plain) > self::MAX_BYTES - 1024) throw new RuntimeException('The Store package exceeds the 60 MB package limit.');
         $salt = random_bytes(16);
         $iv = random_bytes(12);
         $prefix = $header . $salt . $iv;
@@ -80,7 +80,7 @@ final class StorePackageFormat
         self::assertRuntime();
         $offset = strlen(self::KEY_HEADER) + 64;
         if (strlen($package) > self::MAX_BYTES || strlen($package) < $offset + 45 || !str_starts_with($package, self::KEY_HEADER)) {
-            throw new RuntimeException('Select a complete encrypted RetailMind Store package (.rmpkg), no larger than 48 MB.');
+            throw new RuntimeException('Select a complete encrypted RetailMind Store package (.rmpkg), no larger than 60 MB.');
         }
         $secret = BackupKeyStore::find(substr($package, strlen(self::KEY_HEADER), 64));
         $iv = substr($package, $offset + 16, 12);
@@ -148,7 +148,7 @@ final class StorePackageFormat
             $seen[$member['path']] = true;
             $total += $member['size'];
             if ($total > self::MAX_CONTENT_BYTES || strlen($member['content']) !== 4 * (int)ceil($member['size'] / 3)) {
-                throw new RuntimeException('The package exceeds the 32 MB content limit or declares an invalid size.');
+                throw new RuntimeException('The package exceeds the 40 MB content limit or declares an invalid size.');
             }
             $content = base64_decode($member['content'], true);
             if ($content === false || strlen($content) !== $member['size'] || base64_encode($content) !== $member['content']) {

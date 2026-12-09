@@ -42,6 +42,21 @@ try {
     foreach ($logoRows as $table => $row) {
         $assert($restored['rows'][$table][0] === $row, 'Backup restores current and historical receipt logos without external uploads: ' . $table);
     }
+    $image = base64_decode(substr($logo, strlen('data:image/png;base64,')), true);
+    $productsDdl = 'CREATE TABLE `products` (`product_image` text) ENGINE=InnoDB';
+    $productsSchema = ['products' => ['ddl' => $productsDdl, 'columns' => ['product_image']]];
+    $catalogBody = SqlBackupFormat::HEADER . "SET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n"
+        . "DROP TABLE IF EXISTS `products`;\n{$productsDdl};\n";
+    $catalogFiles = [];
+    for ($i = 1; $i <= 2001; $i++) {
+        $path = "images/product-{$i}.png";
+        $catalogFiles[$path] = $image;
+        $catalogBody .= "INSERT INTO `products` (`product_image`) VALUES (X'" . bin2hex('storage/' . $path) . "');\n";
+    }
+    $catalogBody .= 'SET FOREIGN_KEY_CHECKS=1;';
+    $catalogSql = $catalogBody . "\n-- SHA256: " . hash('sha256', $catalogBody) . "\n";
+    $catalog = StorePackageFormat::decode(StorePackageFormat::encode($catalogSql, $catalogFiles, $productsSchema), $productsSchema);
+    $assert($catalog['files'] === $catalogFiles, 'A catalog with 2,001 referenced images round trips without losing uploads');
     $reject(fn() => StorePackageFormat::decode(substr($package, 0, -1), $schema), 'Truncated package rejected');
     $modified = $package; $modified[strlen($modified)-1] = chr(ord($modified[strlen($modified)-1]) ^ 1);
     $reject(fn() => StorePackageFormat::decode($modified, $schema), 'Authentication rejects altered ciphertext');
@@ -68,7 +83,7 @@ try {
     $case = $manifest; $case['migrations'] = ['not a migration key']; $bad['malformed migration key'] = $case;
     $case = $manifest; $case['migrations'] = array_fill(0, 501, '202601010001_x'); $bad['migration list too long'] = $case;
     $case = $manifest; $case['key_fingerprint'] = 'not-a-fingerprint'; $bad['invalid key fingerprint'] = $case;
-    $case = $manifest; $case['members'][0]['size'] = 33554433; $bad['content resource limit'] = $case;
+    $case = $manifest; $case['members'][0]['size'] = StorePackageFormat::MAX_CONTENT_BYTES + 1; $bad['content resource limit'] = $case;
     $case = $manifest; $case['members'][0]['size']--; $bad['false declared size'] = $case;
     $case = $manifest; $case['members'][0]['content'] = base64_encode('DROP DATABASE store;'); $case['members'][0]['size'] = 20; $bad['arbitrary SQL'] = $case;
     foreach (['../outside.png', '/images/x.png', 'C:/images/x.png', 'images/linked.png/else', 'images/code.php', 'secrets/.env'] as $path) {

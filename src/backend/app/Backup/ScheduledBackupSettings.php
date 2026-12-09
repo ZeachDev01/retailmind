@@ -331,7 +331,7 @@ final class ScheduledBackupSettings
         @unlink($probe);
         $free = @disk_free_space($real);
         if ($free === false || $free < 2 * StorePackageFormat::MAX_BYTES) {
-            throw new InvalidArgumentException('The Backup Destination needs at least 96 MB of free disk space.');
+            throw new InvalidArgumentException('The Backup Destination needs at least 120 MB of free disk space.');
         }
 
         return $real;

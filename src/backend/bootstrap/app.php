@@ -313,6 +313,7 @@ $offlineRecovery = PHP_SAPI === 'cli'
     && $scriptFile === realpath($backendPath . '/scripts/restore_database.php');
 
 $remoteRequest = is_remote_request();
+$method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 
 if (PHP_SAPI !== 'cli' && $remoteRequest) {
     $projectPath = dirname($rootPath);
@@ -342,7 +343,6 @@ if (PHP_SAPI !== 'cli' && $remoteRequest) {
         realpath($frontendPath . '/components/auth/session_activity.php'),
         realpath($frontendPath . '/components/auth/workspace.php'),
     ];
-    $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
     $routeAllowed = $scriptFile !== false && in_array($scriptFile, $allowedRemoteFiles, true);
     $methodAllowed = in_array($method, ['GET', 'HEAD'], true)
         || ($method === 'POST' && in_array($scriptFile, $remoteSessionRoutes, true));
@@ -372,6 +372,18 @@ $isRecoveryRoute = PHP_SAPI !== 'cli' && $scriptFile !== false && in_array($scri
 
 if (!$offlineRecovery && !$isRecoveryRoute && !App\Backup\RecoveryStore::admitRequest()) {
     if (PHP_SAPI !== 'cli') {
+        $backupPage = in_array($method, ['GET', 'HEAD'], true) && in_array($scriptFile, [
+            realpath($frontendPath . '/components/administrator/database_backup.php'),
+            realpath($frontendPath . '/components/system_administrator/backup_restore.php'),
+            realpath($frontendPath . '/components/system_administrator/identity_reconciliation.php'),
+        ], true);
+        $restoreSubmission = $method === 'POST' && $scriptFile === realpath($frontendPath . '/components/backup/restore.php');
+        if ($scriptFile !== false && ($backupPage || $restoreSubmission)
+            && !ErrorFallback::expectsJson() && App\Backup\RecoveryStore::isPaused()) {
+            header('Cache-Control: no-store');
+            header('Location: ' . access_denied_url('components/backup/recovery.php'), true, 303);
+            exit;
+        }
         http_response_code(503);
         header('Retry-After: 30');
         header('Content-Type: text/plain; charset=utf-8');
