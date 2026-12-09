@@ -628,22 +628,34 @@ class ReceivingService
     {
         [$scopeSql, $scopeParams] = $this->productScope();
         $knownSelect = $this->hasColumn('products', 'cost_known') ? 'p.cost_known' : '0 AS cost_known';
-        $stmt = $this->pdo->prepare("SELECT p.product_id, p.sku, p.product_name, p.cost_price, {$knownSelect}, p.units_per_package, p.pack_size, p.pack_barcode, p.pack_price, p.base_unit, p.receiving_unit, p.category_id, c.category_name, p.barcode, p.case_barcode, p.variant_label, p.product_image, COALESCE(i.quantity_on_hand, 0) AS quantity_on_hand, p.reorder_level, p.safety_stock,
-            previous.batch_id AS previous_batch_id, previous.batch_number AS previous_batch_number,
-            previous.expiration_date AS previous_batch_expiry
+        $stmt = $this->pdo->prepare("SELECT p.product_id, p.sku, p.product_name, p.cost_price, {$knownSelect}, p.units_per_package, p.pack_size, p.pack_barcode, p.pack_price, p.base_unit, p.receiving_unit, p.category_id, c.category_name, p.barcode, p.case_barcode, p.variant_label, p.product_image, COALESCE(i.quantity_on_hand, 0) AS quantity_on_hand, p.reorder_level, p.safety_stock
             FROM products p
             LEFT JOIN categories c ON p.category_id = c.category_id
             LEFT JOIN inventory i ON p.product_id = i.product_id
-            LEFT JOIN product_batches previous ON previous.batch_id = (
-                SELECT batch_id FROM product_batches WHERE product_id = p.product_id
-                ORDER BY date_received DESC, batch_id DESC LIMIT 1
-            )
             WHERE p.status = 'active'{$scopeSql} ORDER BY p.product_name");
         $stmt->execute($scopeParams);
         $products = $stmt->fetchAll();
         foreach ($products as &$product) $product['cost_conversions'] = self::costConversions($product);
         unset($product);
         return $products;
+    }
+
+    public function getSavedBatches(int $productId, bool $all): array
+    {
+        [$scopeSql, $scopeParams] = $this->productScope();
+        $recentLimit = 5;
+        $limit = $all ? '' : ' LIMIT ' . ($recentLimit + 1);
+        $stmt = $this->pdo->prepare("SELECT pb.batch_number, pb.expiration_date
+            FROM product_batches pb
+            JOIN products p ON p.product_id = pb.product_id
+            WHERE p.product_id = ? AND p.status = 'active'{$scopeSql}
+            ORDER BY pb.date_received DESC, pb.batch_id DESC{$limit}");
+        $stmt->execute([$productId, ...$scopeParams]);
+        $batches = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return [
+            'batches' => $all ? $batches : array_slice($batches, 0, $recentLimit),
+            'has_more' => !$all && count($batches) > $recentLimit,
+        ];
     }
 
     public function getReceivingHistory(?int $userId): array

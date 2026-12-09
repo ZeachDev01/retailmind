@@ -304,13 +304,17 @@
 .receiving-group-total:empty { display: none; }
 .receiving-group-status { color: var(--theme-warning-text, #92400e); }
 .receiving-group-editor { border-top: 1px solid var(--border); }
-.receiving-previous-batch {
-    margin: 0;
-    padding: .625rem 1.25rem 0;
-    color: var(--muted);
-    font-size: .8125rem;
-    overflow-wrap: anywhere;
-}
+.receiving-batch-history { font-size: .875rem; }
+.receiving-batch-history table { display: table; width: 100%; border-collapse: collapse; white-space: normal; }
+.receiving-batch-history caption { padding-bottom: .25rem; text-align: start; font-weight: 700; }
+.receiving-batch-history :is(th, td) { padding: .375rem .5rem; border-bottom: 1px solid var(--border); text-align: start; }
+.receiving-batch-history th { color: var(--muted); font-weight: 600; }
+.receiving-batch-history :is(th, td):first-child { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.receiving-batch-history td:nth-child(2) { overflow-wrap: anywhere; }
+.receiving-batch-history :is(th, td):last-child { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.receiving-batch-history p { margin: .5rem 0; color: var(--muted); }
+.receiving-batch-history p:empty { display: none; }
+.receiving-batch-more { min-height: 44px; margin-top: .25rem; }
 .receiving-product-group .add-receiving-batch { margin: .75rem 1.25rem 1.25rem; }
 .receiving-product-group + .receiving-product-group, .receiving-review-product + .receiving-review-product { border-top: 1px solid var(--border); }
 .receiving-current-cost { margin: 0; padding: 1rem 1.25rem; }
@@ -326,7 +330,6 @@
     .receiving-catalog { padding: .75rem; }
     .receiving-form .receiving-line,
     .receiving-form[data-step="1"] .receiving-line { padding: .875rem .75rem; }
-    .receiving-previous-batch { padding-inline: .75rem; }
     .receiving-line .form-grid,
     .receiving-line .form-section.receiving-quantity > .form-grid,
     .receiving-extras .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

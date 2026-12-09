@@ -12,6 +12,18 @@ require_role(['admin', 'super_admin', 'inventory_manager']);
 
 $receivingService = new ReceivingService($pdo);
 
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['receiving_batches'])) {
+    $productId = filter_input(INPUT_GET, 'receiving_batches', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    header('Content-Type: application/json');
+    if (!$productId) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Select a product to view its saved batches.']);
+        exit;
+    }
+    echo json_encode($receivingService->getSavedBatches($productId, ($_GET['all'] ?? '') === '1'), JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
 $message = '';
 $error = '';
 $canReceive = has_capability(\App\Authorization\RoleCapabilityPolicy::MUTATE_INVENTORY);
@@ -369,7 +381,15 @@ $categoryIcon = static function (string $categoryName): string {
                             </button>
                         </h3>
                         <div class="receiving-group-editor" hidden>
-                            <p class="receiving-previous-batch" hidden></p>
+                            <div class="receiving-batch-history" hidden>
+                                <table hidden>
+                                    <caption>Recent batches</caption>
+                                    <thead><tr><th scope="col">No.</th><th scope="col">Batch / lot</th><th scope="col" aria-sort="ascending">Expiry date</th></tr></thead>
+                                    <tbody></tbody>
+                                </table>
+                                <p role="status"></p>
+                                <button type="button" class="btn btn-quiet receiving-batch-more" hidden>Show more</button>
+                            </div>
                             <div class="receiving-allocations"></div>
                             <button type="button" class="btn btn-secondary add-receiving-batch" <?= !$canReceive ? 'disabled' : '' ?>>Add another batch</button>
                         </div>
@@ -1280,11 +1300,6 @@ function refreshGroups(quotes) {
     for (const group of lineContainer.children) {
         const rows = Array.from(group.querySelectorAll('.receiving-line'));
         const product = productMap.get(group.dataset.productId);
-        const previousBatch = group.querySelector('.receiving-previous-batch');
-        previousBatch.hidden = !product.previous_batch_id;
-        if (!previousBatch.hidden) {
-            previousBatch.textContent = `Previous batch / lot: ${product.previous_batch_number || 'Not recorded'} · Expiry: ${product.previous_batch_expiry || 'Not recorded'}`;
-        }
         const batches = rows.map(row => quotes?.get(row) ?? draftCost(row, product));
         const quantities = rows.map(row => getLineQuantities(row, product));
         const problem = quantities.find(quantity => quantity.issue && !quantity.issue.missing) ?? quantities.find(quantity => quantity.issue);
@@ -1317,6 +1332,8 @@ function renumberLines() {
     const rows = receivingRows();
     for (const [groupIndex, group] of Array.from(lineContainer.children).entries()) {
         group.querySelector('.current-product-cost').name = `lines[${groupIndex}][current_product_cost]`;
+        const batchFields = group.querySelector('.receiving-batch-details');
+        if (batchFields && batchFields.nextElementSibling !== group.batchHistory) batchFields.after(group.batchHistory);
     }
     for (const [index, row] of rows.entries()) {
         const group = row.closest('.receiving-product-group');
@@ -1368,6 +1385,70 @@ function renumberLines() {
     refreshDelivery();
 }
 
+function connectBatchHistory(group, product) {
+    const panel = group.querySelector('.receiving-batch-history');
+    group.batchHistory = panel;
+    const table = panel.querySelector('table');
+    const body = table.tBodies[0];
+    const status = panel.querySelector('[role="status"]');
+    const button = panel.querySelector('button');
+    body.id = 'receiving_batches_' + product.product_id;
+    button.setAttribute('aria-controls', body.id);
+    button.setAttribute('aria-expanded', 'false');
+    let recent;
+    let all;
+    let expanded = false;
+
+    function render(data, showAll) {
+        expanded = showAll;
+        table.caption.textContent = showAll ? 'All saved batches' : 'Recent batches';
+        const batches = [...data.batches].sort((a, b) =>
+            Number(!a.expiration_date) - Number(!b.expiration_date)
+            || (a.expiration_date || '').localeCompare(b.expiration_date || ''));
+        body.replaceChildren();
+        for (const [index, batch] of batches.entries()) {
+            const row = body.insertRow();
+            row.insertCell().textContent = String(index + 1).padStart(2, '0');
+            row.insertCell().textContent = batch.batch_number || 'Not recorded';
+            row.insertCell().textContent = batch.expiration_date || 'Not recorded';
+        }
+        table.hidden = !batches.length;
+        status.textContent = batches.length ? '' : 'No saved batches yet.';
+        button.hidden = !showAll && !data.has_more;
+        button.textContent = showAll ? 'Show less' : 'Show more';
+        button.setAttribute('aria-expanded', String(showAll));
+    }
+
+    async function load(showAll) {
+        panel.hidden = false;
+        button.setAttribute('aria-disabled', 'true');
+        status.textContent = 'Loading batches…';
+        try {
+            const query = new URLSearchParams({receiving_batches: product.product_id, all: showAll ? '1' : '0'});
+            const response = await fetch('?' + query, {headers: {Accept: 'application/json'}});
+            if (!response.ok) throw new Error('Could not load batches');
+            const data = await response.json();
+            if (showAll) all = data;
+            else recent = data;
+            render(data, showAll);
+        } catch (_) {
+            status.textContent = 'Could not load batches. Try again.';
+            button.textContent = recent ? 'Show more' : 'Retry';
+            button.hidden = false;
+        } finally {
+            button.removeAttribute('aria-disabled');
+        }
+    }
+
+    group.loadBatchHistory = () => { if (panel.hidden && !product.unavailable) load(false); };
+    button.addEventListener('click', () => {
+        if (button.hasAttribute('aria-disabled')) return;
+        if (expanded) render(recent, false);
+        else if (all) render(all, true);
+        else load(!!recent);
+    });
+}
+
 function openReceivingGroup(group) {
     for (const item of lineContainer.children) {
         const toggle = item.querySelector('.receiving-group-toggle');
@@ -1375,6 +1456,7 @@ function openReceivingGroup(group) {
         toggle.setAttribute('aria-expanded', String(expanded));
         item.querySelector('.receiving-group-editor').hidden = !expanded;
     }
+    group?.loadBatchHistory();
 }
 
 function activateLine(row) {
@@ -1604,6 +1686,7 @@ function addReceivingLine(values = {}, allocation = false) {
         group = document.getElementById('receiving_group_template').content.firstElementChild.cloneNode(true);
         group.dataset.productId = productId;
         group.querySelector('.receiving-group-name').textContent = product.product_name;
+        connectBatchHistory(group, product);
         const toggle = group.querySelector('.receiving-group-toggle');
         const editor = group.querySelector('.receiving-group-editor');
         editor.id = 'receiving_group_' + productId;
@@ -2046,8 +2129,10 @@ productSearchScan.addEventListener('input', renderCatalog);
 renderCatalog();
 renumberLines();
 
-const receivingDraftObserver = new MutationObserver(() => {
-    if (!restoringHandoff) window.RetailMindInventoryDrafts?.keep(form);
+const receivingDraftObserver = new MutationObserver(mutations => {
+    if (!restoringHandoff && mutations.some(({target}) => !target.closest('.receiving-batch-history'))) {
+        window.RetailMindInventoryDrafts?.keep(form);
+    }
 });
 receivingDraftObserver.observe(lineContainer, {childList: true, subtree: true});
 window.addEventListener('pagehide', () => receivingDraftObserver.disconnect(), {once: true});

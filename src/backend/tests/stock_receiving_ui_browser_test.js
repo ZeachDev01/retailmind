@@ -93,6 +93,24 @@ function fixture(action) {
         await page.getByLabel('Scan barcode or search by name or SKU').fill('Receiving test product 999');
         await page.getByRole('button', {name: 'Add Receiving test product 999', exact: true}).click();
         assert.equal(await page.locator('#receiving_lines .receiving-line').count(), 2);
+        const history = page.locator('.receiving-line .receiving-batch-details + .receiving-batch-history').last();
+        const numbers = history.locator('tbody td:first-child');
+        const lots = history.locator('tbody td:nth-child(2)');
+        const more = history.getByRole('button', {name: 'Show more'});
+        await more.waitFor();
+        assert.deepEqual(await numbers.allTextContents(), ['01', '02', '03', '04', '05']);
+        assert.deepEqual(await lots.allTextContents(), ['LOT-5', 'LOT-6', 'LOT-7', 'LOT-4', 'LOT-3']);
+        assert.equal(await history.locator('tbody tr').last().locator('td').last().textContent(), 'Not recorded');
+        await more.focus();
+        await more.press('Enter');
+        const less = history.getByRole('button', {name: 'Show less'});
+        await less.waitFor();
+        assert.deepEqual(await numbers.allTextContents(), ['01', '02', '03', '04', '05', '06', '07']);
+        assert.deepEqual(await lots.allTextContents(), ['LOT-1', 'LOT-5', 'LOT-6', 'LOT-7', 'LOT-4', 'LOT-2', 'LOT-3']);
+        assert.equal(await less.getAttribute('aria-expanded'), 'true');
+        assert.equal(await less.evaluate(button => document.activeElement === button), true);
+        await less.click();
+        assert.equal(await lots.count(), 5);
         const second = page.locator('#receiving_lines .receiving-line').nth(1);
         assert.equal(await second.locator('.line-number').innerText(), '2');
         assert.match(await second.locator('.receiving-product-name').innerText(), /Receiving test product 999/);
@@ -134,6 +152,7 @@ function fixture(action) {
             }, theme);
             assert.equal(await firstToggle.evaluate(row => row.getBoundingClientRect().height >= 44 && row.scrollWidth <= row.clientWidth), true);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            assert.equal(await history.evaluate(panel => Math.abs(panel.clientWidth - panel.querySelector('table').getBoundingClientRect().width) < 1), true);
             await page.locator('.delivery-editor').screenshot({path:path.join(output, `compact-${width}-${theme}.png`)});
         }
         await page.setViewportSize({width:1440, height:1000});

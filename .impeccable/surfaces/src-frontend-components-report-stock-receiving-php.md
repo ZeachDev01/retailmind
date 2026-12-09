@@ -51,6 +51,12 @@ Each product row keeps the entered quantity and accepted total visible when fold
 
 Playwright checks quantity summaries, keyboard focus, retained inputs, reordering, and viewport fit. Compact-row captures are under ignored `output/playwright/stock-receiving/`. The existing receiving and rescan flow passed [TestSprite](https://www.testsprite.com/dashboard-v3/o/5ab7f0fd-df67-5a25-8d50-cf950137b75b/projects/abe16d0b-21f0-432e-8a86-72b1436c42fe/test-cases/86af457c-c7b6-40b8-ac12-7d222e6053b5).
 
+### Recent batches
+
+The selected product shows its five most recently saved batches below the first batch's lot and expiry fields. The table lists the earliest expiry first and puts batches without an expiry date last. The No. column starts at 01 and follows the displayed order. Show more loads the full list in the same order, and Show less restores the preview.
+
+Playwright verified the preview, full list, keyboard activation, and tablet and phone layout. Inspected desktop light and phone dark captures are under `output/playwright/stock-receiving/`.
+
 ## Compact catalog images — 2026-11-24
 
 Catalog image areas are 96px tall, with a 160px minimum card width so more products fit in the existing split editor. Cost and stock wrap within smaller cards. The incumbent themes, product photos, controls, mobile stacking and receiving behavior remain intact. `npm run check` and the disposable-database receiving UI browser suite passed, including 320–1440px layouts, both themes, contrast, touch targets and Review. Desktop/mobile captures and a product-photo render were inspected under `output/playwright/stock-receiving/`. The layout detector reported no findings. Live-site deployment is not verified.
