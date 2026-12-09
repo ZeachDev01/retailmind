@@ -385,7 +385,7 @@ $categoryIcon = static function (string $categoryName): string {
                                 <table hidden>
                                     <caption>Recent batches</caption>
                                     <thead><tr><th scope="col">Batch number</th><th scope="col" aria-sort="ascending">Expiry date</th></tr></thead>
-                                    <tbody></tbody>
+                                    <tbody class="receiving-saved-batches"></tbody>
                                 </table>
                                 <p role="status"></p>
                                 <button type="button" class="btn btn-quiet receiving-batch-more" hidden>Show more</button>
@@ -464,14 +464,15 @@ $categoryIcon = static function (string $categoryName): string {
 
                     <div class="form-grid receiving-batch-details">
                         <div class="form-group">
-                            <label for="batch_number">Batch / lot (optional)</label>
-                            <input type="text" name="batch_number" id="batch_number" data-field="batch_number" maxlength="100" placeholder="Batch #">
+                            <label for="draft_batch_number">Batch number (draft)</label>
+                            <input type="text" id="draft_batch_number" data-field="draft_batch_number" readonly>
                         </div>
                         <div class="form-group">
                             <label for="expiration_date">Expiry date (optional)</label>
                             <input type="date" name="expiration_date" id="expiration_date" data-field="expiration_date">
                         </div>
                     </div>
+                    <input type="hidden" name="batch_number" id="batch_number" data-field="batch_number">
                     <details class="receiving-quantity receiving-extras">
                         <summary>Purchase cost</summary>
                         <div class="form-section">
@@ -1171,8 +1172,7 @@ function renderCatalog() {
 
         const meta = document.createElement('span');
         meta.className = 'receiving-card-meta';
-        const catLabel = p.category_name || 'General';
-        meta.textContent = catLabel + ' · ' + (p.sku || 'No SKU');
+        meta.textContent = p.category_name || 'General';
 
         const costStock = document.createElement('div');
         costStock.className = 'receiving-card-cost-stock';
@@ -1296,10 +1296,18 @@ function countedReceivingUnits(count, unit) {
     return count.toLocaleString('en-PH') + ' ' + label;
 }
 
+function updateDraftBatchNumbers(rows, savedCount) {
+    for (const [index, row] of rows.entries()) {
+        row.querySelector('[data-field="draft_batch_number"]').value = savedCount == null
+            ? '' : String(Number(savedCount) + index + 1).padStart(2, '0');
+    }
+}
+
 function refreshGroups(quotes) {
     for (const group of lineContainer.children) {
         const rows = Array.from(group.querySelectorAll('.receiving-line'));
         const product = productMap.get(group.dataset.productId);
+        updateDraftBatchNumbers(rows, product.saved_batch_count);
         const batches = rows.map(row => quotes?.get(row) ?? draftCost(row, product));
         const quantities = rows.map(row => getLineQuantities(row, product));
         const problem = quantities.find(quantity => quantity.issue && !quantity.issue.missing) ?? quantities.find(quantity => quantity.issue);
@@ -1389,7 +1397,7 @@ function connectBatchHistory(group, product) {
     const panel = group.querySelector('.receiving-batch-history');
     group.batchHistory = panel;
     const table = panel.querySelector('table');
-    const body = table.tBodies[0];
+    const body = table.querySelector('.receiving-saved-batches');
     const status = panel.querySelector('[role="status"]');
     const button = panel.querySelector('button');
     body.id = 'receiving_batches_' + product.product_id;
@@ -1427,6 +1435,9 @@ function connectBatchHistory(group, product) {
             const response = await fetch('?' + query, {headers: {Accept: 'application/json'}});
             if (!response.ok) throw new Error('Could not load batches');
             const data = await response.json();
+            const current = productMap.get(String(product.product_id));
+            current.saved_batch_count = data.batches[0]?.saved_batch_count ?? 0;
+            updateDraftBatchNumbers(group.querySelectorAll('.receiving-line'), current.saved_batch_count);
             if (showAll) all = data;
             else recent = data;
             render(data, showAll);
@@ -1571,7 +1582,7 @@ function connectLine(row) {
         });
     }
 
-    for (const name of ['cost_price', 'batch_number', 'expiration_date']) {
+    for (const name of ['cost_price', 'expiration_date']) {
         const input = row.querySelector(`[data-field="${name}"]`);
         if (input) {
             input.addEventListener('input', () => updateExtrasDisclosure(row));
@@ -2003,7 +2014,7 @@ function renderReview(quotes = null) {
                 : 'Cost: ' + money(cost.unit_cents) + ' per ' + costBasisName(prod, 'units')
                     + (cost.cost_source === 'product' ? ' (saved)' : '') + ' · Batch total: ' + money(cost.total_cents),
             cost.rounding_difference ? 'Unit cost is rounded. The batch total uses the entered amount.' : '',
-            'Batch: ' + (field('batch_number').value || 'Not recorded'),
+            field('batch_number').value && 'Supplier lot: ' + field('batch_number').value,
             'Expiry: ' + (field('expiration_date').value || 'Not recorded'),
         ].filter(Boolean);
         if (details.length) {

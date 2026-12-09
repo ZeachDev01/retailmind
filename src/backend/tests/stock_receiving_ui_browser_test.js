@@ -91,11 +91,23 @@ function fixture(action) {
         assert.equal(await prepop.locator('.move-line-down').isDisabled(), true, 'boundary disabled move down on single line');
 
         // Verification 3: Add second product, verify playlist row rendering, boundary states, and sequential indexing
-        await page.getByLabel('Scan barcode or search by name or SKU').fill('Receiving test product 999');
-        await page.getByRole('button', {name: 'Add Receiving test product 999', exact: true}).click();
-        assert.equal(await page.locator('#receiving_lines .receiving-line').count(), 2);
+        await page.getByLabel('Scan barcode or search by name or SKU').fill('UI-999');
+        assert.equal(await page.locator('.receiving-card').filter({hasText: 'Receiving test product 999'}).locator('.receiving-card-meta').innerText(), 'General');
         const history = page.locator('.receiving-line .receiving-batch-details + .receiving-batch-history').last();
-        const numbers = history.locator('tbody td:first-child');
+        let releaseHistory;
+        const historyReady = new Promise(resolve => { releaseHistory = resolve; });
+        const recentHistory = url => url.searchParams.has('receiving_batches') && url.searchParams.get('all') === '0';
+        await page.route(recentHistory, async route => { await historyReady; await route.continue(); });
+        try {
+            await page.getByRole('button', {name: 'Add Receiving test product 999', exact: true}).click();
+            assert.equal(await page.locator('#receiving_lines .receiving-line').count(), 2);
+            const draftNumber = page.getByLabel('Batch number (draft)', {exact: true}).last();
+            assert.equal(await draftNumber.inputValue(), '08');
+            assert.equal(await draftNumber.getAttribute('readonly'), '');
+        } finally {
+            releaseHistory();
+        }
+        const numbers = history.locator('.receiving-saved-batches td:first-child');
         const more = history.getByRole('button', {name: 'Show more'});
         await more.waitFor();
         assert.deepEqual(await history.getByRole('columnheader').allTextContents(), ['Batch number', 'Expiry date']);
@@ -213,7 +225,8 @@ function fixture(action) {
         assert.equal(await page.locator('.receiving-extras').first().evaluate(el => el.open), true, 'extras disclosure opened on summary click');
         assert.equal(await page.locator('.receiving-extras').first().locator('textarea').count(), 0, 'no notes or damage details field remains');
         assert.equal(await page.locator('#cost_price').isVisible(), true);
-        assert.equal(await page.locator('#batch_number').isVisible(), true);
+        assert.equal(await page.locator('#draft_batch_number').isVisible(), true);
+        assert.equal(await page.getByLabel('Supplier lot (optional)').count(), 0);
         assert.equal(await page.locator('#expiration_date').isVisible(), true);
         await page.locator('#received_qty').fill('12');
         await page.locator('#cost_price').fill('3.50');
@@ -415,7 +428,7 @@ function fixture(action) {
         await page.locator('#received_packages').fill('2');
         await page.locator('.receiving-extras summary').first().click();
         await page.locator('#cost_price').fill('4.50');
-        await page.locator('#batch_number').fill('B-99');
+        await page.locator('#batch_number').evaluate(field => { field.value = 'B-99'; });
         await page.locator('#expiration_date').fill('2028-06-30');
         await page.locator('#supplier').fill('Review test store');
         await page.locator('#invoice_number').fill('REVIEW-123');
@@ -423,7 +436,7 @@ function fixture(action) {
         await page.locator('#receiving_review').waitFor({state:'visible'});
         assert.equal(await page.locator('#receiving_review > p').innerText(), 'Bought from: Review test store · Receipt: REVIEW-123');
         await page.locator('#receiving_review').waitFor({state:'visible'});
-        assert.match(await page.locator('#receiving_review').innerText(), /Cost: ₱4.50 per piece · Batch total: ₱216.00 · Batch: B-99 · Expiry: 2028-06-30/);
+        assert.match(await page.locator('#receiving_review').innerText(), /Cost: ₱4.50 per piece · Batch total: ₱216.00 · Supplier lot: B-99 · Expiry: 2028-06-30/);
         await page.locator('#receiving_review').waitFor({state:'visible'});
         assert.match(await page.locator('#receiving_review').innerText(), /B-99/);
         await page.getByRole('button', {name: 'Edit line 1'}).click();

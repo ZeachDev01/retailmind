@@ -57,6 +57,8 @@ The selected product shows its five most recently saved batches below the first 
 
 Playwright verified the preview, full list, keyboard activation, and tablet and phone layout. Inspected desktop light and phone dark captures are under `output/playwright/stock-receiving/`.
 
+Add to delivery and Add another batch display a read-only Batch number (draft) beside the expiry field immediately. Each draft previews the next number for that product. Existing draft supplier lots remain part of the saved record. Saving confirms the batch number against the latest saved history.
+
 ## Compact catalog images — 2026-11-24
 
 Catalog image areas are 96px tall, with a 160px minimum card width so more products fit in the existing split editor. Cost and stock wrap within smaller cards. The incumbent themes, product photos, controls, mobile stacking and receiving behavior remain intact. `npm run check` and the disposable-database receiving UI browser suite passed, including 320–1440px layouts, both themes, contrast, touch targets and Review. Desktop/mobile captures and a product-photo render were inspected under `output/playwright/stock-receiving/`. The layout detector reported no findings. Live-site deployment is not verified.

@@ -71,8 +71,11 @@ function fixture(action) {
         };
         await page.goto(url);
         await scan('THEME-CASE');
+        const draftBatchNumbers = page.getByLabel('Batch number (draft)', {exact:true});
+        assert.equal(await draftBatchNumbers.first().inputValue(), '02');
         await page.locator('#received_packages').fill('1');
         await page.getByRole('button', {name:'Add another batch', exact:true}).click();
+        assert.equal(await draftBatchNumbers.nth(1).inputValue(), '03');
         assert.equal(await page.locator('.receiving-product-group').count(), 1, 'one product group contains independent batches');
         assert.equal(await page.locator('.receiving-line').count(), 2);
         assert.equal(await page.locator('#batch_number_1').inputValue(), '', 'new batches never copy provenance');
@@ -110,9 +113,10 @@ function fixture(action) {
             const row = page.locator('.receiving-line').nth(index);
             if (!(await row.locator('details').evaluate(details => details.open))) await row.locator('summary').click();
             await row.locator('[data-field="cost_price"]').fill(price);
-            await row.locator('[data-field="batch_number"]').fill(lot);
+            await row.locator('[data-field="batch_number"]').evaluate((field, value) => { field.value = value; }, lot);
             await row.locator('[data-field="expiration_date"]').fill(expiry);
         }
+        assert.equal(await draftBatchNumbers.nth(1).inputValue(), '03');
         for (const close of await page.getByRole('button', {name:'Dismiss notification',exact:true}).all()) await close.click();
         await page.locator('#product_search_scan').fill('THEME-ITEM');
         for (const theme of ['light', 'dark']) {
@@ -204,7 +208,8 @@ function fixture(action) {
         await scan('THEME-CASE');
         const savedBatches = page.getByRole('table', {name:'Recent batches'});
         await savedBatches.getByRole('row', {name:'03 2027-08-31'}).waitFor();
-        assert.deepEqual(await savedBatches.locator('tbody td:first-child').allTextContents(), ['02', '03', '01']);
+        assert.deepEqual(await savedBatches.locator('.receiving-saved-batches td:first-child').allTextContents(), ['02', '03', '01']);
+        assert.equal(await draftBatchNumbers.first().inputValue(), '04');
         assert.equal(await page.locator('#batch_number').inputValue(), '');
         assert.equal(await page.locator('#expiration_date').inputValue(), '');
         assert.equal(await page.locator('.receiving-line').count(), 1, JSON.stringify({errors, scan:await page.locator('#scan_status').innerText()}));
@@ -228,7 +233,7 @@ function fixture(action) {
         await page.locator('#quantity_mode').selectOption('packs');
         assert.equal(await page.locator('#received_packs').inputValue(), '3');
         await page.locator('#quantity_mode').selectOption('packages');
-        await page.locator('#batch_number').fill('INLINE-LOT');
+        await page.locator('#batch_number').evaluate(field => { field.value = 'INLINE-LOT'; });
         await page.locator('#supplier').fill('Test shop');
         await page.locator('#invoice_number').fill('INLINE-479');
         for (const theme of ['light', 'dark']) {
@@ -236,17 +241,18 @@ function fixture(action) {
                 await page.setViewportSize({width, height: 1000});
                 await page.emulateMedia({reducedMotion: 'reduce'});
                 await page.evaluate(t => { document.documentElement.dataset.theme = t; document.documentElement.style.colorScheme = t; }, theme);
-                assert.equal(await page.locator('#batch_number').isVisible(), true);
+                assert.equal(await page.locator('#draft_batch_number').isVisible(), true);
+                assert.equal(await page.locator('#batch_number').isVisible(), false);
                 assert.equal(await page.locator('#expiration_date').isVisible(), true);
                 const geometry = await page.evaluate(() => {
                     const rect = id => { const r = document.getElementById(id).getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width}; };
-                    return {catalog:rect('receiving_selection'), editor:document.querySelector('.delivery-editor').getBoundingClientRect().toJSON(), lot:rect('batch_number'), expiry:rect('expiration_date'), overflow:document.documentElement.scrollWidth > innerWidth};
+                    return {catalog:rect('receiving_selection'), editor:document.querySelector('.delivery-editor').getBoundingClientRect().toJSON(), batch:rect('draft_batch_number'), expiry:rect('expiration_date'), overflow:document.documentElement.scrollWidth > innerWidth};
                 });
                 assert.equal(geometry.overflow, false, theme + ' ' + width + ' fits');
                 if (width === 1440) {
                     assert(geometry.editor.x > geometry.catalog.x, 'split catalog');
-                    assert.equal(geometry.lot.y, geometry.expiry.y, 'lot and expiry side by side');
-                } else if (width <= 600) assert(geometry.expiry.y > geometry.lot.y, 'lot and expiry stacked');
+                    assert.equal(geometry.batch.y, geometry.expiry.y, 'draft batch number and expiry side by side');
+                } else if (width <= 600) assert(geometry.expiry.y > geometry.batch.y, 'draft batch number and expiry stacked');
                 await page.locator('#received_packages').focus();
                 await page.locator('#received_packages').evaluate(el => el.scrollIntoView({block:'center',behavior:'instant'}));
                 const box = await page.locator('#received_packages').boundingBox();

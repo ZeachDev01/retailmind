@@ -628,7 +628,8 @@ class ReceivingService
     {
         [$scopeSql, $scopeParams] = $this->productScope();
         $knownSelect = $this->hasColumn('products', 'cost_known') ? 'p.cost_known' : '0 AS cost_known';
-        $stmt = $this->pdo->prepare("SELECT p.product_id, p.sku, p.product_name, p.cost_price, {$knownSelect}, p.units_per_package, p.pack_size, p.pack_barcode, p.pack_price, p.base_unit, p.receiving_unit, p.category_id, c.category_name, p.barcode, p.case_barcode, p.variant_label, p.product_image, COALESCE(i.quantity_on_hand, 0) AS quantity_on_hand, p.reorder_level, p.safety_stock
+        $stmt = $this->pdo->prepare("SELECT p.product_id, p.sku, p.product_name, p.cost_price, {$knownSelect}, p.units_per_package, p.pack_size, p.pack_barcode, p.pack_price, p.base_unit, p.receiving_unit, p.category_id, c.category_name, p.barcode, p.case_barcode, p.variant_label, p.product_image, COALESCE(i.quantity_on_hand, 0) AS quantity_on_hand, p.reorder_level, p.safety_stock,
+            (SELECT COUNT(*) FROM product_batches pb WHERE pb.product_id = p.product_id) AS saved_batch_count
             FROM products p
             LEFT JOIN categories c ON p.category_id = c.category_id
             LEFT JOIN inventory i ON p.product_id = i.product_id
@@ -646,7 +647,8 @@ class ReceivingService
         $recentLimit = 5;
         $limit = $all ? '' : ' LIMIT ' . ($recentLimit + 1);
         // Number the saved batch history before limiting the preview or sorting by expiry.
-        $stmt = $this->pdo->prepare("SELECT ROW_NUMBER() OVER (ORDER BY pb.batch_id) AS batch_number, pb.expiration_date
+        $stmt = $this->pdo->prepare("SELECT ROW_NUMBER() OVER (ORDER BY pb.batch_id) AS batch_number, pb.expiration_date,
+            COUNT(*) OVER () AS saved_batch_count
             FROM product_batches pb
             JOIN products p ON p.product_id = pb.product_id
             WHERE p.product_id = ? AND p.status = 'active'{$scopeSql}

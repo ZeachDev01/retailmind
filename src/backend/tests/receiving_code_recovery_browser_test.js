@@ -267,7 +267,7 @@ function fixture(action) {
         await page.getByLabel('Receiving case', {exact:true}).check();
         const createProduct = page.getByRole('button', {name:'Create product', exact:true});
         await page.locator('#invoice_number').fill('RM-482');
-        await page.locator('#receiving_form [data-field="batch_number"]').nth(0).fill('Carton lot');
+        await page.locator('#receiving_form [data-field="batch_number"]').nth(0).evaluate(field => { field.value = 'Carton lot'; });
         await page.locator('#receiving_form [data-field="expiration_date"]').nth(1).fill('2027-04-30');
         await page.locator('#receiving_form .receiving-extras summary').first().click();
         await page.locator('#receiving_form [data-field="cost_price"]').first().fill('3.10');

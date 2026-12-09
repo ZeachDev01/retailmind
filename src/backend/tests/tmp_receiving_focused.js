@@ -63,7 +63,7 @@ function fixture(action) {
         await page.locator('.receiving-extras summary').focus();
         await page.keyboard.press('Enter');
         assert.equal(await page.locator('#cost_price').isVisible(), true);
-        assert.equal(await page.locator('#batch_number').isVisible(), true);
+        assert.equal(await page.locator('#draft_batch_number').isVisible(), true);
         assert.equal(await page.locator('#expiration_date').isVisible(), true);
         await page.locator('#received_qty').fill('5');
         await page.locator('#damaged_qty').fill('1');

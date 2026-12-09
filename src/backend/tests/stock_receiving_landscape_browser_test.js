@@ -64,9 +64,9 @@ function fixture(action) {
                 assert.ok(Math.abs(catalog.y - editor.y) < 1, 'Catalog and editor start together at ' + width);
                 const search = await page.locator('#product_search_scan').boundingBox();
                 assert.ok(search.width >= 180, 'Tablet search stays usable at ' + width);
-                const lot = await page.locator('#batch_number').locator('..').boundingBox();
+                const batch = await page.locator('#draft_batch_number').locator('..').boundingBox();
                 const expiry = await page.locator('#expiration_date').locator('..').boundingBox();
-                assert.ok(Math.abs(lot.y - expiry.y) < 1, 'Batch and expiry stay paired at ' + width);
+                assert.ok(Math.abs(batch.y - expiry.y) < 1, 'Draft batch number and expiry stay paired at ' + width);
             } else {
                 assert.ok(catalog.y + catalog.height <= editor.y, 'Phone keeps stacked panels');
             }

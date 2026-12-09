@@ -242,6 +242,7 @@
 .receiving-line .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .receiving-form :is(input, select, button, summary, [tabindex]) { scroll-margin-block: 100px 24px; }
 .receiving-batch-details { margin-bottom: 1rem; }
+.receiving-batch-details input[readonly] { background: var(--theme-surface-soft, #f8fafc); font-variant-numeric: tabular-nums; }
 .receiving-line .form-section.receiving-quantity > .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .receiving-form .form-group label { font-size: .8125rem; }
 .receiving-form input, .receiving-form textarea { caret-color: var(--primary); }

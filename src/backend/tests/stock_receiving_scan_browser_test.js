@@ -101,6 +101,9 @@ async function selectProducts(page) {
 async function enterQuantities(page) {
     await page.locator('.receiving-extras').evaluateAll(rows => rows.forEach(row => { row.open = true; }));
 }
+async function setLegacyLot(page, id, lot) {
+    await page.locator(id).evaluate((field, value) => { field.value = value; }, lot);
+}
 async function saveEntry(page, double = false) {
     await enterQuantities(page);
     if (await page.locator('.receiving-form').getAttribute('data-step') === '1') {
@@ -296,7 +299,7 @@ async function main() {
         await page.fill('#cost_price', '');
         await page.fill('#supplier', 'Reviewed shopping store');
         await page.fill('#invoice_number', 'INV-REVIEW-' + token);
-        await page.fill('#batch_number', 'BATCH-REVIEW-' + token);
+        await setLegacyLot(page, '#batch_number', 'BATCH-REVIEW-' + token);
         await page.locator('#receiving_next').click();
         await page.locator('#receiving_review').waitFor({state:'visible'});
         check((await page.locator('#receiving_review').innerText()).includes('5 units')
@@ -605,7 +608,7 @@ async function main() {
         await enterQuantities(page);
         await page.fill('#received_packages', '2');
         await page.fill('#invoice_number', 'INV-' + token);
-        await page.fill('#batch_number', 'BATCH-' + token);
+        await setLegacyLot(page, '#batch_number', 'BATCH-' + token);
         await page.fill('#expiration_date', '2027-12-31');
         await saveEntry(page);
         check((await page.locator('.message.success').innerText()).includes('12 accepted units'),
@@ -650,7 +653,7 @@ async function main() {
         await enterQuantities(page);
         await page.fill('#received_qty', '5');
         await page.fill('#cost_price', '7.25');
-        await page.fill('#batch_number', 'SHOP-UNITS-' + token);
+        await setLegacyLot(page, '#batch_number', 'SHOP-UNITS-' + token);
         await page.fill('#expiration_date', '2028-12-31');
         await page.fill('#supplier', 'Shopping trip store');
         await page.fill('#invoice_number', 'SHOP-' + token);
@@ -818,7 +821,7 @@ async function main() {
         await enterQuantities(page);
         await page.fill('#received_qty', '7');
         await page.fill('#cost_price', '11.25');
-        await page.fill('#batch_number', 'RETAIN-FIRST-' + token);
+        await setLegacyLot(page, '#batch_number', 'RETAIN-FIRST-' + token);
         await page.fill('#expiration_date', '2029-01-31');
         await page.fill('#supplier', 'Retain trip store');
         await page.fill('#invoice_number', 'RETAIN-' + token);
@@ -828,7 +831,7 @@ async function main() {
         await page.selectOption('#quantity_mode_1', 'packages');
         await enterQuantities(page);
         await page.fill('#received_packages_1', '1.5');
-        await page.fill('#batch_number_1', 'RETAIN-SECOND-' + token);
+        await setLegacyLot(page, '#batch_number_1', 'RETAIN-SECOND-' + token);
         await page.evaluate(() => document.getElementById('receiving_form').noValidate = true);
         await Promise.all([page.waitForNavigation(), page.evaluate(() => document.getElementById('receiving_form').submit())]);
         check((await page.locator('.message.error').innerText()).includes('Line 2')

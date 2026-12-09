@@ -57,7 +57,7 @@ function fixture(action) {
         const url = origin + '/components/report/stock_receiving.php';
         await page.goto(url + '?product_id=1');
         assert.equal(await page.locator('#received_qty').isVisible(), true, 'quantities are editable beside the catalog immediately');
-        assert.equal(await page.locator('#batch_number').isVisible(), true, 'lot does not need disclosure');
+        assert.equal(await page.locator('#draft_batch_number').isVisible(), true, 'draft batch number does not need disclosure');
         assert.equal(await page.locator('#expiration_date').isVisible(), true, 'expiry does not need disclosure');
         if (await page.locator('.receiving-extras').getAttribute('open') === null) await page.locator('.receiving-extras summary').click();
         assert.equal(await page.locator('#cost_price').inputValue(), '', 'legacy zero is never prefilled as intentional');
