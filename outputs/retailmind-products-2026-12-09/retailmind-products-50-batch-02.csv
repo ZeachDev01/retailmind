@@ -1,0 +1,51 @@
+sku,barcode,product_name,brand,category_name,unit_price,cost_price,reorder_level,preferred_supplier,supplier_lead_time_days,safety_stock,minimum_order_quantity,units_per_package
+RM-DEMO-261209-001,2987261200012,Roasted Garlic Brown Rice Mix 500 g,Amihan Pantry,Pantry Staples,109.00,82.00,10,,7,2,1,1
+RM-DEMO-261209-002,2987261200029,Toasted Sesame Corn Grits 400 g,Amihan Pantry,Pantry Staples,68.00,48.00,10,,7,2,1,1
+RM-DEMO-261209-003,2987261200036,Coconut Champorado Mix 250 g,Amihan Pantry,Pantry Staples,59.00,41.00,10,,7,2,1,1
+RM-DEMO-261209-004,2987261200043,Pandan Glutinous Rice Flour 400 g,Amihan Pantry,Pantry Staples,76.00,54.00,10,,7,2,1,1
+RM-DEMO-261209-005,2987261200050,Muscovado Oat Porridge Mix 300 g,Amihan Pantry,Pantry Staples,92.00,67.00,10,,7,2,1,1
+RM-DEMO-261209-006,2987261200067,Toasted Mung Bean Flour 250 g,Amihan Pantry,Pantry Staples,73.00,52.00,10,,7,2,1,1
+RM-DEMO-261209-007,2987261200074,Purple Yam Pancake Mix 200 g,Amihan Pantry,Pantry Staples,58.00,40.00,10,,7,2,1,1
+RM-DEMO-261209-008,2987261200081,Turmeric Garlic Quinoa Blend 250 g,Amihan Pantry,Pantry Staples,139.00,104.00,10,,7,2,1,1
+RM-DEMO-261209-009,2987261200098,Coconut Sugar Crystals 250 g,Amihan Pantry,Pantry Staples,95.00,68.00,10,,7,2,1,1
+RM-DEMO-261209-010,2987261200104,Toasted Buckwheat Meal 350 g,Amihan Pantry,Pantry Staples,119.00,86.00,10,,7,2,1,1
+RM-DEMO-261209-011,2987261200111,Calamansi Barley Cooler 330 mL,Habagat Brew,Beverages,35.00,24.00,10,,7,2,1,1
+RM-DEMO-261209-012,2987261200128,Pandan Oat Drink 250 mL,Habagat Brew,Beverages,45.00,31.00,10,,7,2,1,1
+RM-DEMO-261209-013,2987261200135,Ginger Pineapple Spritz 320 mL,Habagat Brew,Beverages,42.00,29.00,10,,7,2,1,1
+RM-DEMO-261209-014,2987261200142,Tamarind Honey Tea 350 mL,Habagat Brew,Beverages,39.00,27.00,10,,7,2,1,1
+RM-DEMO-261209-015,2987261200159,Roselle Guava Iced Tea 350 mL,Habagat Brew,Beverages,39.00,27.00,10,,7,2,1,1
+RM-DEMO-261209-016,2987261200166,Cold Brew Cacao Oat Latte 240 mL,Habagat Brew,Beverages,65.00,47.00,10,,7,2,1,1
+RM-DEMO-261209-017,2987261200173,Sparkling Dalandan Soda 320 mL,Habagat Brew,Beverages,38.00,26.00,10,,7,2,1,1
+RM-DEMO-261209-018,2987261200180,Melon Sago Drink 300 mL,Habagat Brew,Beverages,36.00,24.00,10,,7,2,1,1
+RM-DEMO-261209-019,2987261200197,Coffee Jelly Soy Drink 300 mL,Habagat Brew,Beverages,43.00,30.00,10,,7,2,1,1
+RM-DEMO-261209-020,2987261200203,Lemongrass Pomelo Cooler 330 mL,Habagat Brew,Beverages,44.00,30.00,10,,7,2,1,1
+RM-DEMO-261209-021,2987261200210,Salted Egg Cassava Crisps 70 g,Silong Snacks,Snacks,49.00,34.00,10,,7,2,1,1
+RM-DEMO-261209-022,2987261200227,Pili Praline Popcorn 85 g,Silong Snacks,Snacks,55.00,39.00,10,,7,2,1,1
+RM-DEMO-261209-023,2987261200234,Cacao Nib Banana Chips 80 g,Silong Snacks,Snacks,58.00,41.00,10,,7,2,1,1
+RM-DEMO-261209-024,2987261200241,Sinigang Taro Chips 75 g,Silong Snacks,Snacks,52.00,36.00,10,,7,2,1,1
+RM-DEMO-261209-025,2987261200258,Coconut Adobo Corn Nuts 85 g,Silong Snacks,Snacks,38.00,26.00,10,,7,2,1,1
+RM-DEMO-261209-026,2987261200265,Toasted Seaweed Rice Puffs 60 g,Silong Snacks,Snacks,44.00,30.00,10,,7,2,1,1
+RM-DEMO-261209-027,2987261200272,Sweet Chili Sweet Potato Crisps 70 g,Silong Snacks,Snacks,47.00,32.00,10,,7,2,1,1
+RM-DEMO-261209-028,2987261200289,Black Sesame Peanut Brittle 90 g,Silong Snacks,Snacks,54.00,38.00,10,,7,2,1,1
+RM-DEMO-261209-029,2987261200296,Mango Coconut Fruit Strips 60 g,Silong Snacks,Snacks,62.00,44.00,10,,7,2,1,1
+RM-DEMO-261209-030,2987261200302,Ube Coconut Wafer Bites 80 g,Silong Snacks,Snacks,46.00,32.00,10,,7,2,1,1
+RM-DEMO-261209-031,2987261200319,Cucumber Mint Dishwashing Gel 500 mL,Luwas Home,Household,83.00,60.00,10,,7,2,1,1
+RM-DEMO-261209-032,2987261200326,Pandan Fabric Softener Refill 700 mL,Luwas Home,Household,96.00,70.00,10,,7,2,1,1
+RM-DEMO-261209-033,2987261200333,Yuzu Degreasing Kitchen Spray 450 mL,Luwas Home,Household,112.00,83.00,10,,7,2,1,1
+RM-DEMO-261209-034,2987261200340,Bamboo Scrub Sponge Set 3 pcs,Luwas Home,Household,69.00,48.00,10,,7,2,1,1
+RM-DEMO-261209-035,2987261200357,Charcoal Fridge Deodorizer 100 g,Luwas Home,Household,79.00,56.00,10,,7,2,1,1
+RM-DEMO-261209-036,2987261200364,Eucalyptus Floor Cleaner 1 L,Luwas Home,Household,132.00,98.00,10,,7,2,1,1
+RM-DEMO-261209-037,2987261200371,Coconut Fiber Bottle Brush 1 pc,Luwas Home,Household,64.00,45.00,10,,7,2,1,1
+RM-DEMO-261209-038,2987261200388,Grapefruit Laundry Stain Bar 150 g,Luwas Home,Household,49.00,34.00,10,,7,2,1,1
+RM-DEMO-261209-039,2987261200395,Drawstring Trash Liners 15 L 20 pcs,Luwas Home,Household,74.00,53.00,10,,7,2,1,1
+RM-DEMO-261209-040,2987261200401,Reusable Cotton Cleaning Cloth Set 4 pcs,Luwas Home,Household,89.00,63.00,10,,7,2,1,1
+RM-DEMO-261209-041,2987261200418,Cucumber Aloe Hand Wash 250 mL,Duyog Care,Personal,95.00,67.00,10,,7,2,1,1
+RM-DEMO-261209-042,2987261200425,Rice Bran Oat Bath Soap 100 g,Duyog Care,Personal,44.00,30.00,10,,7,2,1,1
+RM-DEMO-261209-043,2987261200432,Calamansi Mint Toothpaste 120 g,Duyog Care,Personal,78.00,56.00,10,,7,2,1,1
+RM-DEMO-261209-044,2987261200449,Coconut Milk Shampoo Refill 500 mL,Duyog Care,Personal,149.00,110.00,10,,7,2,1,1
+RM-DEMO-261209-045,2987261200456,Sunflower Aloe Conditioner 200 mL,Duyog Care,Personal,109.00,78.00,10,,7,2,1,1
+RM-DEMO-261209-046,2987261200463,Bamboo Charcoal Toothbrush Soft 1 pc,Duyog Care,Personal,62.00,43.00,10,,7,2,1,1
+RM-DEMO-261209-047,2987261200470,Rosewater Cleansing Wipes 25 sheets,Duyog Care,Personal,72.00,51.00,10,,7,2,1,1
+RM-DEMO-261209-048,2987261200487,Unscented Oat Body Lotion 200 mL,Duyog Care,Personal,135.00,98.00,10,,7,2,1,1
+RM-DEMO-261209-049,2987261200494,Pandan Coconut Lip Balm 4 g,Duyog Care,Personal,69.00,48.00,10,,7,2,1,1
+RM-DEMO-261209-050,2987261200500,Green Tea Hand Cream 50 mL,Duyog Care,Personal,88.00,64.00,10,,7,2,1,1

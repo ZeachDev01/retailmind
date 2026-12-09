@@ -15,6 +15,7 @@
         "**/AGENTS.md": true,
         "CODING_STANDARDS.md": true,
         "GLOSSARY.md": true,
+        "docs": true,
         "docs/agents": true,
         "docs/CONTEXT.md": true,
         "docs/DESIGN.md": true,
