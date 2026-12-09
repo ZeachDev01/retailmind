@@ -50,11 +50,17 @@ class NotificationService
                     $target = (int)$product['reorder_level'];
                     $items[] = new \App\Attention\AttentionItem(
                         $scope . '.stock.' . $product['product_id'],
-                        $out ? 'critical' : 'warning', 'inventory',
+                        $out ? 'critical' : 'warning',
+                        'inventory',
                         ($out ? 'Out of stock: ' : 'Low Stock Alert: ') . $product['product_name'],
                         "Product {$product['product_name']} ({$product['sku']}) is at or below the threshold. Current: {$product['quantity_on_hand']}, Threshold: {$target}",
-                        $this->clock->now(), 'components/inventory_management/products.php?' . http_build_query(['q' => $product['sku']]),
-                        null, $role === 'admin', 'low_stock', (int)$product['product_id'], 'product'
+                        $this->clock->now(),
+                        'components/inventory_management/products.php?' . http_build_query(['q' => $product['sku']]),
+                        null,
+                        $role === 'admin',
+                        'low_stock',
+                        (int)$product['product_id'],
+                        'product'
                     );
                 }
                 $inApp = (bool)($user['notify_inapp'] ?? true) && (bool)($user['notify_low_stock'] ?? true);
@@ -89,7 +95,7 @@ class NotificationService
             foreach ($alerts as $alert) {
                 $active = $alert['type'] === 'low_stock'
                     ? isset($lowStock[$alert['reference_id']])
-                        && ($workspace !== 'admin' || (int)$lowStock[$alert['reference_id']]['quantity_on_hand'] <= 0)
+                    && ($workspace !== 'admin' || (int)$lowStock[$alert['reference_id']]['quantity_on_hand'] <= 0)
                     : isset($eligibleBatches[$alert['reference_id']]);
                 if ($active && $workspace === 'admin' && $alert['type'] !== 'low_stock') {
                     $active = $this->expiryOverdue($eligibleBatches[$alert['reference_id']]['expiration_date']);
@@ -117,13 +123,19 @@ class NotificationService
                     if ($role === 'admin' && !$this->expiryOverdue($reminder['expiration_date'])) continue;
                     $items[] = new \App\Attention\AttentionItem(
                         ($role === 'admin' ? 'oversight' : 'inventory') . '.expiry.' . $reminder['batch_id'],
-                        $reminder['type'] === 'expired_stock' ? 'critical' : 'warning', 'inventory',
+                        $reminder['type'] === 'expired_stock' ? 'critical' : 'warning',
+                        'inventory',
                         ($role === 'admin' && $reminder['supplier_pullout_eligible'] ? 'Overdue Supplier Pullout: ' . $reminder['product_name'] : $reminder['title']),
-                        $reminder['message'], $this->clock->now(),
+                        $reminder['message'],
+                        $this->clock->now(),
                         ($reminder['supplier_pullout_eligible']
                             ? 'components/inventory_management/supplier_pullouts.php?' . http_build_query(['product_id' => $reminder['product_id'], 'batch_id' => $reminder['batch_id']])
                             : 'components/' . ($role === 'admin' ? 'administrator' : 'inventory_management') . '/stock_issues.php'),
-                        null, $role === 'admin', $reminder['type'], (int)$reminder['batch_id'], $reminder['reference_type']
+                        null,
+                        $role === 'admin',
+                        $reminder['type'],
+                        (int)$reminder['batch_id'],
+                        $reminder['reference_type']
                     );
                 }
                 $this->synchronize($user, $items, (bool)($user['notify_inapp'] ?? true), ($role === 'admin' ? 'oversight' : 'inventory') . '.expiry.');
@@ -167,22 +179,37 @@ class NotificationService
                     AND hist.avg_weekly > 0
                     AND sp.predicted_demand_next_7_days >= hist.avg_weekly * 1.75"
             )->fetchAll(PDO::FETCH_ASSOC);
-        } catch (\Throwable) {}
+        } catch (\Throwable) {
+        }
         $demandItems = [];
         foreach ($spikes as $spike) {
             $demandItems[] = new \App\Attention\AttentionItem(
-                'inventory.demand.' . $spike['product_id'], 'warning', 'inventory',
+                'inventory.demand.' . $spike['product_id'],
+                'warning',
+                'inventory',
                 'Unusual demand forecast: ' . $spike['product_name'],
-                sprintf('The 7-day forecast is %d units compared with a recent weekly average of %.1f units.',
-                    (int)$spike['predicted_demand_next_7_days'], (float)$spike['avg_weekly']),
-                $this->clock->now(), 'components/inventory_management/replenishment_queue.php',
-                null, false, 'system', (int)$spike['product_id'], 'product'
+                sprintf(
+                    'The 7-day forecast is %d units compared with a recent weekly average of %.1f units.',
+                    (int)$spike['predicted_demand_next_7_days'],
+                    (float)$spike['avg_weekly']
+                ),
+                $this->clock->now(),
+                'components/inventory_management/replenishment_queue.php',
+                null,
+                false,
+                'system',
+                (int)$spike['product_id'],
+                'product'
             );
         }
         $conditionNotifications = new \App\Attention\AttentionCenter($this->pdo, $this->clock, null, $this->storageDir);
         foreach ($this->recipients('inventory_manager') as $recipient) {
-            $conditionNotifications->synchronizeItems((int)$recipient['user_id'], $demandItems,
-                (bool)($recipient['notify_inapp'] ?? true), 'inventory.demand.');
+            $conditionNotifications->synchronizeItems(
+                (int)$recipient['user_id'],
+                $demandItems,
+                (bool)($recipient['notify_inapp'] ?? true),
+                'inventory.demand.'
+            );
         }
         $now = $this->clock->now();
         $failedRun = null;
@@ -191,14 +218,22 @@ class NotificationService
             $failedRun = $this->pdo->query("SELECT training_run_id, error_message, started_at FROM model_training_runs
                 WHERE status = 'failed' AND started_at >= '{$oneDayAgo}'
                 ORDER BY started_at DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-        } catch (\Throwable) {}
+        } catch (\Throwable) {
+        }
         $trainingItems = $failedRun ? [new \App\Attention\AttentionItem(
-            'platform-training.failure.' . $failedRun['training_run_id'], 'critical', 'ml_health',
+            'platform-training.failure.' . $failedRun['training_run_id'],
+            'critical',
+            'ml_health',
             'Random Forest training failure',
             'The latest model training failed on ' . $failedRun['started_at'] . '. '
                 . mb_strimwidth((string)$failedRun['error_message'], 0, 500, '...'),
-            $now, 'components/system_administrator/ml_settings.php', null, true,
-            'system', (int)$failedRun['training_run_id'], 'model_training'
+            $now,
+            'components/system_administrator/ml_settings.php',
+            null,
+            true,
+            'system',
+            (int)$failedRun['training_run_id'],
+            'model_training'
         )] : [];
         $readinessSignal = null;
         try {
@@ -226,13 +261,20 @@ class NotificationService
             $stalled = $statement->fetch(PDO::FETCH_ASSOC);
             if ($stalled) {
                 $stalledItem = new \App\Attention\AttentionItem(
-                    'platform-training.stalled', 'critical', 'ml_health',
+                    'platform-training.stalled',
+                    'critical',
+                    'ml_health',
                     'Forecasting worker is stalled',
                     (int)$stalled['attempts'] >= 3
                         ? 'The forecasting worker lease expired after the retry limit. Review the training job before retrying.'
                         : 'The forecasting worker lease expired. The job will be retried automatically.',
-                    $now, 'components/system_administrator/ml_settings.php', 1, true,
-                    'system', (int)$stalled['job_id'], 'ml_job'
+                    $now,
+                    'components/system_administrator/ml_settings.php',
+                    1,
+                    true,
+                    'system',
+                    (int)$stalled['job_id'],
+                    'ml_job'
                 );
                 $trainingItems[] = $stalledItem;
             }
@@ -240,8 +282,12 @@ class NotificationService
             error_log('Forecasting stall notification skipped: ' . $exception->getMessage());
         }
         foreach ($this->recipients('super_admin') as $recipient) {
-            $conditionNotifications->synchronizeItems((int)$recipient['user_id'], $trainingItems,
-                (bool)($recipient['notify_inapp'] ?? true), 'platform-training.');
+            $conditionNotifications->synchronizeItems(
+                (int)$recipient['user_id'],
+                $trainingItems,
+                (bool)($recipient['notify_inapp'] ?? true),
+                'platform-training.'
+            );
         }
         $attentionCenter = new \App\Attention\AttentionCenter($this->pdo, $this->clock, null, $this->storageDir);
         $adminForecastingItems = array_values(array_filter(
@@ -253,15 +299,27 @@ class NotificationService
         }
         if ($stalledItem !== null) {
             $adminForecastingItems[] = new \App\Attention\AttentionItem(
-                'store.forecasting.stalled', 'critical', 'forecasting',
-                'Forecasting worker is stalled', $stalledItem->explanation, $now,
-                'components/system_administrator/ml_settings.php', 1, true,
-                'attention', $stalledItem->referenceId, 'ml_job'
+                'store.forecasting.stalled',
+                'critical',
+                'forecasting',
+                'Forecasting worker is stalled',
+                $stalledItem->explanation,
+                $now,
+                'components/system_administrator/ml_settings.php',
+                1,
+                true,
+                'attention',
+                $stalledItem->referenceId,
+                'ml_job'
             );
         }
         foreach ($this->recipients('admin') as $recipient) {
-            $conditionNotifications->synchronizeItems((int)$recipient['user_id'], $adminForecastingItems,
-                (bool)($recipient['notify_inapp'] ?? true), 'store.forecasting.');
+            $conditionNotifications->synchronizeItems(
+                (int)$recipient['user_id'],
+                $adminForecastingItems,
+                (bool)($recipient['notify_inapp'] ?? true),
+                'store.forecasting.'
+            );
         }
     }
 
@@ -313,10 +371,18 @@ class NotificationService
     private static function trainingReadinessItem(string $keyPrefix, string $category, string $notificationType, array $signal, \DateTimeImmutable $now): \App\Attention\AttentionItem
     {
         return new \App\Attention\AttentionItem(
-            $keyPrefix . $signal['key'], $signal['severity'], $category,
-            $signal['title'], $signal['message'], $now,
-            'components/system_administrator/ml_settings.php', $signal['count'], $signal['required'],
-            $notificationType, null, 'training_readiness'
+            $keyPrefix . $signal['key'],
+            $signal['severity'],
+            $category,
+            $signal['title'],
+            $signal['message'],
+            $now,
+            'components/system_administrator/ml_settings.php',
+            $signal['count'],
+            $signal['required'],
+            $notificationType,
+            null,
+            'training_readiness'
         );
     }
 
@@ -386,6 +452,4 @@ class NotificationService
             ? \App\Inventory\StockConditionReader::expiredStockBatchesForAlerts($this->pdo, $this->clock)
             : \App\Inventory\StockConditionReader::expiringStockBatchesForAlerts($this->pdo, $this->clock, $days);
     }
-
-
 }

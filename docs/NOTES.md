@@ -1,5 +1,13 @@
 # Notes
 
+
+Recent Bugs sa in app notifaction ang zero stock dapat out of stock dili low stock
+ang bug naa sa 
+C:\xampp\htdocs\retailmind\src\frontend\components\notification\notifications.php
+line #362
+naka // para ma reproduce 
+
+
 Quick navigation reference for roles, frontend views, modals, backing client scripts, and backend services.
 
 ## Common screen changes

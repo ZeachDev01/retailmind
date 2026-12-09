@@ -359,6 +359,8 @@ if (($_SERVER['HTTP_X_RETAILMIND_BACKGROUND'] ?? '') !== '1') {
             if (quantities) {
                 item.querySelector('.notification-current').textContent = quantities[1];
                 item.querySelector('.notification-threshold').textContent = quantities[2];
+                // item.querySelector('.notification-category').textContent = 'Low Stock';
+
                 item.querySelector('.notification-quantities').hidden = false;
                 (item.querySelector('.notification-description') || description).hidden = true;
                 item.classList.add('notification-stock-row');
