@@ -105,11 +105,17 @@ const query = sql => {
                 assert.equal(await bell.locator('strong').count(), count ? 1 : 0);
             }
         };
+        const stockAlertState = () => query("SELECT notification_id, is_read, resolved_at FROM notifications WHERE user_id = 1 AND workspace = 'admin' AND type = 'low_stock' AND reference_id = 1");
+        const [stockAlert] = stockAlertState();
+        assert.equal(stockAlert.is_read, 0);
         await submit(adminStock.getByRole('button', {name: 'Mark as read', exact: true}));
         await assertBells(0);
+        assert.equal(await adminStock.count(), 0, 'Read stock alert disappears from All after acknowledgement');
         fixture('workspace_check_stock');
         await page.goto(url);
         await assertBells(0);
+        assert.deepEqual(stockAlertState(), [{...stockAlert, is_read: 1}], 'Acknowledgement records the read on the original stock alert');
+        assert.equal(await adminStock.count(), 0, 'Read stock alert stays hidden after reopening the All view');
         assert.equal(query('SELECT quantity_on_hand FROM inventory WHERE product_id = 1')[0].quantity_on_hand, 0, 'Reading leaves inventory unchanged');
         fixture('workspace_admin_review');
         fixture('bread_create');

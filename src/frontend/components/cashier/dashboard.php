@@ -6,12 +6,10 @@ require_once __DIR__ . '/../../../backend/app/Services/DashboardService.php';
 // Issue #86: the active Cashier workspace is authoritative for the POS
 // dashboard. Multi-role Staff must switch to Cashier before selling.
 require_role(['cashier']);
-require_once __DIR__ . '/../../../backend/app/Views/sale_receipt_support.php';
 
 $dashboardService = new DashboardService($pdo);
 $cashierId = (int)$_SESSION['user_id'];
 $cashierMetrics = $dashboardService->getCashierMetrics($cashierId);
-$recentTransactions = $dashboardService->getCashierRecentTransactions($cashierId);
 $lowStockWarnings = $dashboardService->getCashierLowStockWarnings($cashierId);
 ?>
 <!DOCTYPE html>
@@ -25,7 +23,6 @@ $lowStockWarnings = $dashboardService->getCashierLowStockWarnings($cashierId);
     <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/css/style.css') . '?v=' . filemtime(__DIR__ . '/../../assets/css/style.css')) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/css/cashier.css') . '?v=' . filemtime(__DIR__ . '/../../assets/css/cashier.css')) ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/css/gcash.css') . '?v=' . filemtime(__DIR__ . '/../../assets/css/gcash.css')) ?>">
-    <link rel="stylesheet" href="<?= htmlspecialchars(app_url('assets/css/sale-receipt.css') . '?v=' . filemtime(__DIR__ . '/../../assets/css/sale-receipt.css')) ?>">
 </head>
 
 <body class="cashier-page cashier-dashboard-page">
@@ -81,61 +78,19 @@ $lowStockWarnings = $dashboardService->getCashierLowStockWarnings($cashierId);
             </section>
 
             <div class="cashier-dashboard-grid">
-                <section class="dashboard-panel" aria-labelledby="recent-transactions-title">
+                <section class="dashboard-panel" aria-labelledby="hourly-sales-title">
                     <div class="dashboard-panel-header">
                         <div class="panel-header-title-group">
-                            <h3>Hourly Sales</h3>
+                            <h2 id="hourly-sales-title">Hourly Sales</h2>
                             <span class="panel-tag"><i class="bi bi-clock" aria-hidden="true"></i> Today · PHT</span>
                         </div>
                     </div>
-                        <div class="cashier-sales-chart">
-                            <canvas id="cashier-sales-chart" role="img" aria-label="Today's gross sales in pesos by hour, Philippine time.">
-                                <?php foreach ($cashierMetrics['hourly_sales'] as $hour => $total): ?>
-                                    <?= sprintf('%02d:00', $hour) ?>: PHP <?= number_format($total, 2) ?>;
-                                <?php endforeach; ?>
-                            </canvas>
-                        </div>
-                    <div class="dashboard-panel-header cashier-transactions-header">
-                        <div class="panel-header-title-group">
-                            <h2 id="recent-transactions-title">Recent Transactions</h2>
-                            <span class="panel-tag"><?= count($recentTransactions) ?> latest</span>
-                        </div>
-                        <a class="btn btn-small btn-secondary cashier-view-all-btn" href="<?= htmlspecialchars(app_url('components/invoice/sales.php?tab=transactions')) ?>">View all <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-                    </div>
-                    <div class="table-wrap cashier-transactions-wrap" role="region" aria-labelledby="recent-transactions-title" tabindex="0">
-                        <table class="cashier-recent-table" data-no-smart-table role="table" aria-labelledby="recent-transactions-title">
-                            <thead role="rowgroup">
-                                <tr role="row">
-                                    <th scope="col" role="columnheader">Receipt</th>
-                                    <th scope="col" role="columnheader">Total</th>
-                                    <th scope="col" role="columnheader">Items</th>
-                                    <th scope="col" role="columnheader">Payment</th>
-                                    <th scope="col" role="columnheader">Time</th>
-                                    <th scope="col" role="columnheader" class="text-end">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody role="rowgroup">
-                                <?php foreach ($recentTransactions as $sale): ?>
-                                    <tr role="row">
-                                        <td role="cell" data-label="Receipt"><strong class="receipt-id-tag">#<?= (int)$sale['sale_id'] ?></strong></td>
-                                        <td role="cell" data-label="Total"><strong>&#8369;<?= number_format((float)$sale['total_amount'], 2) ?></strong></td>
-                                        <td role="cell" data-label="Items"><?= (int)$sale['item_count'] ?></td>
-                                        <td role="cell" data-label="Payment"><span class="transaction-payment payment-<?= strtolower(htmlspecialchars($sale['payment_method'])) ?>"><?= htmlspecialchars(ucwords(str_replace('_', ' ', $sale['payment_method']))) ?></span></td>
-                                        <td role="cell" data-label="Time"><?= htmlspecialchars(format_display_datetime($sale['sale_date'])) ?></td>
-                                        <td role="cell" data-label="Action">
-                                            <a class="btn btn-primary btn-sm receipt-link" href="<?= htmlspecialchars(app_url('components/invoice/sales.php?tab=transactions&sale_id=' . (int)$sale['sale_id'])) ?>" data-sale-id="<?= (int)$sale['sale_id'] ?>" role="link" onclick="event.preventDefault(); window.viewReceipt(<?= (int)$sale['sale_id'] ?>, this);" aria-haspopup="dialog" aria-label="View receipt #<?= (int)$sale['sale_id'] ?>">
-                                                <i class="bi bi-eye" aria-hidden="true"></i> <span>Details</span>
-                                            </a>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                                <?php if (!$recentTransactions): ?>
-                                    <tr role="row">
-                                        <td role="cell" class="transaction-empty" colspan="6"><i class="bi bi-receipt" aria-hidden="true"></i><strong>No transactions recorded.</strong><span>Your recent sales will appear here.</span></td>
-                                    </tr>
-                                <?php endif; ?>
-                            </tbody>
-                        </table>
+                    <div class="cashier-sales-chart">
+                        <canvas id="cashier-sales-chart" role="img" aria-label="Today's gross sales in pesos by hour, Philippine time.">
+                            <?php foreach ($cashierMetrics['hourly_sales'] as $hour => $total): ?>
+                                <?= sprintf('%02d:00', $hour) ?>: PHP <?= number_format($total, 2) ?>;
+                            <?php endforeach; ?>
+                        </canvas>
                     </div>
                 </section>
 
@@ -328,14 +283,6 @@ $lowStockWarnings = $dashboardService->getCashierLowStockWarnings($cashierId);
             }
         </script>
 <script src="<?= htmlspecialchars(app_url('assets/js/cashier-overview.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/cashier-overview.js')) ?>"></script>
-<?php
-$selected_sale = $selected_sale ?? null;
-$selected_items = $selected_items ?? [];
-$canStartSale = $canStartSale ?? true;
-require __DIR__ . '/../../../backend/app/Views/sale_receipt_dialog.php';
-?>
-<script src="<?= htmlspecialchars(app_url('assets/js/sale-receipt.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/sale-receipt.js')) ?>" defer></script>
-<script src="<?= htmlspecialchars(app_url('assets/js/sale-receipt-dialog.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/sale-receipt-dialog.js')) ?>" defer></script>
 </body>
 
 </html>

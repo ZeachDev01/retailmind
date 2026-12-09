@@ -485,8 +485,8 @@ const query = sql => {
         await page.goto(origin + '/components/auth/logout.php');
         await login('theme_inventory_manager');
         query("UPDATE inventory SET quantity_on_hand = 0 WHERE product_id = 1013");
-        query("UPDATE notifications SET title = 'Out of stock: Notice 13', message = 'Current: 0, Threshold: 5' WHERE notification_id = 13");
-        query("UPDATE notifications SET message = 'Current: 0.00, Threshold: 5' WHERE notification_id = 12");
+        query("UPDATE notifications SET title = 'Out of stock: Notice 13', message = 'Current: 0, Threshold: 5', is_read = 0 WHERE notification_id = 13");
+        query("UPDATE notifications SET message = 'Current: 0.00, Threshold: 5', is_read = 0 WHERE notification_id = 12");
         await page.goto(url);
         await page.getByLabel('Category').selectOption({label: 'Out of stock'});
         await submit(page.getByRole('button', {name: 'Apply Filter', exact: true}));
@@ -525,6 +525,13 @@ const query = sql => {
         await page.waitForFunction(() => document.getElementById('product-search')?.value === 'NOTICE-13');
         assert.equal(await page.getByText('Notice 13', {exact: true}).isVisible(), true);
         assert.equal(await page.getByText('Notice 12', {exact: true}).isVisible(), false);
+
+        await page.goto(url + '?category=out_of_stock');
+        assert.deepEqual(await page.locator('.notification-content h2').allTextContents(), ['Notice 12']);
+        assert.match(await page.locator('.notification-more').innerText(), /Showing 1 of 1/);
+        await submit(page.getByRole('button', {name: 'Mark category as read', exact: true}));
+        assert.equal(await page.locator('#notification-category').inputValue(), 'out_of_stock');
+        assert.equal(await page.locator('.notification-item').count(), 0, 'Bulk read hides stockouts in the filtered All view');
 
         console.log('Notification list: passed; screenshots ' + output);
     } finally {

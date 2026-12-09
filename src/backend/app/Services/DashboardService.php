@@ -288,23 +288,6 @@ class DashboardService
         ];
     }
 
-    public function getCashierRecentTransactions(int $cashierId, int $limit = 10): array
-    {
-        $stmt = $this->pdo->prepare(
-            "SELECT s.sale_id, s.total_amount, s.payment_method, s.sale_date, COUNT(si.sale_item_id) AS item_count
-             FROM sales s
-             LEFT JOIN sale_items si ON si.sale_id = s.sale_id
-             WHERE s.cashier_id = ?
-             GROUP BY s.sale_id
-             ORDER BY s.sale_date DESC, s.sale_id DESC
-             LIMIT ?"
-        );
-        $stmt->bindValue(1, $cashierId, PDO::PARAM_INT);
-        $stmt->bindValue(2, $limit, PDO::PARAM_INT);
-        $stmt->execute();
-        return $stmt->fetchAll();
-    }
-
     public function getCashierLowStockWarnings(int $cashierId, int $limit = 6): array
     {
         $stmt = $this->pdo->prepare(

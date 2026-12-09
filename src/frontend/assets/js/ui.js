@@ -1017,7 +1017,7 @@
 
       if (
         table.matches(
-          ".data-table, .cart-table, .receipt-table, .refund-history-table, .refund-items-table, .cashier-recent-table, .net-sales-table, .report-records-table, .format-table, [data-no-smart-table]",
+          ".data-table, .cart-table, .receipt-table, .refund-history-table, .refund-items-table, .net-sales-table, .report-records-table, .format-table, [data-no-smart-table]",
         ) ||
         table.closest("[data-no-smart-table], details, #product-table, #overview-product-view, #overview-panel-movements, #overview-panel-fefo, .product-overview-modal, .overview-panel, .reconcile-table") ||
         wrap.previousElementSibling?.classList.contains("auto-table-toolbar")
@@ -1040,7 +1040,7 @@
           row.querySelector("td") &&
           !row.classList.contains("table-ghost-row") &&
           !row.classList.contains("history-empty") &&
-          !row.querySelector(".u-empty-cell, .transaction-empty, .shift-empty, .backup-empty, .table-empty-row"),
+          !row.querySelector(".u-empty-cell, .shift-empty, .backup-empty, .table-empty-row"),
       );
       if (rows.length < 8 && !table.hasAttribute("data-always-paginate")) return;
 

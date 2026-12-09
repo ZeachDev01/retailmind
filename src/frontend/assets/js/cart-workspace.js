@@ -57,8 +57,10 @@ class CartWorkspace {
         this.busy = true;
         try { return await operation(); } finally { this.busy = false; }
     }
-    async resolveWork() { return this.exclusive(() => this.resolveUnfinishedWork()); }
-    async resolveUnfinishedWork() {
+    async resolveWork({confirmDiscard = true} = {}) {
+        return this.exclusive(() => this.resolveUnfinishedWork(confirmDiscard));
+    }
+    async resolveUnfinishedWork(confirmDiscard) {
         const state = this.state;
         if (!state || (!Object.keys(state.cart || {}).length && !state.heldSaleId)) return true;
         // Payment recovery must finish before any decision can discard that cart.
@@ -75,7 +77,7 @@ class CartWorkspace {
             return true;
         }
         if (!choice.isDenied) return false;
-        if (!await RetailMindUI.confirm({title: 'Discard unfinished sale',
+        if (confirmDiscard && !await RetailMindUI.confirm({title: 'Discard unfinished sale',
             message: 'Discard this unfinished sale? This cannot be undone.', confirmText: 'Discard sale'})) return false;
         await this.request(state.heldSaleId ? 'discard' : 'discard_cart', {id: state.heldSaleId, cart: state.cart});
         this.clear();
@@ -83,10 +85,10 @@ class CartWorkspace {
     }
     bindNavigation() {
         let resolving = false;
-        const run = async continuation => {
+        const run = async (continuation, options) => {
             if (resolving) return;
             resolving = true;
-            try { if (await this.resolveWork()) continuation(); }
+            try { if (await this.resolveWork(options)) continuation(); }
             catch (error) { await RetailMindUI.alert({title: 'Unfinished work preserved', message: error.message}); }
             finally { resolving = false; }
         };
@@ -103,7 +105,7 @@ class CartWorkspace {
             run(() => {
                 window.rmPrepareFullscreenForm?.(form, event.submitter);
                 HTMLFormElement.prototype.submit.call(form);
-            });
+            }, {confirmDiscard: false});
         }, true);
     }
 }

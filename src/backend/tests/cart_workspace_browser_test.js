@@ -21,7 +21,13 @@ const source = fs.readFileSync('src/frontend/assets/js/cart-workspace.js', 'utf8
             const context = {cashier:1, shift:11, workspace:'cashier', locked:false, endpoint:'/held', csrf:'test', reasons:{other:'Other'}};
             window.answers = []; window.messages = [];
             window.Swal = {fire: async () => answers.shift()};
-            window.RetailMindUI = {confirm: async () => answers.shift(), alert: async value => messages.push(value)};
+            window.RetailMindUI = {
+                confirm: async ({title}) => {
+                    messages.push(title);
+                    return answers.shift();
+                },
+                alert: async value => messages.push(value)
+            };
             window.workspace = new CartWorkspace(context); workspace.bindNavigation();
         </script><a href='/auth/logout.php'>Logout</a><form action='/auth/workspace.php'><input type='hidden' name='action' value='switch'><button>Switch workspace</button></form>`);
     });
@@ -83,6 +89,21 @@ const source = fs.readFileSync('src/frontend/assets/js/cart-workspace.js', 'utf8
         await page.route('**/held', route => route.abort());
         const message = await page.evaluate(async () => {try {await workspace.request('review', {cart:{1:{qty:1}}});} catch(error) {return error.message;}});
         assert(message.includes('Check your connection and try again.') && !message.includes('fetch'), 'Network failures retain calm aligned fallback');
+        await page.unroute('**/held');
+        await page.reload();
+        await page.evaluate(() => {
+            localStorage.removeItem('retailmind.checkout.1');
+            workspace.save({1:{qty:1}});
+            answers.push({isDenied:true});
+        });
+        const requestsBeforeSwitch = requests.length;
+        await page.getByRole('button',{name:'Switch workspace'}).click();
+        await page.waitForFunction(() => messages.length > 0 || location.pathname === '/auth/workspace.php');
+        assert.deepEqual(await page.evaluate(() => messages), [], 'workspace switch must not show a second discard confirmation');
+        assert.equal(page.url(), url + '/auth/workspace.php?action=switch');
+        assert.equal(requests.length, requestsBeforeSwitch + 1);
+        assert.equal(requests.at(-1).action, 'discard_cart');
+        assert.equal(await page.evaluate(() => workspace.state), null);
         console.log('Cart workspace browser: passed (reload, identity/shift/workspace isolation, declined review, leave decisions, audited discard request, locked write/race, resumed preservation, payment recovery)');
     } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => {console.error(error); process.exitCode = 1;});

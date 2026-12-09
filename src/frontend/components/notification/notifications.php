@@ -46,7 +46,8 @@ $category_sql = "CASE WHEN notifications.type = 'low_stock' AND (
     notifications.title LIKE 'Out of stock:%'
     OR notifications.message REGEXP 'Current: (-[0-9]+([.][0-9]+)?|0+([.]0+)?), Threshold: -?[0-9]+([.][0-9]+)?[[:space:]]*$'
 ) THEN 'out_of_stock' ELSE notifications.type END";
-$stmt = $pdo->prepare('SELECT ' . $category_sql . ' AS category, SUM(CASE WHEN ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS total,
+$all_scope = "(notifications.is_read = FALSE OR $category_sql <> 'out_of_stock')";
+$stmt = $pdo->prepare('SELECT ' . $category_sql . ' AS category, SUM(CASE WHEN ' . $inbox_scope . ' AND ' . $all_scope . ' THEN 1 ELSE 0 END) AS total,
     SUM(CASE WHEN ' . $unread_scope . ' THEN 1 ELSE 0 END) AS unread,
     SUM(CASE WHEN ' . $resolved_at . ' IS NOT NULL AND ' . $inbox_scope . ' THEN 1 ELSE 0 END) AS resolved
     FROM ' . $notification_source . ' WHERE notifications.user_id = ? AND ' . $workspace_scope . ' AND ' . $visible_notifications . ' GROUP BY category ORDER BY category');
@@ -173,7 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 $list_where = $where . ' AND ' . $visible_notifications . ' AND ' . $inbox_scope . match ($view) {
     'unread' => ' AND ' . $unread_scope,
     'resolved' => ' AND ' . $resolved_at . ' IS NOT NULL',
-    default => '',
+    default => ' AND ' . $all_scope,
 };
 $stmt = $pdo->prepare('SELECT notifications.notification_id, notifications.type, ' . $category_sql . ' AS category, notifications.title, notifications.message, notifications.reference_type, notifications.reference_id, notifications.is_read, ' . $resolved_at . ' AS resolved_at, notifications.created_at, notifications.attention_destination, p.product_name, p.sku, (' . $dismissible . ') AS can_dismiss FROM ' . $notification_source . ' WHERE ' . $list_where . ' ORDER BY notifications.created_at DESC, notifications.notification_id DESC LIMIT ' . (int)$limit);
 $stmt->execute($params);

@@ -14,12 +14,10 @@ const {chromium} = require('playwright');
             const html = execFileSync(process.env.PHP_BINARY || 'php', ['-r', `
                 function retailmind_theme_head() {}
                 function app_url($path) { return '/'.$path; }
-                function format_display_datetime($value) { return $value; }
                 $cashierMetrics=['today_sales'=>1234567.89,'transactions'=>1000,'average_transaction'=>1234.56];
                 $cashierMetrics['hourly_sales']=array_fill(0,24,0);
                 if (!$argv[1]) $cashierMetrics['hourly_sales'][8]=1234567.89;
                 else $cashierMetrics['transactions']=0;
-                $recentTransactions=$argv[1]?[]:[['sale_id'=>42,'total_amount'=>1234567.89,'item_count'=>12,'payment_method'=>'cash','sale_date'=>'Oct 16, 2026 08:00 AM']];
                 $lowStockWarnings=$argv[1]?[]:[['product_name'=>str_repeat('Long product name ',12),'sku'=>str_repeat('SKU',30),'reorder_level'=>10,'quantity_on_hand'=>2]];
                 eval('?>'.stream_get_contents(STDIN));
             `, empty ? '1' : '0'], {input: template, encoding: 'utf8', cwd: path.join(root, 'src/frontend/components/cashier')});
@@ -57,28 +55,21 @@ const {chromium} = require('playwright');
             }
             assert.equal(await page.locator('.cashier-quick-actions, .cashier-action-card').count(), 0);
             assert.equal(await page.locator('.cashier-stats article').count(), 4);
-            assert.equal(await page.locator('.dashboard-panel-header h2').first().evaluate(el => getComputedStyle(el).fontSize), '20px');
+            assert.equal(await page.getByRole('heading', {name: 'Recent Transactions', exact: true}).count(), 0);
+            assert(await page.getByRole('region', {name: 'Hourly Sales'}).isVisible());
+            assert(await page.getByRole('heading', {name: 'Stock Alerts'}).isVisible());
+            assert.equal(await page.locator('#hourly-sales-title').evaluate(el => getComputedStyle(el).fontSize), '20px');
             assert.match(await page.locator('.gcash-card-value').first().evaluate(el => getComputedStyle(el).fontVariantNumeric), /tabular-nums/);
             const screenshots = path.join(root, 'output/playwright/cashier-dashboard-typeset');
             fs.mkdirSync(screenshots, {recursive: true});
             for (const width of [1600, 1440, 1200, 1024, 768, 390, 320]) {
                 await page.setViewportSize({width, height: 900});
                 assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Dashboard fits at ${width}`);
-                assert(await page.locator('.table-wrap').evaluate(el => el.scrollWidth <= el.clientWidth), `Transactions fit at ${width}`);
-                if (!empty) {
-                    const cells = page.locator('.cashier-recent-table tbody tr').first().locator('td');
-                    assert(await cells.evaluateAll(cells => cells.every(cell => cell.getBoundingClientRect().width >= 48)), `Transaction cells stay readable at ${width}`);
-                    assert.equal(await cells.nth(1).evaluate(el => getComputedStyle(el).textAlign), 'right', `Totals align at ${width}`);
-                } else {
-                    assert.equal(await page.locator('.transaction-empty').evaluate(el => getComputedStyle(el).textAlign), 'center', `Empty state centers at ${width}`);
-                }
                 for (const selector of ['.cashier-stats', '.cashier-dashboard-grid']) {
                     assert(await page.locator(selector).evaluate(el => el.scrollWidth <= el.clientWidth), `${selector} fits at ${width}`);
                 }
                 if ([1440, 390].includes(width)) await page.screenshot({path: path.join(screenshots, `cashier-${empty ? 'empty' : 'populated'}-${width}.png`), fullPage: true});
             }
-            if (empty) assert(await page.getByText('No transactions recorded.', {exact: true}).isVisible());
-            else assert.match(await page.getByRole('link', {name: 'View receipt'}).getAttribute('href'), /sale_id=42/);
             await page.getByRole('tab', {name: 'GCash', exact: true}).click();
             assert(await page.locator('#panel-gcash').isVisible());
             if (empty) {
