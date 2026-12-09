@@ -27,7 +27,7 @@ Demo forecasting before Store history is available:
    `src/backend/database/sql/schema.sql`. Never import it into an operating Store.
 6. Run `php src/backend/scripts/provision_superadmin.php`. Sign in locally as `superadmin` with the generated temporary password and change it immediately.
 7. Run `setup_scheduled_tasks.bat` once in an elevated PowerShell to register the
-   ML scheduler, daily notifications, and weekly backup.
+   ML scheduler, daily notifications, and shift reminders. Create and download a manual backup every week.
 
 The full guide covers writable storage, private recovery storage, Recovery Key
 custody, Apache access rules, HTTPS, and Cloudflare remote access.

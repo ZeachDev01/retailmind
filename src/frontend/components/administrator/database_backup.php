@@ -21,7 +21,6 @@ $backupFailureLine = 'The backup could not be created. Check free space and your
 $service = new DatabaseBackupService($pdo, role_capability_policy());
 $actorUserId = (int)$_SESSION['user_id'];
 $actorRole = (string)current_role();
-$scheduledSchedule = \App\Backup\ScheduledBackupSettings::summary($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_local_request('Database backup is not available during remote monitoring.');
@@ -131,14 +130,6 @@ if ($hasStoreConfigurationNav) {
                     <dt>Store status</dt>
                     <dd><span class="status-indicator <?= $storePaused ? 'is-paused' : 'is-operational' ?>" aria-hidden="true"></span><?= $storePaused ? 'Paused for recovery' : 'Operational' ?></dd>
                 </div>
-                <div>
-                    <dt><i class="bi bi-calendar-week" aria-hidden="true"></i> Next scheduled run</dt>
-                    <dd><?= $scheduledSchedule['next_run_at'] !== '' ? $escape(format_display_datetime((string)$scheduledSchedule['next_run_at'])) : '—' ?></dd>
-                </div>
-                <div>
-                    <dt><i class="bi bi-activity" aria-hidden="true"></i> Last outcome</dt>
-                    <dd><span class="tag <?= $escape(\App\Backup\ScheduledBackupSettings::outcomeClass($scheduledSchedule['last_outcome'])) ?>"><?= $escape(\App\Backup\ScheduledBackupSettings::outcomeLabel($scheduledSchedule['last_outcome'])) ?></span></dd>
-                </div>
             </dl>
 
             <?php if ($download): ?>
@@ -159,7 +150,7 @@ if ($hasStoreConfigurationNav) {
                 <div class="backup-create-main">
                     <div class="backup-create-copy">
                         <h2 id="backup-create-title">Create backup <span class="backup-encrypted"><i class="bi bi-lock" aria-hidden="true"></i> Encrypted</span></h2>
-                        <p>Store records and images, sealed in one package.</p>
+                        <p>Create and download a backup every week. Store records and images, sealed in one package.</p>
                     </div>
                     <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="backup">
                         <button type="submit" class="btn btn-primary" data-backup-create><i class="bi bi-plus-lg" aria-hidden="true"></i> Create backup</button>
@@ -224,7 +215,7 @@ if ($hasStoreConfigurationNav) {
                                 <?php $artifactState = (string)($row['artifact_state'] ?? 'not_retained'); ?>
                                 <td><span class="tag <?= $escape(\App\Backup\DatabaseBackupService::artifactClass($artifactState)) ?>"><?= $escape(\App\Backup\DatabaseBackupService::artifactLabel($artifactState)) ?></span></td>
                                 <td class="backup-size"><?= number_format($row['file_size'] / 1024, 1) ?> KB</td>
-                                <td><?php $rowStatus = (string)$row['status']; ?><span class="tag <?= \App\Backup\ScheduledBackupSettings::outcomeClass($rowStatus) ?>"><i class="bi <?= $rowStatus === 'completed' ? 'bi-check-circle' : ($rowStatus === 'skipped' ? 'bi-arrow-repeat' : 'bi-exclamation-circle') ?>" aria-hidden="true"></i> <?= $escape(\App\Backup\ScheduledBackupSettings::outcomeLabel($rowStatus)) ?></span></td>
+                                <td><?php $rowStatus = (string)$row['status']; ?><span class="tag <?= \App\Backup\DatabaseBackupService::outcomeClass($rowStatus) ?>"><i class="bi <?= $rowStatus === 'completed' ? 'bi-check-circle' : ($rowStatus === 'skipped' ? 'bi-arrow-repeat' : 'bi-exclamation-circle') ?>" aria-hidden="true"></i> <?= $escape(\App\Backup\DatabaseBackupService::outcomeLabel($rowStatus)) ?></span></td>
                                 <td><?= $escape($row['requested_by']) ?></td>
                             </tr><?php endforeach; ?><?php if (!$history): ?><tr>
                                 <td colspan="7" class="backup-empty"><i class="bi bi-archive" aria-hidden="true"></i><strong>No backups yet</strong><span>Create a backup above to record your first copy.</span></td>

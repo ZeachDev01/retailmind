@@ -59,19 +59,16 @@ if (str_starts_with($argv[1] ?? '', 'bread_') || str_starts_with($argv[1] ?? '',
         if ($argv[1] === 'platform_report_failures') {
             $pdo->prepare('DELETE FROM schema_migrations WHERE migration_key = ?')->execute([$migration['key']]);
             $pdo->exec("INSERT INTO backup_history (filename, backup_type, status, created_at) VALUES
-                ('scheduled-test.rmpkg','scheduled','failed',NOW() - INTERVAL 2 MINUTE),
                 ('restore-test.rmpkg','restore','failed',NOW() - INTERVAL 2 MINUTE)");
             require_once __DIR__ . '/../../app/Services/SystemHealthService.php';
             $checks = [(new SystemHealthService($pdo, dirname(__DIR__, 2)))->migrationCheck()];
             $center = new \App\Attention\AttentionCenter($pdo);
-            $keys = ['platform.backup.scheduled-failure', 'platform.recovery.failures', 'platform.database.setup'];
+            $keys = ['platform.recovery.failures', 'platform.database.setup'];
             $items = array_filter($center->getAttention(2, 'super_admin', $checks), static fn($item) => in_array($item->key, $keys, true));
             $center->synchronizeItems(2, $items, true, 'platform.');
         } elseif ($argv[1] === 'platform_complete_work') {
             $pdo->prepare('INSERT INTO schema_migrations (migration_key, description) VALUES (?, ?)')->execute([$migration['key'], $migration['description']]);
-            $pdo->exec("INSERT INTO backup_history (filename, backup_type, status)
-                VALUES ('scheduled-test.rmpkg','scheduled','completed');
-                INSERT INTO activity_log (user_id, category, action, module)
+            $pdo->exec("INSERT INTO activity_log (user_id, category, action, module)
                 VALUES (2,'security','Recovery store reopened','Database Restore')");
         }
     } elseif ($argv[1] === 'bread_create') {

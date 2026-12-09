@@ -69,7 +69,8 @@ function render(count = 23, historyPage = '1', action = '') {
             const recommendationDialog = page.locator('[data-backup-key-dialog]');
             assert.equal(await recommendation.count(), 0, 'Scheduled backups do not interrupt the backup screen');
             assert.equal(await recommendationDialog.count(), 0, 'No prompt before a manual backup download');
-            assert.equal(await page.locator('.backup-summary > div').count(), 5);
+            assert.equal(await page.locator('.backup-summary > div').count(), 3);
+            assert.match(await page.locator('#backup-create-title + p').textContent(), /Create and download a backup every week/);
             assert.equal(await page.locator('#backup-history tbody tr').count(), 10);
             assert.equal(await page.getByRole('link', {name: 'Identity Reconciliation', exact: true}).count(), 1);
             assert.equal(await page.locator('[role="tabpanel"]:visible').count(), 1);

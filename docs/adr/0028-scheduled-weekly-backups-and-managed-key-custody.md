@@ -1,6 +1,8 @@
 # Scheduled weekly backups and managed recovery-key custody
 
-RetailMind will create one verified encrypted Scheduled Backup every week without an operator, keep only the newest automatic package, write it to a configurable Backup Destination outside the web root, and catch up once after missed weeks. This accepts bounded backup history in exchange for predictable disk use and removes reliance on someone remembering a manual copy. The run is driven by the Windows scheduler with an in-app catch-up fallback rather than hosted cron because the Store PC is the supported deployment.
+The automatic backup decision below has been retired. Store owners create and download a manual backup each week. Existing scheduled packages and history remain available for recovery. The Recovery Key decisions still apply.
+
+RetailMind originally created one verified encrypted Scheduled Backup every week without an operator, kept only the newest automatic package, wrote it to a configurable Backup Destination outside the web root, and caught up once after missed weeks. The Windows scheduler ran it with an in-app catch-up fallback on the Store PC.
 
 Recovery Key custody becomes a Backup Keyring. Importing another installation's key stays additive by default, promoting an imported key archives rather than deletes the old Primary Recovery Key so old packages remain recoverable, and deleting a key requires a password-confirmed warning. Administrators are prompted to save the specific key that encrypted the newest backup, and acknowledgement is recorded only after a successful download. This deliberately favors recoverability over a minimal single-key model.
 

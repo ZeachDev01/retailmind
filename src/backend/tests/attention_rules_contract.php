@@ -136,45 +136,16 @@ try {
     $assert($refreshedByKey['platform.security.failed-logins']['detected_at'] === $platformItems[array_search('platform.security.failed-logins', $platformKeys)]['detected_at'], 'An unchanged condition should retain its first detected time');
     $assert((int)$pdo->query('SELECT COUNT(*) FROM notifications')->fetchColumn() === $firstNotificationCount, 'Unchanged active conditions must not create duplicate notifications');
 
-    // A failed Scheduled Backup must raise one platform attention condition (#460).
-    $assert(!in_array('platform.backup.scheduled-failure', $platformKeys, true), 'No Scheduled Backup failure should be active before one occurs');
-    $assert(
-        ($settings->thresholdsFor('super_admin')['scheduled_backup_failure_count'] ?? null) === 1.0,
-        'Scheduled Backup failure attention should default to a threshold of one'
-    );
-    $pdo->exec("INSERT INTO backup_history (status, backup_type, created_at) VALUES ('failed','scheduled','2026-09-18 09:00:00')");
-    $scheduledFailureItems = $center->getAttention(1, 'super_admin', $healthChecks);
-    $scheduledFailure = null;
-    foreach ($scheduledFailureItems as $item) {
-        if ($item->key === 'platform.backup.scheduled-failure') {
-            $scheduledFailure = $item;
-        }
-    }
-    $assert($scheduledFailure !== null, 'A failed Scheduled Backup should raise platform attention');
-    if ($scheduledFailure !== null) {
-        $assert($scheduledFailure->severity === 'critical', 'A failed Scheduled Backup should be critical');
-        $assert($scheduledFailure->category === 'backup_recovery', 'A failed Scheduled Backup should stay in backup_recovery');
-        $assert($scheduledFailure->destination === 'components/system_administrator/backup_restore.php', 'The Scheduled Backup failure should link to Backup & Restore');
-        $assert(str_contains($scheduledFailure->explanation, 'Scheduled Backup'), 'The explanation should name the Scheduled Backup');
-        $assert(!str_contains($scheduledFailure->explanation, ':\\') && !str_contains($scheduledFailure->explanation, '/'), 'The explanation must not expose filesystem paths');
-    }
-    $pdo->exec("DELETE FROM backup_history WHERE backup_type = 'scheduled' AND status = 'failed'");
-    $resolvedFailureKeys = array_map(
+    $pdo->exec("INSERT INTO backup_history (status, backup_type, created_at)
+        VALUES ('failed','scheduled','2026-09-18 09:00:00'), ('failed','manual','2026-09-18 09:00:00')");
+    $backupFailureKeys = array_map(
         static fn($item): string => $item->key,
         $center->getAttention(1, 'super_admin', $healthChecks)
     );
-    $assert(!in_array('platform.backup.scheduled-failure', $resolvedFailureKeys, true),
-        'Removing the failed scheduled row should resolve the Scheduled Backup condition');
-    $pdo->exec("INSERT INTO backup_history (status, backup_type, created_at) VALUES ('failed','manual','2026-09-18 09:00:00')");
-    $manualOnlyKeys = array_map(
-        static fn($item): string => $item->key,
-        $center->getAttention(1, 'super_admin', $healthChecks)
-    );
-    $assert(!in_array('platform.backup.scheduled-failure', $manualOnlyKeys, true),
-        'A failed manual backup must not raise the Scheduled Backup condition');
-    $assert(!in_array('platform.recovery.failures', $manualOnlyKeys, true),
-        'A failed manual backup is not a Database Restore failure');
-    $pdo->exec("DELETE FROM backup_history WHERE backup_type = 'manual' AND status = 'failed'");
+    $assert(!in_array('platform.backup.scheduled-failure', $backupFailureKeys, true),
+        'Historical scheduled failures do not raise an alert');
+    $assert(!in_array('platform.recovery.failures', $backupFailureKeys, true),
+        'Backup failures do not raise a restore alert');
 
     // Use the same worker-to-request lifecycle as the Notifications page and header badge.
     $pdo->exec("CREATE TABLE roles (role_id INTEGER PRIMARY KEY, role_name TEXT);
@@ -182,8 +153,7 @@ try {
         ALTER TABLE users ADD COLUMN role_id INTEGER;
         INSERT INTO roles VALUES (1,'super_admin');
         UPDATE users SET role_id = 1 WHERE user_id = 1;
-        INSERT INTO backup_history (status, backup_type, created_at) VALUES ('failed','scheduled','2026-09-18 09:12:00'),
-            ('failed','restore','2026-09-18 09:13:00');
+        INSERT INTO backup_history (status, backup_type, created_at) VALUES ('failed','restore','2026-09-18 09:13:00');
         CREATE TABLE schema_migrations (migration_key TEXT PRIMARY KEY)");
     $pdo->sqliteCreateFunction('DATABASE', static fn(): string => 'retailmind');
     $pdo->exec("ATTACH DATABASE ':memory:' AS information_schema;
@@ -193,26 +163,25 @@ try {
     $center->synchronize(1, 'super_admin', $reportedChecks);
     $actionNeeded = new \App\Services\ActionNeeded($pdo, $clock);
     $reviewKeys = static fn(): array => array_column($actionNeeded->current(1, 'super_admin')['groups']['review'] ?? [], 'id');
-    $completedKeys = ['platform.backup.scheduled-failure', 'platform.recovery.failures', 'platform.database.setup'];
-    $assert(array_diff($completedKeys, $reviewKeys()) === [], 'Unresolved backup, restore and setup issues must appear in Action needed');
+    $completedKeys = ['platform.recovery.failures', 'platform.database.setup'];
+    $assert(array_diff($completedKeys, $reviewKeys()) === [], 'Unresolved restore and setup issues must appear in Action needed');
     $pdo->exec("INSERT INTO backup_history (status, backup_type, created_at)
-        VALUES ('completed','manual','2026-09-18 09:14:00'), ('skipped','scheduled','2026-09-18 09:14:00')");
-    $assert(array_diff($completedKeys, $reviewKeys()) === [], 'Manual backup and scheduled skip must not clear unrelated failures');
-    $pdo->exec("INSERT INTO backup_history (status, backup_type, created_at) VALUES ('completed','scheduled','2026-09-18 09:12:00');
-        INSERT INTO activity_log (category, action, created_at, module)
+        VALUES ('completed','manual','2026-09-18 09:14:00')");
+    $assert(array_diff($completedKeys, $reviewKeys()) === [], 'A manual backup must not clear unrelated failures');
+    $pdo->exec("INSERT INTO activity_log (category, action, created_at, module)
         VALUES ('security','Recovery store reopened','2026-09-18 09:15:00','Database Restore')");
     $apply = $pdo->prepare('INSERT INTO schema_migrations VALUES (?)');
     foreach (glob(__DIR__ . '/../database/migrations/*.php') as $file) {
         $apply->execute([(require $file)['key']]);
     }
-    $assert(array_intersect($completedKeys, $reviewKeys()) === [], 'Completed backup, restore and setup must leave Action needed without waiting for the notification worker');
+    $assert(array_intersect($completedKeys, $reviewKeys()) === [], 'Completed restore and setup must leave Action needed without waiting for the notification worker');
     $assert((int)$pdo->query("SELECT COUNT(DISTINCT attention_key) FROM notifications WHERE resolved_at IS NOT NULL
-        AND attention_key IN ('platform.backup.scheduled-failure', 'platform.recovery.failures', 'platform.database.setup')")->fetchColumn() === 3,
-        'Completed backup, restore and setup must remain in resolved history');
+        AND attention_key IN ('platform.recovery.failures', 'platform.database.setup')")->fetchColumn() === 2,
+        'Completed restore and setup must remain in resolved history');
     $pdo->exec("INSERT INTO backup_history (status, backup_type, created_at)
-        VALUES ('failed','scheduled','2026-09-18 09:12:00'), ('failed','restore','2026-09-18 09:16:00')");
+        VALUES ('failed','restore','2026-09-18 09:16:00')");
     $center->synchronize(1, 'super_admin', $healthChecks);
-    $assert(array_intersect($completedKeys, $reviewKeys()) === array_slice($completedKeys, 0, 2),
+    $assert(array_intersect($completedKeys, $reviewKeys()) === ['platform.recovery.failures'],
         'Failures after the successful run must be actionable again');
 
     $pdo->exec("INSERT INTO cashier_shifts VALUES (1,'closed',NULL,600);

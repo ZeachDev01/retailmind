@@ -317,10 +317,10 @@ const query = sql => {
         assert.equal(await page.getByRole('heading', {name: 'You’re all caught up'}).count(), 1);
         fixture('platform_report_failures');
         await page.goto(url);
-        const completedTitles = ['Scheduled Backup did not complete', 'Recovery operation failed', 'Database setup incomplete'];
+        const completedTitles = ['Recovery operation failed', 'Database setup incomplete'];
         const requiredWork = page.locator('.notification-required-work');
         for (const title of completedTitles) await requiredWork.getByRole('heading', {name: title, exact: true}).waitFor();
-        await assertBells(3);
+        await assertBells(completedTitles.length);
         fixture('platform_complete_work');
         await page.goto(url + '?view=resolved');
         await requiredWork.getByRole('heading', {name: 'No actions needed'}).waitFor();

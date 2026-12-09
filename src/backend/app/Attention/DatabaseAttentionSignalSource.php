@@ -39,22 +39,17 @@ final class DatabaseAttentionSignalSource
              ORDER BY created_at DESC LIMIT 1",
             [$dayAgo]
         );
-        $failures = $this->row(
-            "SELECT
-                COUNT(CASE WHEN failed.backup_type = 'restore' AND failed.created_at >= ? THEN 1 END) AS restores,
-                COUNT(CASE WHEN failed.backup_type = 'scheduled' THEN 1 END) AS scheduled
-             FROM backup_history failed
-             WHERE failed.backup_type IN ('restore', 'scheduled') AND failed.status = 'failed' AND failed.created_at >= ?
+        $recoveryFailures = $this->scalar(
+            "SELECT COUNT(*) FROM backup_history failed
+             WHERE failed.backup_type = 'restore' AND failed.status = 'failed' AND failed.created_at >= ?
                AND NOT EXISTS (
                    SELECT 1 FROM backup_history completed
-                   WHERE completed.backup_type = failed.backup_type AND completed.status = 'completed'
+                   WHERE completed.backup_type = 'restore' AND completed.status = 'completed'
                      AND (completed.created_at > failed.created_at
                          OR (completed.created_at = failed.created_at AND completed.backup_id > failed.backup_id))
                )",
-            [$lastReopening['created_at'] ?? $dayAgo, $dayAgo]
+            [$lastReopening['created_at'] ?? $dayAgo]
         );
-        $recoveryFailures = (int)($failures['restores'] ?? 0);
-        $scheduledBackupFailures = (int)($failures['scheduled'] ?? 0);
         $setup = \App\Forecasting\ForecastSetupStatus::snapshot($this->pdo);
         $latestModel = $setup['state'] === 'active' ? $this->row(
             "SELECT completed_at FROM model_training_runs WHERE status = 'completed' AND model_version = ? ORDER BY completed_at DESC LIMIT 1",
@@ -93,7 +88,6 @@ final class DatabaseAttentionSignalSource
             'locked_account_count' => $this->signal($lockedAccounts, (int)$lockedAccounts),
             'backup_age_days' => $this->signal($backupAge),
             'recovery_failure_count' => $this->signal($recoveryFailures, $recoveryFailures),
-            'scheduled_backup_failure_count' => $this->signal($scheduledBackupFailures, $scheduledBackupFailures),
             'service_unhealthy_count' => $this->signal($serviceFailures, $serviceFailures),
             'service_warning_count' => $this->signal($serviceWarnings, $serviceWarnings),
             'database_setup_incomplete' => $this->signal($setupIncomplete),

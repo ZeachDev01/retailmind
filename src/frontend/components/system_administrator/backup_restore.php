@@ -48,7 +48,6 @@ $download = null;
 $preflight = null;
 $service = new DatabaseBackupService($pdo, role_capability_policy());
 $restorer = new DatabaseRestoreService($pdo, role_capability_policy(), $service);
-$scheduledSchedule = \App\Backup\ScheduledBackupSettings::summary($pdo);
 $actorUserId = (int)$_SESSION['user_id'];
 $actorRole = (string)current_role();
 $maxUploadBytes = $restorer->supportedUploadBytes();
@@ -85,23 +84,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $messageClass = 'tag-warning';
         }
     }
-    if ($action === 'run_scheduled_catchup') {
-        try {
-            $result = (new \App\Backup\ScheduledBackupService($pdo, new \App\Attention\SystemClock()))
-                ->runCatchup();
-            $message = (string)($result['message'] ?? '');
-            $messageClass = ($result['outcome'] ?? '') === \App\Backup\ScheduledBackupService::OUTCOME_COMPLETED
-                ? 'tag-success'
-                : 'tag-warning';
-            $scheduledSchedule = \App\Backup\ScheduledBackupSettings::summary($pdo);
-        } catch (Throwable $e) {
-            $message = \App\Support\OperatorAlert::message(
-                $e,
-                'The Scheduled Backup could not be started. Check the Backup Destination in Platform Settings and try later.'
-            );
-            $messageClass = 'tag-warning';
-        }
-    }
     if ($action === 'preflight' || $action === 'restore') {
         $file = $_FILES['backup_file'] ?? null;
         if (!$file || $file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file((string)$file['tmp_name'])) {
@@ -130,11 +112,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$scheduleNow = new DateTimeImmutable();
-$missedScheduledBackup = $scheduledSchedule['next_run_at'] !== '' && (
-    \App\Backup\ScheduledBackupSettings::isDue($scheduledSchedule['last_success_at'], $scheduledSchedule['weekday'], $scheduledSchedule['time'], $scheduleNow)
-    || \App\Backup\ScheduledBackupSettings::isCatchUp($scheduledSchedule['last_success_at'], $scheduleNow)
-);
 $service->cleanupStrandedArtifacts();
 $storageMessage = '';
 try {
@@ -200,30 +177,7 @@ $storePaused = RecoveryStore::isPaused();
                     <dt>Store status</dt>
                     <dd><span class="status-indicator <?= $storePaused ? 'is-paused' : 'is-operational' ?>" aria-hidden="true"></span> <?= $storePaused ? 'Paused for recovery' : 'Operational' ?></dd>
                 </div>
-                <div>
-                    <dt>Next scheduled run</dt>
-                    <dd><?= $scheduledSchedule['next_run_at'] !== '' ? $escape(format_display_datetime((string)$scheduledSchedule['next_run_at'])) : '—' ?></dd>
-                </div>
-                <div>
-                    <dt>Last outcome</dt>
-                    <dd><span class="tag <?= $escape(\App\Backup\ScheduledBackupSettings::outcomeClass($scheduledSchedule['last_outcome'])) ?>"><?= $escape(\App\Backup\ScheduledBackupSettings::outcomeLabel($scheduledSchedule['last_outcome'])) ?></span></dd>
-                </div>
             </dl>
-
-            <?php if ($missedScheduledBackup): ?>
-            <section class="dashboard-section backup-create" aria-labelledby="backup-schedule-title">
-                <div class="backup-create-main">
-                    <div class="backup-create-copy">
-                        <h2 id="backup-schedule-title">Weekly automatic backup</h2>
-                        <p>The Windows task checks hourly and creates one verified copy when the week is due. The schedule and Backup Destination live in Platform Settings.</p>
-                    </div>
-                    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="run_scheduled_catchup">
-                        <button type="submit" class="btn btn-secondary"><i class="bi bi-calendar-check" aria-hidden="true"></i> Catch up missed backup</button>
-                    </form>
-                </div>
-            </section>
-
-            <?php endif; ?>
 
             <?php if ($download): ?>
                 <section class="dashboard-section backup-ready" aria-labelledby="backup-ready-title">
@@ -243,7 +197,7 @@ $storePaused = RecoveryStore::isPaused();
                 <div class="backup-create-main">
                     <div class="backup-create-copy">
                         <h2 id="backup-create-title">Create backup <span class="backup-encrypted"><i class="bi bi-lock-fill" aria-hidden="true"></i> Encrypted</span></h2>
-                        <p>Creating a backup does not confirm the file was saved on your device. Download and store your copy separately.</p>
+                        <p>Create and download a backup every week. Creating a backup does not confirm the file was saved on your device.</p>
                     </div>
                     <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="backup">
                         <button type="submit" class="btn btn-primary" data-backup-create><i class="bi bi-plus-lg" aria-hidden="true"></i> Create backup</button>
@@ -380,7 +334,7 @@ $storePaused = RecoveryStore::isPaused();
                                 <?php $artifactState = (string)($row['artifact_state'] ?? 'not_retained'); ?>
                                 <td><span class="tag <?= $escape(\App\Backup\DatabaseBackupService::artifactClass($artifactState)) ?>"><?= $escape(\App\Backup\DatabaseBackupService::artifactLabel($artifactState)) ?></span></td>
                                 <td class="backup-size"><?= number_format($row['file_size'] / 1024, 1) ?> KB</td>
-                                <td><?php $rowStatus = (string)$row['status']; ?><span class="tag <?= \App\Backup\ScheduledBackupSettings::outcomeClass($rowStatus) ?>"><i class="bi <?= $rowStatus === 'completed' ? 'bi-check-circle' : ($rowStatus === 'skipped' ? 'bi-arrow-repeat' : 'bi-exclamation-circle') ?>" aria-hidden="true"></i> <?= $escape(\App\Backup\ScheduledBackupSettings::outcomeLabel($rowStatus)) ?></span></td>
+                                <td><?php $rowStatus = (string)$row['status']; ?><span class="tag <?= \App\Backup\DatabaseBackupService::outcomeClass($rowStatus) ?>"><i class="bi <?= $rowStatus === 'completed' ? 'bi-check-circle' : ($rowStatus === 'skipped' ? 'bi-arrow-repeat' : 'bi-exclamation-circle') ?>" aria-hidden="true"></i> <?= $escape(\App\Backup\DatabaseBackupService::outcomeLabel($rowStatus)) ?></span></td>
                                 <td><?= $escape($row['requested_by']) ?></td>
                             </tr><?php endforeach; ?><?php if (!$history): ?><tr>
                                 <td colspan="7" class="backup-empty"><i class="bi bi-archive" aria-hidden="true"></i><strong>No backups yet</strong></td>

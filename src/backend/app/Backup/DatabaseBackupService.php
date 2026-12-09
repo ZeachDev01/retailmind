@@ -16,7 +16,7 @@ use Throwable;
  * the Super Administrator (#69). One workflow, one exporter, one history: the
  * two roles differ only in what the role capability policy lets them do.
  */
-final class DatabaseBackupService implements ScheduledBackupRunner
+final class DatabaseBackupService
 {
     public const OUTCOME_READY = 'ready';
     public const OUTCOME_IN_PROGRESS = 'already_in_progress';
@@ -387,48 +387,6 @@ final class DatabaseBackupService implements ScheduledBackupRunner
         return (int)$this->pdo->lastInsertId();
     }
 
-    /** Record a scheduled skip/failure without the 13-argument positional call. */
-    public function recordScheduledHistory(string $filename, string $status, ?string $notes, ?string $when = null): int
-    {
-        return $this->recordHistory(
-            $filename,
-            'scheduled',
-            0,
-            $status,
-            null,
-            $notes,
-            $when,
-            StorePackageFormat::KEY_VERSION,
-            null,
-            'scheduled',
-            null,
-            null,
-            'scheduled',
-            $when
-        );
-    }
-
-    /** Turn an already-recorded completed capture into its failed outcome. */
-    public function markHistoryFailed(int $backupId, string $notes, ?string $triggerSource = null): void
-    {
-        $stmt = $this->pdo->prepare(
-            "UPDATE backup_history
-                SET status = 'failed', notes = ?, artifact_path = NULL,
-                    trigger_source = COALESCE(?, trigger_source)
-              WHERE backup_id = ?"
-        );
-        $stmt->execute([$notes, $triggerSource, $backupId]);
-    }
-
-    /** Bind a retained artifact (scheduled destination) to an existing history row. */
-    public function updateHistoryArtifact(int $backupId, string $path, ?string $fingerprint = null): void
-    {
-        $stmt = $this->pdo->prepare(
-            'UPDATE backup_history SET artifact_path = ?, key_fingerprint = COALESCE(?, key_fingerprint) WHERE backup_id = ?'
-        );
-        $stmt->execute([$path, $fingerprint, $backupId]);
-    }
-
     public function logActivity(int $actorUserId, string $action, array $metadata = []): void
     {
         if (!function_exists('log_activity')) {
@@ -504,6 +462,25 @@ final class DatabaseBackupService implements ScheduledBackupRunner
             'scheduled' => 'Scheduled',
             'restore' => 'Restore',
             default => ucfirst($type),
+        };
+    }
+
+    public static function outcomeLabel(?string $outcome): string
+    {
+        return match ($outcome) {
+            'completed' => 'Completed',
+            'skipped' => 'Skipped',
+            'failed' => 'Failed',
+            default => 'Not run yet',
+        };
+    }
+
+    public static function outcomeClass(?string $outcome): string
+    {
+        return match ($outcome) {
+            'completed' => 'tag-success',
+            'skipped', 'failed' => 'tag-warning',
+            default => 'tag-soft',
         };
     }
 

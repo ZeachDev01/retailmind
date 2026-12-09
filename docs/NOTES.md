@@ -168,9 +168,9 @@ Defined in [`RoleWorkspaceRouter.php`](../src/backend/app/Authorization/RoleWork
   - Modals: `components/backup/restore_form.php`
   - Shared partials: `components/backup/recovery_key_recommendation.php` (also rendered on both role dashboards)
   - Backing JS: `backup_restore.js`, `backup_recovery_tabs.js`, `backup_status.js`, `backup_review.js`, `backup_key_recommendation.js`
-  - Backend Services: `App\Backup\DatabaseBackupService`, `ScheduledBackupService`, `ScheduledBackupSettings`, `DatabaseRestoreService`, `BackupKeyStore`, `BackupKeyRecommendation`, `RecoveryStore`, `SafetyCopyService`
-  - CLI: `src/backend/scripts/run_scheduled_backup.php`
-  - Contract Tests: `scheduled_backup_schedule_contract.php`, `scheduled_backup_service_contract.php`, `scheduled_backup_settings_contract.php`, `backup_keyring_test.php`, `backup_key_recommendation_test.php`, `backup_keyring_ui_contract.php`, `restore_compatibility_test.php`
+  - Backend Services: `App\Backup\DatabaseBackupService`, `DatabaseRestoreService`, `BackupKeyStore`, `BackupKeyRecommendation`, `RecoveryStore`, `SafetyCopyService`
+  - Owners create and download a manual backup each week. Older scheduled backups remain in history.
+  - Contract Tests: `backup_workflow_route_contract.php`, `database_backup_workflow_integration.php`, `backup_keyring_test.php`, `backup_key_recommendation_test.php`, `backup_keyring_ui_contract.php`, `restore_compatibility_test.php`
 - **Platform Settings & Reset**: `components/system_administrator/system_settings.php`, `components/administrator/reset_data.php`
   - Backend Services: `App\Services\OperationalDataResetService`, `App\Services\TunnelSetupBlockBuilder`
   - Remote Access installer: `src/backend/scripts/tunnel/service_setup.ps1` (ngrok Free / Cloudflare); public connectivity proof: `src/frontend/remote_health.php`

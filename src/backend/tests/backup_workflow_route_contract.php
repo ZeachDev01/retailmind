@@ -125,8 +125,8 @@ $assert(
     'Backup history must record the key fingerprint and artifact identity'
 );
 $assert(
-    str_contains($backupService, 'artifact_state') && str_contains($backupService, 'updateHistoryArtifact'),
-    'Backup history must expose artifact state and let scheduling bind a retained file'
+    str_contains($backupService, 'artifact_state'),
+    'Backup history must expose artifact state'
 );
 $assert(
     str_contains($scheduledScript, 'createForSystem()'),
@@ -137,41 +137,17 @@ $assert(
     'The scheduled script must not keep a separate plaintext exporter'
 );
 
-// --- the weekly Scheduled Backup entry points (#460) ------------------------
-$assert(
-    str_contains($scheduledBackupScript, "PHP_SAPI !== 'cli'"),
-    'The Scheduled Backup CLI must refuse non-CLI callers'
-);
-$assert(
-    str_contains($scheduledBackupScript, 'runDue()') && str_contains($scheduledBackupScript, 'ScheduledBackupService'),
-    'The Scheduled Backup CLI must use the weekly due service'
-);
-$assert(
-    !str_contains($scheduledBackupScript, 'artifact_path'),
-    'The Scheduled Backup CLI must not print private artifact paths'
-);
-$assert(
-    str_contains($superAdministratorPage, "action === 'run_scheduled_catchup'")
-        && str_contains($superAdministratorPage, 'Catch up missed backup')
-        && str_contains($superAdministratorPage, '->runCatchup()'),
-    'Only the Super Administrator page offers the throttled in-app Scheduled Backup catch-up'
-);
-$assert(
-    substr_count($superAdministratorPage, 'require_local_request(') >= 1 && str_contains($superAdministratorPage, 'csrf_verify()'),
-    'The in-app Scheduled Backup run keeps local-request and CSRF checks'
-);
-$assert(
-    !str_contains($administratorPage, 'run_scheduled_backup')
-        && !str_contains($administratorPage, 'name="backup_destination_path"'),
-    'The Administrator page must show schedule status read-only and no destination control'
-);
-$assert(
-    str_contains($taskInstaller, 'RetailMind Weekly Backup')
-        && str_contains($taskInstaller, 'run_scheduled_backup.php')
-        && str_contains($taskInstaller, 'weekly-backup.log'),
-    'The Windows task installer must register the hourly weekly-backup task'
-);
-
+// --- Manual backups and retired weekly entry points ------------------------
+$platformSettings = $read('src/frontend/components/system_administrator/system_settings.php');
+foreach (['scheduled-backup', 'save_backup_schedule', 'browse_backup_destination'] as $retired) {
+    $assert(!str_contains($platformSettings, $retired), 'Platform Settings must omit ' . $retired);
+}
+foreach ([$administratorPage, $superAdministratorPage] as $page) {
+    $assert(str_contains($page, 'Create and download a backup every week.'), 'Backup screens must show the manual weekly reminder');
+    $assert(!str_contains($page, 'Next scheduled run') && !str_contains($page, 'run_scheduled_catchup'), 'Backup screens must omit the retired schedule');
+}
+$assert(!str_contains($taskInstaller, 'run_scheduled_backup.php'), 'The Windows installer must not register weekly backups');
+$assert(str_contains($scheduledBackupScript, "PHP_SAPI !== 'cli'") && !str_contains($scheduledBackupScript, 'require'), 'The retired CLI entry point must exit without loading the app');
 
 // --- Administrator-facing navigation: backup in Store Configuration ---------
 $assert(
@@ -258,9 +234,6 @@ foreach ([
     'php src/backend/tests/backup_workflow_route_contract.php',
     'php src/backend/tests/backup_keyring_ui_contract.php',
     'php src/backend/tests/backup_key_recommendation_test.php',
-    'php src/backend/tests/scheduled_backup_schedule_contract.php',
-    'php src/backend/tests/scheduled_backup_service_contract.php',
-    'php src/backend/tests/scheduled_backup_settings_contract.php',
     'php src/backend/tests/sql_backup_format_test.php',
     'php src/backend/tests/restore_compatibility_test.php',
     'php src/backend/tests/backup_schema_bootstrap_contract.php',

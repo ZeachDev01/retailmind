@@ -30,17 +30,6 @@ class InterruptedRestorePdo extends PDO
         return parent::exec($statement);
     }
 }
-final class BackupIntegrationClock implements \App\Attention\Clock
-{
-    public function __construct(public DateTimeImmutable $now)
-    {
-    }
-
-    public function now(): DateTimeImmutable
-    {
-        return $this->now;
-    }
-}
 $assert = static function (bool $condition, string $message): void {
     if (!$condition) { throw new RuntimeException($message); }
 };
@@ -79,31 +68,6 @@ try {
         (require __DIR__ . '/../database/migrations/202609240002_dormancy_policy_settings.php')['up']($db);
         (require __DIR__ . '/../database/migrations/202611100002_scheduled_backup_settings.php')['up']($db);
     }
-    // Run the actual entrypoint in a fresh process so this fixture's includes cannot mask missing dependencies.
-    $cliDestination = $private . '/scheduled-cli';
-    $setting = $target->prepare('UPDATE platform_settings SET setting_value = ? WHERE setting_key = ?');
-    foreach (['backup_schedule_weekday' => '0', 'backup_schedule_time' => '00:00', 'backup_destination_path' => $cliDestination] as $key => $value) {
-        $setting->execute([$value, $key]);
-    }
-    $cli = proc_open([PHP_BINARY, __DIR__ . '/../scripts/run_scheduled_backup.php'], [
-        1 => ['pipe', 'w'],
-        2 => ['redirect', 1],
-    ], $pipes, null, [
-        'DB_NAME' => $names[1],
-        'BACKUP_STORAGE_PATH' => $private . '/cli-recovery',
-    ] + getenv());
-    $assert(is_resource($cli), 'Scheduled Backup CLI process must start');
-    $output = stream_get_contents($pipes[1]);
-    fclose($pipes[1]);
-    $cliExit = proc_close($cli);
-    $cliRow = $target->query("SELECT status, artifact_path, verified_at, notes FROM backup_history WHERE trigger_source='scheduled' ORDER BY backup_id DESC LIMIT 1")->fetch();
-    $assert($cliExit === 0 && str_starts_with($output, 'completed: '),
-        'Scheduled Backup CLI must complete a due run: ' . ($cliRow['notes'] ?? trim($output)));
-    $cliArtifact = realpath((string)($cliRow['artifact_path'] ?? ''));
-    $assert(($cliRow['status'] ?? null) === 'completed' && !empty($cliRow['verified_at'])
-        && $cliArtifact !== false && is_file($cliArtifact) && str_ends_with($cliArtifact, '.rmpkg')
-        && dirname($cliArtifact) === realpath($cliDestination),
-        'Scheduled Backup CLI must verify and retain an encrypted package in the configured destination');
 
     $text = "O'Brien; DROP DATABASE not_a_command;\nüñicode \\ test";
     $source->prepare('INSERT INTO products VALUES (1, ?, NULL, ?, 42)')->execute([$text, "\x00\xff\x01"]);
@@ -174,45 +138,6 @@ try {
     $systemBackup = $backups->createForSystem();
     $assert(str_starts_with((string)file_get_contents($systemBackup['path']), "RMSTORE2\n"), 'System export also requires encrypted package format');
     $backups->discardAfterDelivery($systemBackup['path']);
-
-    // The real scheduled-run seam: due, verified package, retention, manual
-    // evidence preservation, and a busy-slot skip against MySQL.
-    $scheduledClock = new BackupIntegrationClock(new DateTimeImmutable('2026-11-08 23:05:00', new DateTimeZone('Asia/Manila')));
-    $scheduledSettings = new \App\Backup\ScheduledBackupSettings($source, $scheduledClock);
-    $scheduledDestination = $private . '/scheduled-destination';
-    $scheduler = new \App\Backup\ScheduledBackupService($source, $scheduledClock, $scheduledSettings, $backups, $scheduledDestination);
-    $scheduledFiles = static fn(): array => array_values(glob($scheduledDestination . '/*.rmpkg') ?: []);
-    $firstScheduled = $scheduler->runDue();
-    $assert(($firstScheduled['outcome'] ?? '') === \App\Backup\ScheduledBackupService::OUTCOME_COMPLETED, 'The real scheduled seam completes a verified package');
-    $assert(count($scheduledFiles()) === 1, 'The scheduled destination holds exactly one package');
-    $scheduledRow = $source->query("SELECT * FROM backup_history WHERE backup_type='scheduled' AND status='completed' AND artifact_path IS NOT NULL ORDER BY backup_id DESC LIMIT 1")->fetch();
-    $assert(is_array($scheduledRow) && is_file((string)$scheduledRow['artifact_path']), 'The scheduled history row binds the retained package');
-    $assert(str_starts_with(str_replace('\\', '/', (string)$scheduledRow['artifact_path']), str_replace('\\', '/', (string)realpath($scheduledDestination))), 'The scheduled package lives in the configured destination');
-    $assert((string)$scheduledRow['key_fingerprint'] === \App\Backup\BackupKeyStore::currentFingerprint(), 'The scheduled row records the actual package key fingerprint');
-    $decodedScheduled = StorePackageFormat::decode((string)file_get_contents((string)$scheduledRow['artifact_path']), SqlBackupFormat::schema($source));
-    $assert(isset($decodedScheduled['rows']['products']), 'The retained scheduled package decodes against the source schema');
-    $firstScheduledPath = (string)$scheduledRow['artifact_path'];
-    $scheduledClock->now = $scheduledClock->now->modify('+8 days');
-    $secondScheduled = $scheduler->runDue();
-    $assert(($secondScheduled['outcome'] ?? '') === \App\Backup\ScheduledBackupService::OUTCOME_COMPLETED, 'The next due scheduled run completes');
-    $assert(!is_file($firstScheduledPath), 'Retention removes the replaced scheduled package');
-    $assert(count($scheduledFiles()) === 1, 'Retention leaves one scheduled package');
-    $firstRemovedAt = $source->query('SELECT removed_at FROM backup_history WHERE backup_id=' . (int)$scheduledRow['backup_id'])->fetchColumn();
-    $assert($firstRemovedAt !== null && (string)$firstRemovedAt !== '', 'Retention marks the replaced history row as removed');
-    $manualEvidence = $private . '/manual-evidence.rmpkg';
-    file_put_contents($manualEvidence, 'manual');
-    $source->prepare("INSERT INTO backup_history (filename,backup_type,file_size,status,artifact_path) VALUES ('manual-evidence.rmpkg','manual',6,'completed',?)")->execute([$manualEvidence]);
-    $scheduledClock->now = $scheduledClock->now->modify('+8 days');
-    $scheduler->runDue();
-    $assert(is_file($manualEvidence), 'Retention never removes manual evidence');
-    $manualRemovedAt = $source->query("SELECT removed_at FROM backup_history WHERE filename='manual-evidence.rmpkg'")->fetchColumn();
-    $assert($manualRemovedAt === null, 'Retention never marks manual evidence removed');
-    $busyClaim = $backups->coordinator()->claim(1, 'super_admin');
-    $scheduledClock->now = $scheduledClock->now->modify('+8 days');
-    $busyScheduled = $scheduler->runDue();
-    $assert(($busyScheduled['outcome'] ?? '') === \App\Backup\ScheduledBackupService::OUTCOME_SKIPPED, 'A busy capture slot skips the scheduled run');
-    $assert(($busyScheduled['reason'] ?? '') === 'backup_in_progress', 'A busy capture slot explains backup_in_progress');
-    $backups->coordinator()->fail((string)$busyClaim, 'fixture');
 
     $before = (string)$target->query('SELECT password_hash FROM users WHERE user_id=1')->fetchColumn();
     $preflight = $restorer->preflight(1, 'super_admin', $backup['path'], $backup['filename'], 'Current-password');

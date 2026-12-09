@@ -31,9 +31,6 @@ node src/backend/tests/known_receiving_cost_browser_test.js
 node src/backend/tests/inline_receiving_browser_test.js
 php src/backend/tests/role_capability_policy_contract.php
 php src/backend/tests/backup_workflow_route_contract.php
-php src/backend/tests/scheduled_backup_schedule_contract.php
-php src/backend/tests/scheduled_backup_service_contract.php
-php src/backend/tests/scheduled_backup_settings_contract.php
 php src/backend/tests/backup_schema_bootstrap_contract.php
 php src/backend/tests/restore_compatibility_test.php
 php src/backend/tests/identity_reconciliation_mysql_test.php
