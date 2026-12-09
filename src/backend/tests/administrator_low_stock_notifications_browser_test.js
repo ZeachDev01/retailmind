@@ -71,6 +71,20 @@ const query = sql => {
         const cashierStock = page.locator('.notification-item[data-notification-type="low_stock"]').filter({hasText: 'Theme Test Item'});
         assert.equal(await cashierStock.count(), 1, 'The Cashier Workspace receives the low-stock notification');
         assert.equal(await cashierStock.locator('.notification-open-row').count(), 0, 'Cashier stock alerts do not open the restricted catalog');
+        query('UPDATE inventory SET quantity_on_hand = 0 WHERE product_id = 1');
+        await page.goto(origin + '/components/notification/notifications.php?view=unread&batch=10');
+        assert.equal(await cashierStock.locator('.notification-category[data-category="low_stock"]').count(), 0,
+            'An existing low-stock alert becomes Out of stock when the POS inventory reaches zero');
+        assert.equal(await cashierStock.count(), 1, 'Stock escalation keeps only one current alert');
+        assert.match(await cashierStock.innerText(), /Current\s+0\s+Threshold/);
+        const catalog = await (await page.request.get(origin + '/components/cashier/pos.php?action=catalog_preload')).json();
+        assert.equal(catalog.catalog.find(product => product.product_id === 1).quantity_on_hand, 0,
+            'The POS catalog and Out of stock notification agree');
+        query('UPDATE inventory SET quantity_on_hand = 2 WHERE product_id = 1');
+        await page.goto(origin + '/components/notification/notifications.php?category=low_stock&view=unread&batch=10');
+        assert.equal(await cashierStock.count(), 1, 'Partial replenishment restores the Low stock category');
+        assert.match(await cashierStock.innerText(), /Current\s+2\s+Threshold/);
+        assert.equal(await cashierStock.locator('.notification-category[data-category="out_of_stock"]').count(), 0);
         query('UPDATE inventory SET quantity_on_hand = 11 WHERE product_id = 1');
         await page.goto(origin + '/components/notification/notifications.php?category=low_stock&view=unread&batch=10');
         assert.equal(await page.locator('.notification-item[data-notification-type="low_stock"]').filter({hasText: 'Theme Test Item'}).count(), 0,
@@ -105,17 +119,17 @@ const query = sql => {
                 assert.equal(await bell.locator('strong').count(), count ? 1 : 0);
             }
         };
-        const stockAlertState = () => query("SELECT notification_id, is_read, resolved_at FROM notifications WHERE user_id = 1 AND workspace = 'admin' AND type = 'low_stock' AND reference_id = 1");
+        const stockAlertState = () => query("SELECT notification_id, is_read, resolved_at FROM notifications WHERE user_id = 1 AND workspace = 'admin' AND type = 'low_stock' AND reference_id = 1 AND resolved_at IS NULL");
         const [stockAlert] = stockAlertState();
         assert.equal(stockAlert.is_read, 0);
         await submit(adminStock.getByRole('button', {name: 'Mark as read', exact: true}));
         await assertBells(0);
-        assert.equal(await adminStock.count(), 0, 'Read stock alert disappears from All after acknowledgement');
+        assert.equal(await adminStock.count(), 1, 'Read stock alert remains in All after acknowledgement');
         fixture('workspace_check_stock');
         await page.goto(url);
         await assertBells(0);
         assert.deepEqual(stockAlertState(), [{...stockAlert, is_read: 1}], 'Acknowledgement records the read on the original stock alert');
-        assert.equal(await adminStock.count(), 0, 'Read stock alert stays hidden after reopening the All view');
+        assert.equal(await adminStock.count(), 1, 'Read stock alert stays visible after reopening the All view');
         assert.equal(query('SELECT quantity_on_hand FROM inventory WHERE product_id = 1')[0].quantity_on_hand, 0, 'Reading leaves inventory unchanged');
         fixture('workspace_admin_review');
         fixture('bread_create');

@@ -69,7 +69,7 @@ class NotificationService
         }
     }
 
-    /** Resolve existing stock updates on normal renders, without delivering new updates. */
+    /** Refresh existing stock updates on normal renders, without delivering new updates. */
     public function reconcileStockAlerts(int $userId, string $workspace): void
     {
         if (!in_array($workspace, ['inventory_manager', 'admin', 'cashier'], true) || !$this->inWorkspace($userId, $workspace)) return;
@@ -78,7 +78,8 @@ class NotificationService
             LEFT JOIN attention_states s ON s.user_id = n.user_id AND s.attention_key = n.attention_key
             WHERE n.user_id = ? AND n.workspace = ? AND n.resolved_at IS NULL
                 AND (n.type = 'low_stock' OR n.type IN ('expiring_stock', 'expired_stock')
-                    OR (n.type = 'system' AND n.reference_type LIKE 'product_batch%'))");
+                    OR (n.type = 'system' AND n.reference_type LIKE 'product_batch%'))
+            ORDER BY n.inapp_enabled DESC, n.notification_id DESC");
         $stmt->execute([$userId, $workspace]);
         $alerts = $stmt->fetchAll(PDO::FETCH_ASSOC);
         if (!$alerts) return;
@@ -88,6 +89,8 @@ class NotificationService
             ? array_column($this->getEligibleExpiryReminders(), null, 'batch_id') : [];
         $resolve = $this->pdo->prepare('UPDATE notifications SET resolved_at = ?, email_pending = 0 WHERE notification_id = ? AND user_id = ? AND resolved_at IS NULL');
         $resolveState = $this->pdo->prepare('UPDATE attention_states SET is_active = 0, resolved_at = ? WHERE user_id = ? AND attention_key = ? AND is_active = 1');
+        $refreshStock = $this->pdo->prepare('UPDATE notifications SET title = ?, message = ?, attention_severity = ? WHERE notification_id = ? AND user_id = ? AND resolved_at IS NULL');
+        $seenStock = [];
         $now = $this->clock->now()->format('Y-m-d H:i:s');
         $ownsTransaction = !$this->pdo->inTransaction();
         if ($ownsTransaction) $this->pdo->beginTransaction();
@@ -103,6 +106,21 @@ class NotificationService
                 if (!$active || ($alert['is_active'] !== null && !(bool)$alert['is_active'])) {
                     $resolve->execute([$now, $alert['notification_id'], $userId]);
                     if (!$active) $resolveState->execute([$now, $userId, $alert['attention_key']]);
+                } elseif ($alert['type'] === 'low_stock') {
+                    $productId = $alert['reference_id'];
+                    // Keep the newest in-app alert ahead of email-only delivery records.
+                    if (isset($seenStock[$productId])) {
+                        $resolve->execute([$now, $alert['notification_id'], $userId]);
+                        continue;
+                    }
+                    $seenStock[$productId] = true;
+                    $product = $lowStock[$productId];
+                    $out = (int)$product['quantity_on_hand'] <= 0;
+                    $refreshStock->execute([
+                        ($out ? 'Out of stock: ' : 'Low Stock Alert: ') . $product['product_name'],
+                        "Product {$product['product_name']} ({$product['sku']}) is at or below the threshold. Current: {$product['quantity_on_hand']}, Threshold: {$product['reorder_level']}",
+                        $out ? 'critical' : 'warning', $alert['notification_id'], $userId,
+                    ]);
                 }
             }
             if ($ownsTransaction) $this->pdo->commit();

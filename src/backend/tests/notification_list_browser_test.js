@@ -122,6 +122,7 @@ const query = sql => {
         await page.goto(url);
         assert.equal(await page.getByRole('link', {name: 'History', exact: true}).count(), 0, 'Notifications has no History shortcut');
         assert.ok(await page.getByRole('heading', {name: 'History', exact: true}).isVisible(), 'The History section remains visible');
+        assert.equal(await page.getByRole('navigation', {name: 'Notification view'}).getByRole('link', {name: 'Resolved', exact: true}).count(), 0);
         await page.goto(url + '?view=resolved');
         assert.equal(await page.locator('.notification-item').filter({hasText: 'Resolved notice'}).count(), 3, 'Resolved history retains completed updates');
         assert.equal(await page.locator('.notification-item.unread').count(), 0);
@@ -484,16 +485,22 @@ const query = sql => {
 
         await page.goto(origin + '/components/auth/logout.php');
         await login('theme_inventory_manager');
-        query("UPDATE inventory SET quantity_on_hand = 0 WHERE product_id = 1013");
+        await page.goto(url);
+        const headings = page.locator('.notification-content h2');
+        const newestNotices = (await headings.allTextContents()).slice(0, 3);
+        query("UPDATE inventory SET quantity_on_hand = 0 WHERE product_id IN (1012, 1013)");
         query("UPDATE notifications SET title = 'Out of stock: Notice 13', message = 'Current: 0, Threshold: 5', is_read = 0 WHERE notification_id = 13");
         query("UPDATE notifications SET message = 'Current: 0.00, Threshold: 5', is_read = 0 WHERE notification_id = 12");
         await page.goto(url);
+        assert.deepEqual((await headings.allTextContents()).slice(0, 5), ['Notice 13', 'Notice 12', ...newestNotices],
+            'All shows stockouts first and keeps newest-first order within each group');
         await page.getByLabel('Category').selectOption({label: 'Out of stock'});
         await submit(page.getByRole('button', {name: 'Apply Filter', exact: true}));
         assert.deepEqual(await page.locator('.notification-content h2').allTextContents(), ['Notice 13', 'Notice 12']);
         assert.match(await page.locator('.notification-more').innerText(), /Showing 2 of 2/);
         await page.getByLabel('Category').selectOption({label: 'Low stock'});
         await submit(page.getByRole('button', {name: 'Apply Filter', exact: true}));
+        assert.equal(await page.getByRole('heading', {name: 'Notice 11', exact: true}).count(), 1, 'Low stock stays visible in its own category');
         assert.equal(await page.getByRole('heading', {name: 'Notice 13', exact: true}).count(), 0);
 
         await page.goto(url + '?category=out_of_stock');
@@ -527,11 +534,21 @@ const query = sql => {
         assert.equal(await page.getByText('Notice 12', {exact: true}).isVisible(), false);
 
         await page.goto(url + '?category=out_of_stock');
-        assert.deepEqual(await page.locator('.notification-content h2').allTextContents(), ['Notice 12']);
-        assert.match(await page.locator('.notification-more').innerText(), /Showing 1 of 1/);
+        assert.deepEqual(await page.locator('.notification-content h2').allTextContents(), ['Notice 13', 'Notice 12']);
+        assert.match(await page.locator('.notification-more').innerText(), /Showing 2 of 2/);
         await submit(page.getByRole('button', {name: 'Mark category as read', exact: true}));
         assert.equal(await page.locator('#notification-category').inputValue(), 'out_of_stock');
-        assert.equal(await page.locator('.notification-item').count(), 0, 'Bulk read hides stockouts in the filtered All view');
+        assert.equal(await page.locator('.notification-item').count(), 2, 'Bulk read keeps stockouts in the filtered All view');
+        assert.equal(await page.locator('.notification-item.unread').count(), 0);
+        await page.goto(url + '?batch=10');
+        assert.deepEqual((await headings.allTextContents()).slice(0, 2), ['Notice 13', 'Notice 12'],
+            'Read stockouts still appear first in All');
+        assert.equal(await page.getByRole('heading', {name: 'Notice 11', exact: true}).count(), 1, 'Low stock stays visible in All alongside read stockouts');
+        await page.getByLabel('Category').selectOption({label: 'Out of stock'});
+        await submit(page.getByRole('button', {name: 'Apply Filter', exact: true}));
+        assert.equal(await page.locator('.notification-item').count(), 2, 'The Out of stock category stays selectable after every alert is read');
+        await page.goto(url + '?category=out_of_stock&view=unread');
+        assert.equal(await page.locator('.notification-item').count(), 0, 'Read stockouts are absent from Unread');
 
         console.log('Notification list: passed; screenshots ' + output);
     } finally {
