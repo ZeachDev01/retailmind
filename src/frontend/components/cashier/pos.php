@@ -2077,7 +2077,7 @@ async function checkoutNow() {
         <div class="review-total" role="group" aria-label="Total due"><span>Total due: </span><strong>₱${money(quote.total)}</strong></div>
         ${paymentLine}
         <?php if (!is_remote_request()): ?>
-        <label><input type="checkbox" name="auto_print_receipt" value="1" form="checkout-form" autocomplete="off"> Auto-print receipt</label>
+        <label><input type="checkbox" name="auto_print_receipt" value="1" form="checkout-form" autocomplete="off"> Print receipt</label>
         <?php endif; ?>
     `;
     RetailMindUI.openOverlay(checkoutModal);

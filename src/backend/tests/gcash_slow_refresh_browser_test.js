@@ -63,7 +63,7 @@ const fixture = action => execFileSync(php, ['src/backend/tests/support/theme_fi
         await page.locator('#gcash-session-status').filter({hasText: 'Active (You)'}).waitFor();
         const amount = page.locator('#gcash-amount');
         const confirmation = page.locator('#gcash-complete-dialog');
-        const autoPrint = confirmation.getByRole('checkbox', {name: 'Auto-print receipt'});
+        const autoPrint = confirmation.getByRole('checkbox', {name: 'Print receipt'});
         const toast = page.locator('.cashier-payment-toast');
         await page.evaluate(() => { window.printCalls = 0; window.print = () => window.printCalls++; });
         for (const [type, reference, refresh, matchesQuery] of [
@@ -139,7 +139,7 @@ const fixture = action => execFileSync(php, ['src/backend/tests/support/theme_fi
         assert.ok(held.success, held.message);
         await page.locator('#gcash-follow-up p', {hasText: `#${held.id} ·`}).getByRole('button').click();
         const resolve = page.locator('#gcash-resolve-dialog');
-        const resolvePrint = resolve.getByRole('checkbox', {name: 'Auto-print receipt'});
+        const resolvePrint = resolve.getByRole('checkbox', {name: 'Print receipt'});
         assert.equal(await resolvePrint.isChecked(), false);
         await resolvePrint.check();
         await page.locator('#gcash-resolve-action').selectOption('return');

@@ -386,7 +386,7 @@ if ($receiptId > 0 && $receipt === null) {
                                 <?php if (!is_remote_request()): ?>
                                     <label class="refund-print-option">
                                         <input type="checkbox" name="auto_print_receipt" value="1" form="record-refund-form" autocomplete="off">
-                                        Auto-print receipt
+                                        Print receipt
                                     </label>
                                 <?php endif; ?>
                             </div>

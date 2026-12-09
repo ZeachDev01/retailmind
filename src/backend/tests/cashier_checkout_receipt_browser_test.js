@@ -94,7 +94,7 @@ const fixture = action => {
         await page.locator('#add-code-btn').click();
         await page.locator('#checkout-button').click();
         await page.locator('#review-cash').fill('50');
-        const autoPrint = page.getByRole('checkbox', {name: 'Auto-print receipt'});
+        const autoPrint = page.getByRole('checkbox', {name: 'Print receipt'});
         assert.equal(await autoPrint.isChecked(), false);
         await autoPrint.check();
         await page.getByRole('button', {name: 'Review cart', exact: true}).click();

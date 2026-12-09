@@ -471,7 +471,7 @@ const fixture = action => run('src/backend/tests/support/theme_fixture.php', [ac
 
         const confirmation = page.locator('#gcash-complete-dialog');
         const confirmExchange = confirmation.getByRole('button', {name: 'Complete exchange'});
-        const autoPrint = confirmation.getByRole('checkbox', {name: 'Auto-print receipt'});
+        const autoPrint = confirmation.getByRole('checkbox', {name: 'Print receipt'});
         const paymentToast = page.locator('.cashier-payment-toast');
         await completeBtn.click();
         assert.equal(await confirmation.evaluate(dialog => dialog.matches(':modal')), true);

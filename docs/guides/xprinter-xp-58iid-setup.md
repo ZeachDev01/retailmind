@@ -7,7 +7,7 @@
 - Initial connection: USB. Bluetooth can be tested separately.
 - Checkout shows a brief **Payment completed** notification. Open the saved receipt
   in **Receipt History** to print it manually.
-- Check **Auto-print receipt** before completing a sale, GCash Cash In, GCash Cash Out,
+- Check **Print receipt** before completing a sale, GCash Cash In, GCash Cash Out,
   or cash refund to print its saved receipt automatically.
 
 This uses the existing receipt flow and Register paper-width setting.
@@ -54,7 +54,7 @@ the existing paper calibration. No driver or Register settings were changed.
 Test first by opening an existing saved receipt in the shortcut and clicking Print;
 this prints paper without creating a new sale. The click should send one job
 to the Windows default printer without another confirmation. For a sale with
-**Auto-print receipt** checked, completing payment sends that same print job.
+**Print receipt** checked, completing payment sends that same print job.
 Recovery, refresh, and history use the saved receipt’s Print button.
 A brief print-preview flash can occur.
 

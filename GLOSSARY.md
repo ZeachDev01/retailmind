@@ -220,7 +220,7 @@ _Avoid_: Canceled sale, single full refund
 The customer-facing proof of purchase generated upon checkout completion, labeled **Receipt** and formatted for 80mm or 58mm thermal reprinting.
 _Avoid_: Bill, Invoice (when referring to retail customer sales)
 
-**Auto-print Receipt**:
+**Print receipt**:
 The cashier's choice to print a Sale Receipt, GCash Service Receipt, or refund receipt as soon as that transaction is completed.
 _Avoid_: Silent printing (which describes printing without asking the cashier to confirm)
 

@@ -61,7 +61,7 @@ const { chromium } = require('playwright');
             assert.ok(await page.evaluate(() => window.scrollY) > 0, 'refund form is scrolled before submit');
             await form.getByRole('button', { name: 'Record refund', exact: true }).click();
             const confirm = page.getByRole('dialog', {name: 'Record refund'});
-            const checkbox = confirm.getByRole('checkbox', {name: 'Auto-print receipt'});
+            const checkbox = confirm.getByRole('checkbox', {name: 'Print receipt'});
             assert.equal(await checkbox.isChecked(), false, 'auto-print starts unchecked for every refund');
             if (refundIds.length === 0) {
                 await checkbox.check();

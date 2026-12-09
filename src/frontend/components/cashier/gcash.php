@@ -473,7 +473,7 @@ $gcashRules = require __DIR__ . '/../../../backend/config/gcash.php';
                     <h2 id="gcash-complete-title">Complete exchange</h2>
                     <p id="gcash-complete-summary"></p>
                     <?php if (!is_remote_request()): ?>
-                        <label class="gcash-confirm"><input type="checkbox" id="gcash-print-receipt" autocomplete="off"> Auto-print receipt</label>
+                        <label class="gcash-confirm"><input type="checkbox" id="gcash-print-receipt" autocomplete="off"> Print receipt</label>
                     <?php endif; ?>
                     <div class="gcash-actions">
                         <button class="btn btn-secondary" type="button" id="gcash-complete-cancel">Cancel</button>
@@ -838,7 +838,7 @@ $gcashRules = require __DIR__ . '/../../../backend/config/gcash.php';
                         </div>
                     </div>
                     <?php if (!is_remote_request()): ?>
-                        <label class="gcash-confirm" id="gcash-resolve-print-option"><input type="checkbox" id="gcash-resolve-print-receipt" autocomplete="off"> Auto-print receipt</label>
+                        <label class="gcash-confirm" id="gcash-resolve-print-option"><input type="checkbox" id="gcash-resolve-print-receipt" autocomplete="off"> Print receipt</label>
                     <?php endif; ?>
                     <div class="gcash-actions">
                         <button class="btn btn-primary" type="submit" id="gcash-resolve-submit">Confirm</button>
