@@ -53,7 +53,7 @@ Playwright checks quantity summaries, keyboard focus, retained inputs, reorderin
 
 ### Recent batches
 
-The selected product shows its five most recently saved batches below the first batch's lot and expiry fields. The table lists the earliest expiry first and puts batches without an expiry date last. The No. column starts at 01 and follows the displayed order. Show more loads the full list in the same order, and Show less restores the preview.
+The selected product shows its five most recently saved batches below the first batch's lot and expiry fields. The table shows Batch number and Expiry date, with the earliest expiry first and batches without an expiry date last. Batch numbers start at 01 for each product and follow saved batch creation order. A new delivery with the same expiry date gets its own batch number. Show more loads the full list and Show less restores the preview.
 
 Playwright verified the preview, full list, keyboard activation, and tablet and phone layout. Inspected desktop light and phone dark captures are under `output/playwright/stock-receiving/`.
 

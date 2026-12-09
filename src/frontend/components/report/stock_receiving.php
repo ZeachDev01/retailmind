@@ -384,7 +384,7 @@ $categoryIcon = static function (string $categoryName): string {
                             <div class="receiving-batch-history" hidden>
                                 <table hidden>
                                     <caption>Recent batches</caption>
-                                    <thead><tr><th scope="col">No.</th><th scope="col">Batch / lot</th><th scope="col" aria-sort="ascending">Expiry date</th></tr></thead>
+                                    <thead><tr><th scope="col">Batch number</th><th scope="col" aria-sort="ascending">Expiry date</th></tr></thead>
                                     <tbody></tbody>
                                 </table>
                                 <p role="status"></p>
@@ -1406,10 +1406,9 @@ function connectBatchHistory(group, product) {
             Number(!a.expiration_date) - Number(!b.expiration_date)
             || (a.expiration_date || '').localeCompare(b.expiration_date || ''));
         body.replaceChildren();
-        for (const [index, batch] of batches.entries()) {
+        for (const batch of batches) {
             const row = body.insertRow();
-            row.insertCell().textContent = String(index + 1).padStart(2, '0');
-            row.insertCell().textContent = batch.batch_number || 'Not recorded';
+            row.insertCell().textContent = String(batch.batch_number).padStart(2, '0');
             row.insertCell().textContent = batch.expiration_date || 'Not recorded';
         }
         table.hidden = !batches.length;

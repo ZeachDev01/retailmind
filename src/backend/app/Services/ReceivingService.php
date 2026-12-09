@@ -645,7 +645,8 @@ class ReceivingService
         [$scopeSql, $scopeParams] = $this->productScope();
         $recentLimit = 5;
         $limit = $all ? '' : ' LIMIT ' . ($recentLimit + 1);
-        $stmt = $this->pdo->prepare("SELECT pb.batch_number, pb.expiration_date
+        // Number the saved batch history before limiting the preview or sorting by expiry.
+        $stmt = $this->pdo->prepare("SELECT ROW_NUMBER() OVER (ORDER BY pb.batch_id) AS batch_number, pb.expiration_date
             FROM product_batches pb
             JOIN products p ON p.product_id = pb.product_id
             WHERE p.product_id = ? AND p.status = 'active'{$scopeSql}

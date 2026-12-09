@@ -334,6 +334,10 @@ _Avoid_: Purchase approval, stock count (when referring to newly bought goods)
 **Shopping Entry**:
 A saved record of goods brought into the Store together through Stock Receiving. It can contain multiple products or batches, with an optional supplier receipt reference.
 
+**Batch Number**:
+The permanent numeric identifier RetailMind assigns to a saved stock batch. The same batch keeps its number when it appears in a different position in a list.
+_Avoid_: Row number, Product Barcode, supplier lot code
+
 **Receive Quantity**:
 The number of good base units accepted into Store stock in a Shopping Entry. Damaged or rejected goods are excluded, including in historical entries that recorded them separately.
 _Avoid_: Delivered quantity (when referring to goods accepted into stock)

@@ -203,9 +203,8 @@ function fixture(action) {
         await page.goto(url);
         await scan('THEME-CASE');
         const savedBatches = page.getByRole('table', {name:'Recent batches'});
-        await savedBatches.getByRole('row', {name:/AUG 2027-08-31/}).waitFor();
-        const savedLots = await savedBatches.locator('tbody td:nth-child(2)').allTextContents();
-        assert.ok(savedLots.includes('MAY') && savedLots.indexOf('MAY') < savedLots.indexOf('AUG'));
+        await savedBatches.getByRole('row', {name:'03 2027-08-31'}).waitFor();
+        assert.deepEqual(await savedBatches.locator('tbody td:first-child').allTextContents(), ['02', '03', '01']);
         assert.equal(await page.locator('#batch_number').inputValue(), '');
         assert.equal(await page.locator('#expiration_date').inputValue(), '');
         assert.equal(await page.locator('.receiving-line').count(), 1, JSON.stringify({errors, scan:await page.locator('#scan_status').innerText()}));

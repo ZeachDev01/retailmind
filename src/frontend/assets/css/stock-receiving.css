@@ -309,9 +309,8 @@
 .receiving-batch-history caption { padding-bottom: .25rem; text-align: start; font-weight: 700; }
 .receiving-batch-history :is(th, td) { padding: .375rem .5rem; border-bottom: 1px solid var(--border); text-align: start; }
 .receiving-batch-history th { color: var(--muted); font-weight: 600; }
-.receiving-batch-history :is(th, td):first-child { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.receiving-batch-history td:nth-child(2) { overflow-wrap: anywhere; }
-.receiving-batch-history :is(th, td):last-child { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.receiving-batch-history td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.receiving-batch-history :is(th, td):last-child { text-align: end; }
 .receiving-batch-history p { margin: .5rem 0; color: var(--muted); }
 .receiving-batch-history p:empty { display: none; }
 .receiving-batch-more { min-height: 44px; margin-top: .25rem; }

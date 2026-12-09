@@ -117,6 +117,10 @@ try {
     $assert((int)$pdo->query("SELECT SUM(remaining_quantity) FROM product_batches WHERE product_id = {$id}")->fetchColumn() === 54, 'Batches must total 54');
     $assert($pdo->query("SELECT expiration_date FROM product_batches WHERE product_id = {$id} ORDER BY batch_id")->fetchAll(PDO::FETCH_COLUMN)
         === ['2099-10-25', '2099-10-27', '2099-10-27'], 'Opening and separate equal-date receipts must retain dates');
+    $savedBatches = $receiving->getSavedBatches($id, true)['batches'];
+    $assert(array_map('intval', array_column($savedBatches, 'batch_number')) === [3, 2, 1]
+        && array_column($savedBatches, 'expiration_date') === ['2099-10-27', '2099-10-27', '2099-10-25'],
+        'Each product starts at batch 01 and equal expiry dates keep distinct batch numbers');
     $assert($pdo->query("SELECT expiration_date FROM products WHERE product_id = {$id}")->fetchColumn() === '2099-10-25', 'Legacy Product date must remain unchanged');
 
     $retryEntry = ['supplier' => 'Lost response test', 'operation_token' => str_repeat('a', 48)];
