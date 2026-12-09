@@ -295,7 +295,7 @@ $categoryIcon = static function (string $categoryName): string {
                 <div class="receiving-search-bar form-group">
                     <label for="product_search_scan">Scan barcode or search by name or SKU</label>
                     <div class="receiving-search-group">
-                        <input type="search" id="product_search_scan" autocomplete="off" aria-describedby="scan_status product_search_status" placeholder="Scan barcode or search by name, SKU or barcode">
+                        <input type="search" id="product_search_scan" autocomplete="off" aria-describedby="scan_status product_search_status">
                         <button type="button" class="btn btn-secondary" id="add_scanned_item">Add to delivery</button>
                     </div>
                     <small id="scan_status" role="status" aria-live="polite"></small>
@@ -350,7 +350,7 @@ $categoryIcon = static function (string $categoryName): string {
                         </button>
                     <?php endforeach; ?>
                 </div>
-                <div id="receiving_catalog" class="receiving-catalog" aria-label="Available products"></div>
+                <div id="receiving_catalog" class="receiving-catalog" role="region" aria-label="Available products" tabindex="0"></div>
             </div>
             </fieldset>
             <form method="POST" id="receiving_form" novalidate
@@ -464,11 +464,11 @@ $categoryIcon = static function (string $categoryName): string {
 
                     <div class="form-grid receiving-batch-details">
                         <div class="form-group">
-                            <label for="draft_batch_number">Batch number (draft)</label>
+                            <label for="draft_batch_number">Draft batch number</label>
                             <input type="text" id="draft_batch_number" data-field="draft_batch_number" readonly>
                         </div>
                         <div class="form-group">
-                            <label for="expiration_date">Expiry date (optional)</label>
+                            <label for="expiration_date">Batch expiry date (optional)</label>
                             <input type="date" name="expiration_date" id="expiration_date" data-field="expiration_date">
                         </div>
                     </div>
@@ -1096,11 +1096,11 @@ function getStockState(quantityOnHand, reorderLevel, safetyStock) {
     const safety = Number(safetyStock || 0);
     const threshold = Math.max(reorder, safety);
     const isBelowThreshold = threshold > 0 && stock <= threshold;
-    if (stock <= 0) return { state: 'out', label: 'Out of stock', isLow: isBelowThreshold || true };
+    if (stock <= 0) return { state: 'out', label: 'Out of stock' };
     if (isBelowThreshold) {
-        return { state: 'low', label: 'Low stock', isLow: true };
+        return { state: 'low', label: 'Low stock' };
     }
-    return { state: 'available', label: `${stock} in stock`, isLow: false };
+    return { state: 'available', label: `${stock} in stock` };
 }
 
 function renderCatalog() {
@@ -1150,16 +1150,6 @@ function renderCatalog() {
             icon.className = 'bi ' + iconClass;
             icon.setAttribute('aria-hidden', 'true');
             media.appendChild(icon);
-        }
-
-        if (stockInfo.isLow) {
-            const badge = document.createElement('span');
-            badge.className = 'receiving-card-badge low-stock';
-            const badgeIcon = document.createElement('i');
-            badgeIcon.className = 'bi bi-exclamation-triangle-fill';
-            badgeIcon.setAttribute('aria-hidden', 'true');
-            badge.append(badgeIcon, document.createTextNode(' Low stock'));
-            media.appendChild(badge);
         }
 
         const body = document.createElement('div');
@@ -1340,8 +1330,8 @@ function renumberLines() {
     const rows = receivingRows();
     for (const [groupIndex, group] of Array.from(lineContainer.children).entries()) {
         group.querySelector('.current-product-cost').name = `lines[${groupIndex}][current_product_cost]`;
-        const batchFields = group.querySelector('.receiving-batch-details');
-        if (batchFields && batchFields.nextElementSibling !== group.batchHistory) batchFields.after(group.batchHistory);
+        const purchaseCost = group.querySelector('.receiving-extras');
+        if (purchaseCost && purchaseCost.nextElementSibling !== group.batchHistory) purchaseCost.after(group.batchHistory);
     }
     for (const [index, row] of rows.entries()) {
         const group = row.closest('.receiving-product-group');

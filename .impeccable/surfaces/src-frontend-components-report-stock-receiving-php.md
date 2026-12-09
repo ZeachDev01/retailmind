@@ -53,11 +53,11 @@ Playwright checks quantity summaries, keyboard focus, retained inputs, reorderin
 
 ### Recent batches
 
-The selected product shows its five most recently saved batches below the first batch's lot and expiry fields. The table shows Batch number and Expiry date, with the earliest expiry first and batches without an expiry date last. Batch numbers start at 01 for each product and follow saved batch creation order. A new delivery with the same expiry date gets its own batch number. Show more loads the full list and Show less restores the preview.
+The selected product shows its five most recently saved batches below the first batch's Purchase cost section, which follows the draft batch number and expiry date. The table shows Batch number and Expiry date, with the earliest expiry first and batches without an expiry date last. Batch numbers start at 01 for each product and follow saved batch creation order. A new delivery with the same expiry date gets its own batch number. Show more loads the full list and Show less restores the preview.
 
 Playwright verified the preview, full list, keyboard activation, and tablet and phone layout. Inspected desktop light and phone dark captures are under `output/playwright/stock-receiving/`.
 
-Add to delivery and Add another batch display a read-only Batch number (draft) beside the expiry field immediately. Each draft previews the next number for that product. Existing draft supplier lots remain part of the saved record. Saving confirms the batch number against the latest saved history.
+Add to delivery and Add another batch display a read-only Draft batch number beside Batch expiry date (optional). Each draft previews the next number for that product. Existing draft supplier lots remain part of the saved record. Saving confirms the batch number against the latest saved history.
 
 ## Compact catalog images — 2026-11-24
 
@@ -86,3 +86,9 @@ The receiving selection/Review flow also passed [TestSprite run 4b187193](https:
 Catalog Add to delivery now focuses the added product's disclosure heading instead of its quantity input. The product still opens, but adding it does not programmatically invoke the software keyboard. Barcode scanning keeps its existing quantity focus. The regression reproduces the original input-focus failure and passes with a synthesized Chromium touchscreen tap at 820px, followed by the 12-size responsive checks. `npm run check` and PHP lint passed. Physical software-keyboard behavior remains unverified.
 
 The receiving selection/Review workflow passed [TestSprite run 3372944b](https://www.testsprite.com/dashboard-v3/o/5ab7f0fd-df67-5a25-8d50-cf950137b75b/projects/abe16d0b-21f0-432e-8a86-72b1436c42fe/execution/82561b6e-acbe-4ce3-841c-772e4c66eff4/test/3372944b-b9b3-4640-bc72-007e654bbe90), 14/14 steps. The focused catalog-tap assertion is covered by local Playwright.
+
+## Catalog and delivery spacing — 2026-12-09
+
+The phone catalog scrolls within a bounded, keyboard-focusable region so Delivery lines stay close. Category filters take less vertical space, product names wrap, and cards use one stock status beside the price. The desktop editor aligns quantity and batch fields, keeps the delivery panels at a consistent gap, and gives batch details more space in Review. The draft Review action fills its row.
+
+Local Chromium checks passed for the receiving UI, inline receiving, and 12 phone, tablet, and desktop viewport sizes. Inspected light and dark captures are under `output/playwright/stock-receiving/`. `npm run check` stopped at the existing release-cleanup smoke assertions. Live deployment was not part of this pass.

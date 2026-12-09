@@ -64,6 +64,18 @@ function fixture(action) {
         assert.match(await firstCard.locator('.receiving-card-pack').innerText(), /1 case = 24 pieces|1 package = 1 piece/);
         assert.match(await firstCard.locator('.receiving-card-add').innerText(), /Add to delivery/);
         assert.equal(await firstCard.locator('.receiving-card-add').isDisabled(), false, 'depleted and in-stock items remain enabled for receiving replenishment');
+        await page.setViewportSize({width: 390, height: 844});
+        const catalog = page.getByRole('region', {name: 'Available products'});
+        await catalog.focus();
+        await page.keyboard.press('PageDown');
+        await page.waitForFunction(() => document.getElementById('receiving_catalog').scrollTop > 0);
+        const reviewButton = await page.locator('#receiving_next').boundingBox();
+        const draftActions = await page.locator('.receiving-actions').boundingBox();
+        assert.equal(reviewButton.width, draftActions.width, 'Review fills the draft action row');
+        await page.setViewportSize({width: 1440, height: 1000});
+        const draftEditor = await page.locator('.delivery-editor').boundingBox();
+        const draftSummary = await page.locator('.receiving-summary').boundingBox();
+        assert.equal(draftSummary.y - (draftEditor.y + draftEditor.height), 16, 'Catalog height does not widen the delivery panel gap');
         assert.equal(await page.locator('#summary_products').innerText(), '0');
         assert.match(await page.locator('.receiving-accepted').innerText(), /Products/);
         // Verification 1: Empty start state and removal of dropdown / "Add another product" button
@@ -93,7 +105,7 @@ function fixture(action) {
         // Verification 3: Add second product, verify playlist row rendering, boundary states, and sequential indexing
         await page.getByLabel('Scan barcode or search by name or SKU').fill('UI-999');
         assert.equal(await page.locator('.receiving-card').filter({hasText: 'Receiving test product 999'}).locator('.receiving-card-meta').innerText(), 'General');
-        const history = page.locator('.receiving-line .receiving-batch-details + .receiving-batch-history').last();
+        const history = page.locator('.receiving-line .receiving-extras + .receiving-batch-history').last();
         let releaseHistory;
         const historyReady = new Promise(resolve => { releaseHistory = resolve; });
         const recentHistory = url => url.searchParams.has('receiving_batches') && url.searchParams.get('all') === '0';
@@ -101,7 +113,7 @@ function fixture(action) {
         try {
             await page.getByRole('button', {name: 'Add Receiving test product 999', exact: true}).click();
             assert.equal(await page.locator('#receiving_lines .receiving-line').count(), 2);
-            const draftNumber = page.getByLabel('Batch number (draft)', {exact: true}).last();
+            const draftNumber = page.getByLabel('Draft batch number', {exact: true}).last();
             assert.equal(await draftNumber.inputValue(), '08');
             assert.equal(await draftNumber.getAttribute('readonly'), '');
         } finally {
@@ -333,7 +345,7 @@ function fixture(action) {
         await page.goto(url);
         for (const theme of ['light', 'dark']) {
             await page.evaluate(theme => { document.documentElement.dataset.theme = theme; document.documentElement.style.colorScheme = theme; }, theme);
-            for (const width of [1440, 768, 390, 320]) {
+            for (const width of [1440, 768, 600, 390, 320]) {
                 await page.setViewportSize({width, height: 1000});
                 for (let step = 1; step <= 3; step++) {
                     if (step === 1 && await page.locator('#receiving_back').isVisible()) {
@@ -349,6 +361,18 @@ function fixture(action) {
                         if (!await page.locator('.receiving-extras').first().evaluate(el => el.open)) {
                             await page.locator('.receiving-extras summary').first().click();
                         }
+                        const batchLayout = await page.evaluate(() => {
+                            const column = id => {
+                                const {x, width} = document.getElementById(id).getBoundingClientRect();
+                                return {x, width};
+                            };
+                            return {
+                                batch: column('draft_batch_number'), expiry: column('expiration_date'),
+                                basis: column('cost_basis'), cost: column('cost_price'),
+                            };
+                        });
+                        assert.deepEqual(batchLayout.basis, batchLayout.batch, `${width}px: cost basis aligns with batch number`);
+                        assert.deepEqual(batchLayout.cost, batchLayout.expiry, `${width}px: purchase cost aligns with expiry`);
                         await page.locator('#cost_price').fill('3.50');
                         await page.locator('#receiving_next').click();
                         await page.locator('#receiving_review').waitFor({state:'visible'});

@@ -71,7 +71,7 @@ function fixture(action) {
         };
         await page.goto(url);
         await scan('THEME-CASE');
-        const draftBatchNumbers = page.getByLabel('Batch number (draft)', {exact:true});
+        const draftBatchNumbers = page.getByLabel('Draft batch number', {exact:true});
         assert.equal(await draftBatchNumbers.first().inputValue(), '02');
         await page.locator('#received_packages').fill('1');
         await page.getByRole('button', {name:'Add another batch', exact:true}).click();
@@ -244,6 +244,11 @@ function fixture(action) {
                 assert.equal(await page.locator('#draft_batch_number').isVisible(), true);
                 assert.equal(await page.locator('#batch_number').isVisible(), false);
                 assert.equal(await page.locator('#expiration_date').isVisible(), true);
+                const expiryBox = await page.getByLabel('Batch expiry date (optional)', {exact:true}).boundingBox();
+                const purchaseCostBox = await page.locator('.receiving-extras summary').boundingBox();
+                const savedBatchesBox = await savedBatches.boundingBox();
+                assert(purchaseCostBox.y >= expiryBox.y + expiryBox.height, 'purchase cost follows expiry');
+                assert(savedBatchesBox.y >= purchaseCostBox.y + purchaseCostBox.height, 'recent batches follow purchase cost');
                 const geometry = await page.evaluate(() => {
                     const rect = id => { const r = document.getElementById(id).getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width}; };
                     return {catalog:rect('receiving_selection'), editor:document.querySelector('.delivery-editor').getBoundingClientRect().toJSON(), batch:rect('draft_batch_number'), expiry:rect('expiration_date'), overflow:document.documentElement.scrollWidth > innerWidth};
