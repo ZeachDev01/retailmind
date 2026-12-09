@@ -3,9 +3,12 @@
 
 Recent Bugs sa in app notifaction ang zero stock dapat out of stock dili low stock
 ang bug naa sa 
-C:\xampp\htdocs\retailmind\src\frontend\components\notification\notifications.php
-line #362
-naka // para ma reproduce 
+
+#C:\xampp\htdocs\retailmind\src\backend\app\Services\NotificationService.php
+#line #47
+
+//$out = (int)$product['quantity_on_hand'] <= 0;
+// para ma reproduce 
 
 
 Quick navigation reference for roles, frontend views, modals, backing client scripts, and backend services.
