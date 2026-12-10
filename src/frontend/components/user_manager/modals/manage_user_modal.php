@@ -39,7 +39,6 @@
             <input type="hidden" name="user_id" id="drawerUserId">
             <input type="hidden" name="role_ids[]" id="drawerRetainedAdministrator" value="<?= (int)(array_column($roles, 'role_id', 'role_name')['admin'] ?? 0) ?>" disabled>
             <p class="field-help" id="drawerAdministratorMinimumHelp" hidden><?= htmlspecialchars(\App\Authorization\AdministratorAccessMinimum::MESSAGE) ?></p>
-            <div class="alert tag-warning" id="drawerAccountLockNotice" role="alert" hidden></div>
 
             <div class="user-drawer-body">
                 <!-- Panel 1: Profile / User -->
@@ -119,6 +118,7 @@
                             <i class="bi bi-shield-check" aria-hidden="true"></i>
                             <span>Role Access</span>
                         </div>
+                        <div class="alert tag-warning" id="drawerAccountLockNotice" role="alert" hidden></div>
                         <div class="drawer-roles-grid" id="drawerRoles" role="group" aria-labelledby="drawerRolesLabel" aria-describedby="drawerRolesHelp">
                             <?php
                             $roleIcons = [
@@ -172,7 +172,6 @@
                             <strong>Unfinished Duties Pending</strong>
                         </div>
                         <p class="drawer-duty-text">Account has open cash or GCash duties requiring operational handover.</p>
-                        <div id="drawerPendingLinks" class="drawer-pending-links"></div>
                     </div>
 
                     <div class="drawer-card">

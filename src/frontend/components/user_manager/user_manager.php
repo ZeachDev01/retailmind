@@ -597,15 +597,8 @@ document.addEventListener('DOMContentLoaded', function () {
         remove.disabled = button.dataset.hasProfileImage !== '1';
         const pendingDuties = JSON.parse(button.dataset.pendingDuties || '{}');
         const pendingBox = document.getElementById('drawerPendingDuties');
-        const pendingLinks = document.getElementById('drawerPendingLinks');
-        if (pendingBox && pendingLinks) {
-            if (pendingDuties.has_pending_duties) {
-                pendingBox.hidden = false;
-                pendingLinks.innerHTML = (pendingDuties.handover_links || []).map(l => `<a href="${l.url}" class="btn btn-small btn-secondary" style="margin-right: 8px; margin-top: 4px;">${l.label}</a>`).join('');
-            } else {
-                pendingBox.hidden = true;
-                pendingLinks.innerHTML = '';
-            }
+        if (pendingBox) {
+            pendingBox.hidden = !pendingDuties.has_pending_duties;
         }
         selectDrawerTab('user');
         document.querySelectorAll('#drawerRoles input[name="role_ids[]"]').forEach(input => {
