@@ -264,8 +264,8 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                 </div>
             </form>
             </div>
-        <?php if (!$isLocalDemo): ?>
         <?php foreach ($fieldGroups as $groupKey => $groupMeta): ?>
+        <?php if ($isLocalDemo && $groupKey === 'accuracy') continue; ?>
         <div class="ml-setting-block"><details class="forecast-details" open>
             <summary id="<?= $groupKey ?>-heading"><?= htmlspecialchars($groupMeta['title']) ?></summary>
             <form id="<?= $groupMeta['form'] ?>" aria-labelledby="<?= $groupKey ?>-heading" method="post" novalidate>
@@ -327,7 +327,6 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
             </form>
         </details></div>
         <?php endforeach; ?>
-        <?php endif; ?>
 
         </section>
 
