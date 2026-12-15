@@ -63,7 +63,7 @@ const state = () => JSON.parse(fixture('state', true));
                 for (const width of [1440, 640, 390, 320]) {
                     await page.setViewportSize({width, height: 1000});
                     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Settings fit ' + width + ' in ' + theme);
-                    for (const name of ['About weekly training', 'About daily forecasts', 'About training eligibility', 'About the fixed model recipe', 'About model approval']) {
+                    for (const name of ['About weekly training', 'About daily forecasts', 'About training eligibility', 'About the model recipe', 'About model approval']) {
                         const trigger = page.getByRole('button', {name, exact: true});
                         await page.mouse.move(0, 0);
                         await trigger.scrollIntoViewIfNeeded();
@@ -158,6 +158,18 @@ const state = () => JSON.parse(fixture('state', true));
             await page.reload();
             assert.match(await page.locator('#effective-training-schedule').innerText(), /Tuesday at 12:30 AM/);
             const schedule = await page.locator('form:has([name="action"][value="save_schedule"])').evaluate(form => Object.fromEntries(new FormData(form)));
+            for (const [key, initial, value] of [['ml_n_estimators', '15', '9'], ['ml_max_depth', '8', '4']]) {
+                const input = page.locator('#' + key);
+                assert.ok(await input.isVisible(), key + ' is editable');
+                assert.equal(await input.inputValue(), limits[key] ?? initial);
+                await input.fill(value);
+            }
+            const forestButton = page.getByRole('button', {name: 'Save Random Forest', exact: true});
+            assert.ok(await forestButton.isVisible(), 'Random Forest has its own save action');
+            await Promise.all([page.waitForNavigation(), forestButton.click()]);
+            assert.equal(await page.locator('#ml_max_wape_7d').inputValue(), limits.ml_max_wape_7d === undefined ? '35' : String(Number(limits.ml_max_wape_7d) * 100));
+            const forest = await page.locator('#ml_max_depth').evaluate(input => Object.fromEntries(new FormData(input.form)));
+            assert.ok(!('ml_max_wape_7d' in forest));
             await page.locator('#ml_max_wape_7d').fill('21.5');
             await page.locator('#ml_max_wape_14d').fill('27');
             await page.locator('#ml_max_wape_28d').fill('35');
@@ -167,16 +179,21 @@ const state = () => JSON.parse(fixture('state', true));
             assert.equal(await page.locator('#ml_max_wape_7d').inputValue(), '21.5');
             assert.equal(await page.locator('#ml_max_wape_14d').inputValue(), '27');
             assert.equal(await page.locator('#ml_max_wape_28d').inputValue(), '35');
+            assert.equal(await page.locator('#ml_n_estimators').inputValue(), '9');
+            assert.equal(await page.locator('#ml_max_depth').inputValue(), '4');
             const quality = await page.locator('#model-quality-settings').evaluate(form => Object.fromEntries(new FormData(form)));
+            assert.ok(!('ml_max_depth' in quality));
+            assert.equal((await context.request.post(url, {form: {...quality, ml_max_depth: '3'}})).status(), 403);
+            assert.equal((await context.request.post(url, {form: {...forest, ml_max_wape_7d: '20'}})).status(), 403);
             const saved = state();
             const actor = role === 'admin' ? 1 : 2;
-            assert.ok(saved.audit.slice(-2).every(row => Number(row.user_id) === actor), 'audit attributes both saves to acting account');
+            assert.ok(saved.audit.slice(-3).every(row => Number(row.user_id) === actor), 'audit attributes all saves to acting account');
             const settings = Object.fromEntries(saved.platform_settings.map(row => [row.setting_key, row]));
-            for (const key of ['schedule_weekly_retrain_day', 'schedule_weekly_retrain_time', 'ml_max_wape_7d', 'ml_max_wape_14d', 'ml_max_wape_28d']) {
+            for (const key of ['schedule_weekly_retrain_day', 'schedule_weekly_retrain_time', 'ml_max_wape_7d', 'ml_max_wape_14d', 'ml_max_wape_28d', 'ml_n_estimators', 'ml_max_depth']) {
                 assert.equal(Number(settings[key].updated_by), actor, key + ' attributed to actor');
             }
             for (const table of ['ml_jobs', 'model_training_runs']) assert.deepEqual(saved[table], before[table], table + ' unaffected by saving');
-            const editable = ['schedule_weekly_retrain_day', 'schedule_weekly_retrain_time', 'ml_max_wape_7d', 'ml_max_wape_14d', 'ml_max_wape_28d'];
+            const editable = ['schedule_weekly_retrain_day', 'schedule_weekly_retrain_time', 'ml_max_wape_7d', 'ml_max_wape_14d', 'ml_max_wape_28d', 'ml_n_estimators', 'ml_max_depth'];
             for (const table of ['platform_settings', 'ml_settings']) {
                 assert.deepEqual(saved[table].filter(row => !editable.includes(row.setting_key)), before[table].filter(row => !editable.includes(row.setting_key)), 'daily schedule, approval, observation and technical settings stay unchanged');
             }
@@ -184,6 +201,9 @@ const state = () => JSON.parse(fixture('state', true));
                 {...schedule, schedule_weekly_retrain_day: 'Funday'}, {...schedule, schedule_hour: '13'},
                 {...schedule, schedule_minute: '60'}, {...schedule, schedule_period: 'evening'},
                 {...schedule, 'schedule_weekly_retrain_day[]': 'Tuesday'},
+                {...forest, ml_n_estimators: '0'}, {...forest, ml_n_estimators: '101'},
+                {...forest, ml_max_depth: '3.5'}, {...forest, ml_max_depth: '21'},
+                {...forest, ml_max_depth: '', ml_n_estimators: '10'},
                 {...quality, ml_max_wape_7d: '22', ml_max_wape_28d: '201'},
                 {...quality, ml_max_wape_7d: ''}, {...quality, ml_max_wape_7d: '-1'},
                 {...quality, 'ml_max_wape_7d[]': '21.5'},
@@ -194,7 +214,7 @@ const state = () => JSON.parse(fixture('state', true));
                 assert.match(await invalid.text(), /(?:Settings were|Schedule was) not saved/);
                 assert.deepEqual(state(), saved, 'invalid input cannot partially save or add audit');
             }
-            for (const base of [schedule, quality]) {
+            for (const base of [schedule, forest, quality]) {
                 for (const key of ['schedule_daily_forecast_time', 'forecast_engine', 'ml_approved_model_version']) {
                     const crafted = await context.request.post(url, {form: {...base, [key]: '23:59'}});
                     assert.equal(crafted.status(), 403, key + ' rejected at request boundary');
@@ -218,7 +238,7 @@ const state = () => JSON.parse(fixture('state', true));
             assert.equal(await plain.locator('#schedule_weekly_retrain_day').isVisible(), true);
             await noJs.close();
             fixture('fail_audit', true);
-            for (const form of [{...schedule, schedule_weekly_retrain_day: 'Wednesday'}, {...quality, ml_max_wape_7d: '12'}]) {
+            for (const form of [{...schedule, schedule_weekly_retrain_day: 'Wednesday'}, {...forest, ml_max_depth: '5'}, {...quality, ml_max_wape_7d: '12'}]) {
                 const failed = await context.request.post(url, {form});
                 assert.equal(failed.status(), 200);
                 assert.match(await failed.text(), /Could not save/);

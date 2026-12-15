@@ -273,15 +273,15 @@ def build_training_rows(df, cutoff_date):
     return pd.concat(rows, ignore_index=True)
 
 
-def _fit_model(rows):
+def _fit_model(rows, parameters=MODEL_PARAMETERS):
     model = make_pipeline(
         ColumnTransformer([('product', OneHotEncoder(), ['product_id'])], remainder='passthrough'),
-        RandomForestRegressor(**MODEL_PARAMETERS),
+        RandomForestRegressor(**parameters),
     )
     return model.fit(rows[FEATURE_COLUMNS], rows.units_sold)
 
 
-def train_and_evaluate(df, report_progress=None):
+def train_and_evaluate(df, report_progress=None, parameters=MODEL_PARAMETERS):
     """
     Three rolling 28-day holdouts; score per-product 7/14/28-day totals (#365, #366).
     Evaluates complete usable Product/horizon totals after worker's nonnegative daily rounding.
@@ -328,7 +328,7 @@ def train_and_evaluate(df, report_progress=None):
         if fit_rows.empty:
             raise ValueError("Insufficient history for three chronological holdouts")
 
-        model = _fit_model(fit_rows)
+        model = _fit_model(fit_rows, parameters)
         try:
             features = build_feature_matrix(history, origin)
         except ValueError:
@@ -522,14 +522,14 @@ def train_and_evaluate(df, report_progress=None):
         metrics["population"] = int(len(actual))
         evaluations[horizon] = metrics
 
-    model = _fit_model(training)
+    model = _fit_model(training, parameters)
 
     return {
         "model": model,
         "evaluations": evaluations,
         "metadata": {
             "feature_version": FEATURE_VERSION, "features": FEATURE_COLUMNS,
-            "parameters": MODEL_PARAMETERS, "training_rows": len(training),
+            "parameters": parameters, "training_rows": len(training),
             "training_window_start": str((training.origin_date.min() - pd.Timedelta(days=27)).date()),
             "training_window_end": str(training.target_date.max().date()),
             "data_window_start": str(history.date.min().date()),

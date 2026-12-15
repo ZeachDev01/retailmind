@@ -197,6 +197,8 @@ class StoreCandidateEvaluationTests(unittest.TestCase):
         conn = SQLiteConnection("retailmind")
         self.addCleanup(conn.db.close)
 
+        conn.db.execute("INSERT INTO platform_settings VALUES ('ml_n_estimators', '9')")
+        conn.db.execute("INSERT INTO platform_settings VALUES ('ml_max_depth', '4')")
         # Omit ml_max_wape_28d deliberately
         conn.db.execute("INSERT INTO platform_settings VALUES ('ml_max_wape_7d', '0.5')")
         conn.db.execute("INSERT INTO platform_settings VALUES ('ml_max_wape_14d', '0.5')")
@@ -213,6 +215,11 @@ class StoreCandidateEvaluationTests(unittest.TestCase):
 
         evaluations = conn.db.execute("SELECT * FROM ml_model_evaluations ORDER BY horizon_days ASC").fetchall()
         self.assertEqual(len(evaluations), 3)
+
+        candidate = joblib.load(next(self.storage_dir.rglob("*.joblib")))
+        forest = candidate["model"][-1]
+        self.assertEqual((len(forest.estimators_), forest.max_depth), (9, 4))
+        self.assertEqual(candidate["metadata"]["parameters"], {"n_estimators": 9, "max_depth": 4, "random_state": 42})
 
         # Flat sales tie the weekly baseline even though WAPE is below the limit.
         self.assertEqual(evaluations[2]["candidate_gate_outcome"], "failed")

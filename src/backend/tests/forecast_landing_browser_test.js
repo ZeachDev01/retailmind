@@ -598,7 +598,7 @@ const fixture = action => {
                 assert.equal((await page.locator('#training-eligibility-help').innerText()).replace(/\s+/g, ' ').trim(), eligibilityPolicy.replace(/\s+/g, ' ').trim(), 'Readiness and settings explain one effective policy');
                 await eligibilityHelp.press('Escape');
                 await page.mouse.move(0,0);
-                const recipeHelp = page.getByRole('button', {name: 'About the fixed model recipe', exact: true});
+                const recipeHelp = page.getByRole('button', {name: 'About the model recipe', exact: true});
                 await recipeHelp.focus();
                 await recipeHelp.press('Enter');
                 assert.match(await page.locator('#model-recipe-help').innerText(), /15 trees, maximum depth 8, random seed 42/);

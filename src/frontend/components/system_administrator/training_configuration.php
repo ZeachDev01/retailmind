@@ -7,13 +7,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $settingFields = [
         'save_schedule' => ['schedule_weekly_retrain_day', 'schedule_hour', 'schedule_minute', 'schedule_period'],
         'save_model_quality' => ['ml_max_wape_7d', 'ml_max_wape_14d', 'ml_max_wape_28d'],
+        'save_forest' => ['ml_n_estimators', 'ml_max_depth'],
     ];
     $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
     if (isset($settingFields[$action])) {
         csrf_verify();
         if (array_diff(array_keys($_POST), ['action', 'csrf_token', ...$settingFields[$action]])) {
             http_response_code(403);
-            exit('Only the weekly training schedule and candidate error limits can be changed here.');
+            exit('Only the weekly training schedule, model parameters and candidate error limits can be changed here.');
         }
     }
 }
@@ -22,12 +23,29 @@ $message = '';
 $messageClass = '';
 $fieldErrors = [];
 $fieldGroups = [
+    'forest' => [
+        'title' => 'Random Forest', 'legend' => 'Model parameters',
+        'action' => 'save_forest', 'form' => 'forest-settings', 'button' => 'Save Random Forest',
+    ],
     'accuracy' => [
-        'title' => 'Candidate error limits',
+        'title' => 'Maximum WAPE (%)', 'legend' => 'Candidate error limits',
+        'action' => 'save_model_quality', 'form' => 'model-quality-settings', 'button' => 'Save WAPE Limits',
         'description' => 'WAPE measures prediction error: lower is better. Each horizon must meet its limit and strictly beat repeating last week’s sales. Missing evidence blocks qualification.',
     ],
 ];
-$definitions = [];
+$forestDefaults = ['ml_n_estimators' => '15', 'ml_max_depth' => '8'];
+$definitions = [
+    'ml_n_estimators' => [
+        'label' => 'Number of trees',
+        'help' => 'Choose 1 to 100 trees. Fewer trees train faster but can make predictions less stable.',
+        'min' => 1, 'max' => 100, 'type' => 'number', 'required' => true, 'group' => 'forest',
+    ],
+    'ml_max_depth' => [
+        'label' => 'Maximum tree depth',
+        'help' => 'Choose 1 to 20 levels. With limited sales history, try a lower depth to reduce overfitting.',
+        'min' => 1, 'max' => 20, 'type' => 'number', 'required' => true, 'group' => 'forest',
+    ],
+];
 foreach ([7, 14, 28] as $horizon) {
     $definitions["ml_max_wape_{$horizon}d"] = [
         'label' => "{$horizon}-day maximum WAPE (%)",
@@ -45,7 +63,8 @@ $loadLimits = static function () use ($governance): array {
     return $values;
 };
 
-$settings = $loadLimits();
+$forest = $governance->getSettings(array_keys($forestDefaults)) + $forestDefaults;
+$settings = $forest + $loadLimits();
 $scheduler = new \App\Forecasting\ForecastingSchedulerService($pdo);
 $effectiveSchedule = $scheduler->getEffectiveSchedule();
 $weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -112,11 +131,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     }
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_model_quality') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['save_forest', 'save_model_quality'], true)) {
     csrf_verify();
     $updates = [];
     $errors = [];
-    foreach ($definitions as $key => $definition) {
+    foreach ($settingFields[$action] as $key) {
+        $definition = $definitions[$key];
         $value = is_string($_POST[$key] ?? null) ? trim($_POST[$key]) : '';
         $settings[$key] = $value;
         if ($definition['type'] === 'number') {
@@ -141,15 +161,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
     if (!$errors) {
         try {
             $pdo->beginTransaction();
-            $governance->setThresholds(array_map(static fn($value): float => (float)$value / 100, $updates), (int)$_SESSION['user_id']);
+            if ($action === 'save_forest') {
+                $saveParameter = $pdo->prepare('INSERT INTO platform_settings (setting_key, setting_value, updated_by) VALUES (?, ?, ?)
+                    ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)');
+                foreach ($updates as $key => $value) {
+                    $saveParameter->execute([$key, $value, (int)$_SESSION['user_id']]);
+                }
+            } else {
+                $governance->setThresholds(array_map(static fn($value): float => (float)$value / 100, $updates), (int)$_SESSION['user_id']);
+            }
             log_activity($pdo, (int)$_SESSION['user_id'], 'ML settings update', 'Demand Forecasting', null, null, $updates);
             $pdo->commit();
-            $settings = $loadLimits();
-            $message = 'Forecast settings saved. Training Eligibility remains fixed; saving does not train or approve a model.';
+            if ($action === 'save_forest') $forest = $updates;
+            $settings = $forest + $loadLimits();
+            $message = $action === 'save_forest'
+                ? 'Random Forest settings saved. Changes apply to the next training run.'
+                : 'Forecast settings saved. Training Eligibility remains fixed; saving does not train or approve a model.';
             $messageClass = 'tag-success';
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            $message = \App\Support\OperatorAlert::message($e, 'Could not save candidate error limits. Retry.');
+            $message = \App\Support\OperatorAlert::message($e, 'Could not save training settings. Retry.');
             $messageClass = 'tag-warning';
         }
     } else {
@@ -234,13 +265,17 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
             </form>
             </div>
         <?php if (!$isLocalDemo): ?>
-        <div class="ml-setting-block"><details class="forecast-details" open><summary id="settings-heading">Candidate error limits</summary>
-            <form id="model-quality-settings" method="post" novalidate>
-                <input type="hidden" name="action" value="save_model_quality">
+        <?php foreach ($fieldGroups as $groupKey => $groupMeta): ?>
+        <div class="ml-setting-block"><details class="forecast-details" open>
+            <summary id="<?= $groupKey ?>-heading"><?= htmlspecialchars($groupMeta['title']) ?></summary>
+            <form id="<?= $groupMeta['form'] ?>" aria-labelledby="<?= $groupKey ?>-heading" method="post" novalidate>
+                <input type="hidden" name="action" value="<?= $groupMeta['action'] ?>">
                 <?= csrf_field() ?>
-                <?php foreach ($fieldGroups as $groupKey => $groupMeta): ?>
                     <fieldset class="settings-fieldset">
-                        <legend class="ml-setting-heading">Maximum WAPE (%)
+                        <legend class="ml-setting-heading"><?= htmlspecialchars($groupMeta['legend']) ?>
+                        <?php if ($groupKey === 'forest'): ?>
+                            <?php forecast_help('forest-help', 'Changes apply to the next training run. The approved model stays unchanged.', 'About Random Forest settings'); ?>
+                        <?php endif; ?>
                         <?php if (isset($groupMeta['description'])): ?>
                             <?php forecast_help('group-' . $groupKey, $groupMeta['description'] . ' WAPE is the total absolute prediction error divided by total actual sales. For example, 20 units of total absolute error against 100 units sold is 20% WAPE. Lower limits are stricter; higher limits allow more error. Change these only when reviewing acceptable forecast error. Saved limits are used when candidate quality is evaluated. Saving does not train or approve a model.', 'About candidate error limits'); ?>
                         <?php endif; ?>
@@ -286,14 +321,12 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
                         </div>
                     </fieldset>
 
-                <?php endforeach; ?>
-
                 <div class="form-actions">
-                    <button type="submit" class="btn">Save Error Limits</button>
-
+                    <button type="submit" class="btn"><?= htmlspecialchars($groupMeta['button']) ?></button>
                 </div>
             </form>
         </details></div>
+        <?php endforeach; ?>
         <?php endif; ?>
 
         </section>
@@ -315,11 +348,10 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
             </div>
             <div class="ml-guide-row" role="region" aria-label="Effective model recipe">
                 <div class="ml-setting-heading">
-                    <h3>Fixed model recipe</h3>
-                    <?php forecast_help('model-recipe-help', 'Shared Random Forest: 15 trees, maximum depth 8, random seed 42. Trees combine several learned sales patterns; depth limits how detailed each tree can become; the seed makes training repeatable with the same inputs. These values are fixed and read-only. Forecast Horizons are 7, 14 and 28 days. Forecasts are point quantities; prediction intervals are unavailable.', 'About the fixed model recipe'); ?>
+                    <h3>Model recipe</h3>
+                    <?php forecast_help('model-recipe-help', sprintf('Random Forest uses %d trees, maximum depth %d, random seed 42. The seed keeps training repeatable with the same inputs. Forecast horizons are 7, 14 and 28 days.', $forest['ml_n_estimators'], $forest['ml_max_depth']), 'About the model recipe'); ?>
                 </div>
-                <span>Random Forest · 15 trees · depth 8</span>
-                <span class="ml-readonly">Read-only</span>
+                <span>Random Forest · <?= (int)$forest['ml_n_estimators'] ?> trees · depth <?= (int)$forest['ml_max_depth'] ?></span>
             </div>
             <div class="ml-guide-row">
                 <div class="ml-setting-heading">
