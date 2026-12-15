@@ -330,7 +330,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
 
         </section>
 
-        <section class="dashboard-section" aria-label="Training guide">
+        <section class="dashboard-section ml-guide" aria-label="Training guide">
             <details class="forecast-details"><summary id="training-guide-heading">How it works</summary>
             <div class="ml-guide-row">
                 <div class="ml-setting-heading">

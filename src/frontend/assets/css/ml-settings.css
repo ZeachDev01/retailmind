@@ -299,19 +299,43 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.ml-settings-page .ml-guide-row {
-    display: grid;
-    grid-template-columns: minmax(180px, 1fr) minmax(0, 1.5fr) auto;
-    align-items: center;
-    gap: .75rem 1rem;
-    padding-block: .9rem;
+.ml-settings-page .ml-guide {
+    container-type: inline-size;
+    padding-block: .25rem;
 }
 
-.ml-settings-page .ml-guide-row + .ml-guide-row {
+.ml-settings-page .ml-guide .forecast-details {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.ml-settings-page .ml-guide .forecast-details > summary {
+    min-height: 3rem;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.ml-settings-page .ml-guide .forecast-details[open] > summary {
+    margin-bottom: 0;
+}
+
+.ml-settings-page .ml-guide-row {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .25rem 1rem;
+    padding-block: .625rem;
     border-top: 1px solid var(--border);
 }
 
-.ml-settings-page .ml-guide-row > span,
+.ml-settings-page .ml-guide-row > span {
+    font-size: .9375rem;
+    font-variant-numeric: tabular-nums;
+    text-wrap: pretty;
+}
+
 .ml-settings-page .ml-forecast-time,
 .ml-settings-page .ml-history-summary {
     color: var(--muted);
@@ -346,30 +370,26 @@
     overflow-x: auto;
 }
 
-.ml-settings-page .ml-guide-row:last-child > span {
-    grid-column: 2 / -1;
+@container (width > 40rem) {
+    .ml-guide-row .ml-setting-heading {
+        justify-content: space-between;
+    }
 }
 
-@media (max-width: 760px) {
-    .ml-settings-page .dashboard-section {
-        padding: 1.25rem;
-    }
-
-    .ml-settings-page .form-grid,
-    .ml-settings-page #model-quality-settings .form-grid {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
+@container (max-width: 40rem) {
     .ml-settings-page .ml-guide-row {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .ml-settings-page .ml-guide-row:last-child > span {
-        grid-column: auto;
-    }
-
     .ml-settings-page .ml-guide-row .btn {
-        justify-self: start;
+        margin-top: .5rem;
+    }
+}
+
+@media (max-width: 760px) {
+    .ml-settings-page .form-grid,
+    .ml-settings-page #model-quality-settings .form-grid {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
