@@ -114,67 +114,73 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
 
             <?php $recoveryKeyHref = app_url('components/administrator/database_backup.php') . '#recovery-key'; require __DIR__ . '/../backup/recovery_key_recommendation.php'; ?>
 
-            <section class="dashboard-section governance-queue store-attention-queue" id="store-attention-section" aria-labelledby="store-attention-title">
-                <div class="section-header">
-                    <div class="section-title-row">
-                        <h2 id="store-attention-title">Needs attention</h2>
-                        <span class="decision-pill <?= $attentionCount > 0 ? 'action' : 'ok' ?>"><?= $attentionCount > 0 ? $attentionCount . ' pending' : 'All clear' ?></span>
+            <div class="operations-grid">
+                <section class="dashboard-section governance-queue store-attention-queue" id="store-attention-section" aria-labelledby="store-attention-title">
+                    <div class="section-header">
+                        <div class="section-title-row">
+                            <h2 id="store-attention-title">Needs attention</h2>
+                            <span class="decision-pill <?= $dashboard['state'] === 'error' || $attentionCount > 0 ? 'action' : 'ok' ?>"><?= $dashboard['state'] === 'error' ? 'Unavailable' : ($attentionCount > 0 ? $attentionCount . ' pending' : 'All clear') ?></span>
+                        </div>
                     </div>
-                </div>
-                <?php if ($dashboard['state'] === 'error'): ?>
-                    <div class="dashboard-state dashboard-state-error" role="alert"><i class="bi bi-cloud-slash" aria-hidden="true"></i><div><strong>Store status unavailable</strong><p><?= $escape($dashboard['message']) ?></p></div><a class="btn btn-quiet" href="<?= $escape($rangeUrl) ?>">Try again</a></div>
-                <?php elseif (!$hasExceptions && !$hasGcash): ?>
-                    <div class="dashboard-state dashboard-state-empty" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i><div><strong>No action required</strong><p>All cashier shifts, GCash exchanges, and stock records are in balance.</p></div></div>
-                <?php else: ?>
-                    <div class="attention-list" aria-live="polite">
-                        <?php if ($hasGcash): ?>
-                            <article class="attention-item attention-warning attention-gcash" id="gcash-attention-row">
-                                <span class="attention-icon"><i class="bi bi-phone" aria-hidden="true"></i></span>
-                                <div class="attention-copy">
-                                    <span class="severity-label">Warning</span>
-                                    <strong>GCash Needs Review</strong>
-                                    <?php if ($gcash['status'] === 'unavailable'): ?>
-                                        <span>GCash review status unavailable. Could not load Store-wide counts.</span>
-                                    <?php elseif ($gcash['status'] === 'partial_failure'): ?>
-                                        <span>
-                                            <?= $gcash['unresolved_count'] !== null ? (int)$gcash['unresolved_count'] . ' unresolved exchange' . ((int)$gcash['unresolved_count'] === 1 ? '' : 's') : 'Unresolved exchanges unavailable' ?> ·
-                                            <?= $gcash['differences_count'] !== null ? (int)$gcash['differences_count'] . ' unreviewed closing difference' . ((int)$gcash['differences_count'] === 1 ? '' : 's') : 'Closing differences unavailable' ?>
-                                        </span>
-                                    <?php else: ?>
-                                        <span><?= (int)$gcash['unresolved_count'] ?> unresolved exchange<?= (int)$gcash['unresolved_count'] === 1 ? '' : 's' ?> · <?= (int)$gcash['differences_count'] ?> unreviewed closing difference<?= (int)$gcash['differences_count'] === 1 ? '' : 's' ?> (Store-wide)</span>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="attention-actions">
-                                    <?php if ($gcash['status'] === 'unavailable'): ?>
-                                        <a class="btn btn-small" href="<?= $escape(app_url('components/administrator/gcash_overview.php')) ?>" data-dashboard-action aria-label="Open GCash Overview">Open GCash Overview</a>
-                                    <?php else: ?>
-                                        <?php if (($gcash['unresolved_count'] ?? 0) > 0 || $gcash['unresolved_count'] === null): ?>
-                                            <a class="btn btn-small" href="<?= $escape(app_url($gcash['unresolved_destination'])) ?>" data-dashboard-action aria-label="Review unresolved exchanges">Exchanges (<?= $gcash['unresolved_count'] !== null ? (int)$gcash['unresolved_count'] : '?' ?>)</a>
+                    <?php if ($dashboard['state'] === 'error'): ?>
+                        <div class="dashboard-state dashboard-state-error" role="alert"><i class="bi bi-cloud-slash" aria-hidden="true"></i><div><strong>Store status unavailable</strong><p><?= $escape($dashboard['message']) ?></p></div><a class="btn btn-quiet" href="<?= $escape($rangeUrl) ?>">Try again</a></div>
+                    <?php elseif (!$hasExceptions && !$hasGcash): ?>
+                        <div class="dashboard-state dashboard-state-empty" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i><div><strong>No action required</strong><p>No pending alerts for shifts, GCash or stock.</p></div></div>
+                    <?php else: ?>
+                        <div class="attention-list" aria-live="polite">
+                            <?php if ($hasGcash): ?>
+                                <article class="attention-item attention-warning attention-gcash" id="gcash-attention-row">
+                                    <span class="attention-icon"><i class="bi bi-phone" aria-hidden="true"></i></span>
+                                    <div class="attention-copy">
+                                        <span class="severity-label">Warning</span>
+                                        <strong>GCash Needs Review</strong>
+                                        <?php if ($gcash['status'] === 'unavailable'): ?>
+                                            <span>GCash review status unavailable. Could not load Store-wide counts.</span>
+                                        <?php elseif ($gcash['status'] === 'partial_failure'): ?>
+                                            <span>
+                                                <?= $gcash['unresolved_count'] !== null ? (int)$gcash['unresolved_count'] . ' unresolved exchange' . ((int)$gcash['unresolved_count'] === 1 ? '' : 's') : 'Unresolved exchanges unavailable' ?> ·
+                                                <?= $gcash['differences_count'] !== null ? (int)$gcash['differences_count'] . ' unreviewed closing difference' . ((int)$gcash['differences_count'] === 1 ? '' : 's') : 'Closing differences unavailable' ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span><?= (int)$gcash['unresolved_count'] ?> unresolved exchange<?= (int)$gcash['unresolved_count'] === 1 ? '' : 's' ?> · <?= (int)$gcash['differences_count'] ?> unreviewed closing difference<?= (int)$gcash['differences_count'] === 1 ? '' : 's' ?> (Store-wide)</span>
                                         <?php endif; ?>
-                                        <?php if (($gcash['differences_count'] ?? 0) > 0 || $gcash['differences_count'] === null): ?>
-                                            <a class="btn btn-small" href="<?= $escape(app_url($gcash['differences_destination'])) ?>" data-dashboard-action aria-label="Review closing differences">Differences (<?= $gcash['differences_count'] !== null ? (int)$gcash['differences_count'] : '?' ?>)</a>
+                                    </div>
+                                    <div class="attention-actions">
+                                        <?php if ($gcash['status'] === 'unavailable'): ?>
+                                            <a class="btn btn-small" href="<?= $escape(app_url('components/administrator/gcash_overview.php')) ?>" data-dashboard-action aria-label="Open GCash Overview">Open GCash Overview</a>
+                                        <?php else: ?>
+                                            <?php if (($gcash['unresolved_count'] ?? 0) > 0 || $gcash['unresolved_count'] === null): ?>
+                                                <a class="btn btn-small" href="<?= $escape(app_url($gcash['unresolved_destination'])) ?>" data-dashboard-action aria-label="Review unresolved exchanges">Exchanges (<?= $gcash['unresolved_count'] !== null ? (int)$gcash['unresolved_count'] : '?' ?>)</a>
+                                            <?php endif; ?>
+                                            <?php if (($gcash['differences_count'] ?? 0) > 0 || $gcash['differences_count'] === null): ?>
+                                                <a class="btn btn-small" href="<?= $escape(app_url($gcash['differences_destination'])) ?>" data-dashboard-action aria-label="Review closing differences">Differences (<?= $gcash['differences_count'] !== null ? (int)$gcash['differences_count'] : '?' ?>)</a>
+                                            <?php endif; ?>
                                         <?php endif; ?>
-                                    <?php endif; ?>
-                                </div>
-                            </article>
-                        <?php endif; ?>
-                        <?php foreach ($dashboard['exceptions'] as $item): ?>
-                            <article class="attention-item attention-<?= $escape($item['severity']) ?>">
-                                <span class="attention-icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></span>
-                                <div class="attention-copy"><span class="severity-label"><?= $escape(ucfirst($item['severity'])) ?></span><strong><?= $escape($item['title']) ?></strong><span><?= $escape($item['detail']) ?> · <?= $escape($formatDate($item['detected_at'])) ?></span></div>
-                                <a class="btn btn-small" href="<?= $escape(app_url($item['destination'])) ?>" data-dashboard-action aria-label="Review <?= $escape($item['title']) ?>">Review</a>
-                            </article>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </section>
+                                    </div>
+                                </article>
+                            <?php endif; ?>
+                            <?php foreach ($dashboard['exceptions'] as $item): ?>
+                                <article class="attention-item attention-<?= $escape($item['severity']) ?>">
+                                    <span class="attention-icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></span>
+                                    <div class="attention-copy"><span class="severity-label"><?= $escape(ucfirst($item['severity'])) ?></span><strong><?= $escape($item['title']) ?></strong><span><?= $escape($item['detail']) ?> · <?= $escape($formatDate($item['detected_at'])) ?></span></div>
+                                    <a class="btn btn-small" href="<?= $escape(app_url($item['destination'])) ?>" data-dashboard-action aria-label="Review <?= $escape($item['title']) ?>">Review</a>
+                                </article>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </section>
+
+                <section class="dashboard-section" id="open-cashier-shifts" aria-labelledby="open-shifts-heading" data-shift-status-url="<?= $escape(app_url('components/auth/shift_status.php')) ?>">
+                    <?php require __DIR__ . '/../../../backend/app/Views/open_cashier_shifts.php'; ?>
+                </section>
+            </div>
+            <script src="<?= $escape(theme_url('assets/js/open-cashier-shifts.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/open-cashier-shifts.js')) ?>"></script>
 
             <?php if ($dashboard['headline'] !== []): ?>
                 <section class="store-status-section" id="store-status-section" aria-labelledby="store-status-title">
                     <div class="section-header control-center-section-header">
                         <div class="section-title-row">
                             <h2 id="store-status-title">Store status</h2>
-                            <span class="priority-label">Quick Controls</span>
                         </div>
                     </div>
                     <div class="card-grid store-operations-headlines">
@@ -190,11 +196,6 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
                 </section>
             <?php endif; ?>
 
-            <section class="dashboard-section" id="open-cashier-shifts" aria-labelledby="open-shifts-heading" data-shift-status-url="<?= $escape(app_url('components/auth/shift_status.php')) ?>">
-                <?php require __DIR__ . '/../../../backend/app/Views/open_cashier_shifts.php'; ?>
-            </section>
-            <script src="<?= $escape(theme_url('assets/js/open-cashier-shifts.js') . '?v=' . filemtime(__DIR__ . '/../../assets/js/open-cashier-shifts.js')) ?>"></script>
-
             <section class="dashboard-section net-sales-section <?= !$hasNetSales || !($activePeriodData['has_activity'] ?? false) ? 'is-empty' : '' ?>" id="sales-profit-section" aria-labelledby="financial-title">
                 <div class="section-header">
                     <div class="section-title-row">
@@ -209,15 +210,15 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
                 </div>
                 <div class="net-sales-summaries-grid" role="region" aria-label="Sales and profit totals">
                     <article class="stat-card net-sales-summary-card card-gross-sales">
-                        <div class="label">Gross Sales</div>
+                        <div class="label"><i class="bi bi-receipt" aria-hidden="true"></i> Gross Sales</div>
                         <div class="value" id="gross-sales-card-value"><?= $escape($formatFinancial($activePeriodData['total_gross_sales'] ?? null)) ?></div>
                     </article>
                     <article class="stat-card net-sales-summary-card card-net-sales">
-                        <div class="label">Net Sales</div>
+                        <div class="label"><i class="bi bi-wallet2" aria-hidden="true"></i> Net Sales</div>
                         <div class="value <?= ($activePeriodData['total'] ?? 0) < 0 ? 'is-negative' : '' ?>" id="net-sales-card-value"><?= $escape($formatFinancial($activePeriodData['total'] ?? null)) ?></div>
                     </article>
                     <article class="stat-card net-sales-summary-card card-gross-profit <?= $profitStatus === 'recorded' && $profitTotal > 0 ? 'is-positive-complete' : '' ?>">
-                        <div class="label-wrap"><span class="label">Gross Profit</span><span class="profit-status-badge status-<?= $escape($profitStatus) ?>"><?= $escape(ucfirst($profitStatus)) ?></span></div>
+                        <div class="label-wrap"><span class="label"><i class="bi bi-graph-up" aria-hidden="true"></i> Gross Profit</span><span class="profit-status-badge status-<?= $escape($profitStatus) ?>"><?= $escape(ucfirst($profitStatus)) ?></span></div>
                         <div class="value <?= $profitTotal !== null && $profitTotal < 0 ? 'is-negative' : '' ?>" id="gross-profit-card-value"><?= $escape($formatProfit($profitTotal, $profitStatus)) ?></div>
                         <?php if ($profitStatus === 'recorded' && $profitMargin !== null && ($activePeriodData['total'] ?? 0) > 0): ?><div class="profit-margin">Margin: <?= number_format($profitMargin, 1) ?>%</div><?php endif; ?>
                     </article>
@@ -296,14 +297,15 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
             const graph = (id, type, points, datasets, axisTitle) => new Chart(document.getElementById(id), {
                 type, data: {labels: points.map(point => point.label || point.date), datasets},
                 options: {
+                    datasets: {bar: {borderRadius: 4, maxBarThickness: 36}},
                     responsive: true, maintainAspectRatio: false, spanGaps: false,
                     animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : {duration: 250}, resizeDelay: 50,
                     interaction: {mode: 'index', intersect: false},
-                    plugins: {legend: {labels: {color: textColor}}, tooltip: {callbacks: {
+                    plugins: {legend: {labels: {color: textColor, usePointStyle: true, boxHeight: 8, padding: 16}}, tooltip: {callbacks: {
                         label: context => context.dataset.label + ': ' + formatPeso(context.raw),
                         afterBody: items => {const status = points[items[0]?.dataIndex]?.status; return status ? 'Cost status: ' + status : '';}
                     }}},
-                    scales: {x: {ticks: {color: textColor, maxTicksLimit: isMobile ? 6 : 12, maxRotation: 0}, grid: {display: false}, title: {display: true, text: axisTitle, color: textColor}}, y: {beginAtZero: true, ticks: {color: textColor, callback: formatPeso}}}
+                    scales: {x: {ticks: {color: textColor, maxTicksLimit: isMobile ? 6 : 12, maxRotation: 0}, grid: {display: false}, title: {display: true, text: axisTitle, color: textColor}}, y: {beginAtZero: true, grid: {color: styles.getPropertyValue('--border').trim()}, ticks: {color: textColor, callback: formatPeso}}}
                 }
             });
             try {

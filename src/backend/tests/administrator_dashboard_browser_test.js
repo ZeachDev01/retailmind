@@ -5,9 +5,11 @@ const {execFileSync} = require('node:child_process');
 const {chromium} = require('playwright');
 const root = path.resolve(__dirname, '../../..');
 const payload = {
+    open_shifts: [{shift_id: 1, register_name: 'Front', display_name: 'Test Cashier', opened_at: '2026-10-23 08:00:00'}],
     state: 'ready', headline: {
         sales_cash_exceptions: {value: 2, status: 'warning'},
         inventory_risks: {value: 1, status: 'warning'},
+        forecasting: {value: 'Ready', status: 'healthy'},
         fiscal_period: {value: 'Current Store accounting period', status: 'healthy'},
     }, exceptions: [], comparison: {
         transactions: {current: 3, previous: 2, change_percent: 50},
@@ -53,11 +55,18 @@ function render(period, data = payload) {
         assert.equal(await page.getByRole('link', {name: 'Refresh', exact: true}).count(), 0, 'Dashboard omits the manual Refresh control');
         assert.equal(await page.locator('#gross-sales-card-value').innerText(), '₱100.00');
         assert.match(await page.getByRole('link', {name: 'View Stock Issues', exact: true}).getAttribute('href'), /administrator\/stock_issues\.php$/);
-        assert.match(await page.getByRole('link', {name: 'View sales exceptions', exact: true}).getAttribute('href'), /sales\.php\?tab=reversals$/);
+        assert.match(await page.getByRole('link', {name: 'View Data Readiness', exact: true}).getAttribute('href'), /report\/data_readiness\.php$/);
         assert.match(await page.getByRole('link', {name: 'View cash variances', exact: true}).getAttribute('href'), /administrator\/shift_report\.php$/);
         assert.match(await page.getByRole('link', {name: 'View Fiscal Periods', exact: true}).getAttribute('href'), /fiscal_periods\.php$/);
         assert.equal(await page.locator('#financial-breakdown').getAttribute('open'), null);
         assert.deepEqual(await page.evaluate(() => window.testCharts['net-sales-hourly-chart'].data.labels), ['10:00']);
+        const panelTops = () => page.locator('.operations-grid > section').evaluateAll(
+            panels => panels.map(panel => panel.getBoundingClientRect().top)
+        );
+        const shiftsFit = () => page.locator('#open-cashier-shifts .table-wrap').evaluate(el => el.scrollWidth <= el.clientWidth);
+        assert(await shiftsFit(), 'Desktop shift reports fit the panel');
+        const [alerts, shifts] = await panelTops();
+        assert.equal(alerts, shifts, 'Desktop shows alerts and shifts side by side');
         const history = await page.locator('#financial-history').innerText();
         for (const [i, period] of ['today','week','month'].entries()) {
             await page.getByRole('button', {name: ['Today','This Week','This Month'][i], exact: true}).click();
@@ -76,14 +85,17 @@ function render(period, data = payload) {
         await page.locator('#financial-breakdown > summary').focus();
         await page.keyboard.press('Enter');
         assert(await page.locator('#financial-breakdown table').isVisible());
-        assert.match(await page.locator('#financial-breakdown table').innerText(), /Discounts/);
+        assert.match(await page.locator('#financial-breakdown table').textContent(), /Discounts/);
         assert.match(await page.locator('#financial-history').innerText(), /No comparable percentage/);
         assert.deepEqual(await page.evaluate(() => window.testCharts['financial-history-chart'].data.datasets[1].data), [null, -30]);
         assert.equal(await page.evaluate(() => window.testCharts['financial-history-chart'].options.spanGaps), false);
         fs.mkdirSync(path.join(root, 'output/playwright/dashboard-274'), {recursive: true});
         await page.locator('#financial-breakdown > summary').click();
         await page.screenshot({path: path.join(root, 'output/playwright/dashboard-274/desktop.png'), fullPage: true});
-        await page.setViewportSize({width: 390, height: 844});
+        await page.setViewportSize({width: 375, height: 812});
+        assert(await shiftsFit(), 'Mobile shift reports fit the panel');
+        const [mobileAlerts, mobileShifts] = await panelTops();
+        assert(mobileAlerts < mobileShifts, 'Mobile shows alerts before shifts');
         await page.screenshot({path: path.join(root, 'output/playwright/dashboard-274/mobile.png'), fullPage: true});
         if (process.env.CHART_JS_PATH) {
             const chart = page.locator('#net-sales-hourly-chart');
@@ -116,6 +128,9 @@ function render(period, data = payload) {
         estimated.gross_profit.periods.today.status = 'estimated';
         estimated.gross_profit.periods.today.total_margin = null;
         assert.match(render('today', estimated), /Costs estimated/);
+        const failed = render('today', {...payload, state: 'error', message: 'Try again'});
+        assert.doesNotMatch(failed, /All clear/);
+        assert.match(failed, /Store status unavailable/);
         const unavailable = structuredClone(payload);
         unavailable.net_sales = null;
         unavailable.gross_profit = null;
