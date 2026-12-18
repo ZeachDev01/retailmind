@@ -370,7 +370,7 @@ final class GCashLiveCustodySession
         }
     }
 
-    public function emergencyHandover(int $adminId, ?int $incomingCashierId, float $countedCash, float $checkedWallet, string $reason, ?array $acceptedTransactionIds = null, ?int $differenceResponsibleUserId = null): array
+    public function emergencyHandover(int $adminId, ?int $incomingCashierId, float $countedCash, float $checkedWallet, string $reason, ?array $acceptedTransactionIds = null, ?int $differenceResponsibleUserId = null, ?int $expectedSessionId = null): array
     {
         $reason = trim($reason);
         if ($reason === '') {
@@ -401,6 +401,10 @@ final class GCashLiveCustodySession
             $session = $this->lockCurrentSession();
             if (!$session) {
                 throw new DomainException('No open GCash service session found to hand over.', 404);
+            }
+
+            if ($expectedSessionId !== null && (int)$session['session_id'] !== $expectedSessionId) {
+                throw new DomainException('The GCash session changed. Check the new session and count both balances again.');
             }
 
             $result = $this->performHandover($session, $adminId, $incomingCashierId, $countedCash, $checkedWallet, $reason, $acceptedTransactionIds, $differenceResponsibleUserId, true);

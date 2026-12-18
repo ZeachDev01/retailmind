@@ -25,7 +25,7 @@
 #gcash-admin-workspace .gcash-overview-section { min-width: 0; margin: 0; padding: 1.15rem 1.25rem; border: 1px solid var(--border); border-radius: 14px; background: var(--card-bg, #fff); box-shadow: none; }
 
 /* Current custody and review queue */
-#gcash-admin-workspace .gcash-balances-row { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr); gap: 1rem; align-items: stretch; }
+#gcash-admin-workspace .gcash-balances-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr); gap: 1rem; align-items: stretch; }
 #gcash-admin-workspace .gcash-balances-row .gcash-funds-panel { display: flex; flex-direction: column; margin-bottom: 0; }
 #gcash-admin-workspace .gcash-balances-row #gcash-outstanding-reviews { display: flex; flex-direction: column; margin-bottom: 0; }
 
@@ -39,22 +39,26 @@
 #gcash-admin-workspace .gcash-funds-panel .pos-panel-header { gap: .25rem .5rem; margin-bottom: .5rem; }
 #gcash-admin-workspace .gcash-funds-scope { color: var(--muted); font-size: .75rem; }
 #gcash-admin-workspace .gcash-funds-state, #gcash-admin-workspace .gcash-funds-unavailable { margin: 0; color: var(--muted); font-size: .8125rem; }
-#gcash-admin-workspace .gcash-funds-state { margin-bottom: .5rem; }
-#gcash-admin-workspace .gcash-balances-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+#gcash-admin-workspace .gcash-funds-panel { --cash-color: #087968; --wallet-color: #2563eb; }
+[data-theme="dark"] #gcash-admin-workspace .gcash-funds-panel { --cash-color: #5eead4; --wallet-color: #82aaff; }
+#gcash-admin-workspace .gcash-funds-summary { padding: .875rem 1rem; border-radius: 10px; background: var(--theme-info-surface, #eff6ff); }
+#gcash-admin-workspace .gcash-funds-state { color: var(--theme-info-text, #1e40af); font-weight: 600; }
+#gcash-admin-workspace .gcash-combined-pool { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .75rem; color: var(--text); font-size: .9375rem; }
+#gcash-admin-workspace .gcash-combined-amount { font-size: clamp(1.625rem, 3vw, 2rem); line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#gcash-admin-workspace .gcash-fund-split { display: block; margin-top: .625rem; border-radius: 4px; background: var(--wallet-color); color: var(--cash-color); }
+#gcash-admin-workspace .gcash-card-balance .gcash-card-label { display: flex; align-items: center; gap: .5rem; }
+#gcash-admin-workspace .gcash-card-balance .gcash-card-label::before { content: ""; width: .625rem; height: .625rem; border-radius: 50%; background: var(--cash-color); }
+#gcash-admin-workspace .gcash-balance-card-wallet .gcash-card-label::before { background: var(--wallet-color); }
+#gcash-admin-workspace .gcash-balances-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1rem 0; }
 
-/* Balances use divided columns within the service panel. */
 #gcash-admin-workspace .gcash-card { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: 1rem 1.125rem; gap: .375rem; border: 1px solid var(--border); border-radius: 12px; background: var(--theme-surface-soft, #f8fafc); box-shadow: 0 1px 2px rgb(15 23 42 / .03); transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease, border-color 180ms ease; }
 #gcash-admin-workspace .gcash-card-header { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: .5rem; }
 #gcash-admin-workspace .gcash-card-label { font-size: .9375rem; font-weight: 500; color: var(--muted); line-height: 1.4; }
 #gcash-admin-workspace .gcash-card-value { font-size: 1.625rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: -.025em; color: var(--text); margin-top: .25rem; }
 #gcash-admin-workspace .gcash-card-balance { justify-content: start; gap: .25rem; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; transition: none; }
 #gcash-admin-workspace .gcash-card-balance + .gcash-card-balance { padding-left: 1rem; border-left: 1px solid var(--border); }
-#gcash-admin-workspace .gcash-card-balance .gcash-card-value { margin: 0; }
-
-/* Combined funds and check evidence stay quiet and visible. */
-#gcash-admin-workspace .gcash-combined-pool { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; padding-top: .5rem; border-top: 1px solid var(--border); color: var(--muted); font-size: .875rem; }
-#gcash-admin-workspace .gcash-combined-amount { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
-#gcash-admin-workspace .gcash-fund-details { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin: .5rem 0 0; font-size: .8125rem; }
+#gcash-admin-workspace .gcash-card-balance .gcash-card-value { margin: 0; font-size: 1.375rem; overflow-wrap: anywhere; }
+#gcash-admin-workspace .gcash-fund-details { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; margin: 0; padding-top: .75rem; border-top: 1px solid var(--border); font-size: .8125rem; }
 #gcash-admin-workspace .gcash-fund-details > div { display: flex; flex-wrap: wrap; gap: .25rem .5rem; min-width: 0; }
 #gcash-admin-workspace .gcash-fund-details dt { color: var(--muted); }
 #gcash-admin-workspace .gcash-fund-details dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
@@ -71,12 +75,12 @@
 #gcash-outstanding-reviews .gcash-actions { display: grid; gap: .625rem; flex: 1; align-content: start; margin-top: 0; }
 #gcash-admin-workspace .gcash-review-card-btn { display: flex; align-items: center; justify-content: space-between; text-align: left; padding: .75rem .875rem; border: 1px solid var(--border); border-radius: 10px; background: var(--theme-surface-soft, #f8fafc); font-weight: 600; width: 100%; transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease, background-color 150ms ease; cursor: pointer; }
 #gcash-admin-workspace .gcash-review-card-btn:hover { border-color: var(--primary); background: var(--card-bg, #fff);  }
-#gcash-admin-workspace .gcash-review-card-left { display: flex; align-items: center; gap: .625rem; }
+#gcash-admin-workspace .gcash-review-card-left { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; display: flex; align-items: center; gap: .625rem; }
 #gcash-admin-workspace .gcash-review-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; font-size: 1rem; flex-shrink: 0; }
 #gcash-admin-workspace .gcash-review-icon-unresolved { background: var(--theme-warning-surface, #fffbeb); color: var(--theme-warning-text, #b45309); }
 #gcash-admin-workspace .gcash-review-icon-diff { background: var(--theme-danger-surface, #fef2f2); color: var(--theme-danger-text, #b91c1c); }
-#gcash-admin-workspace .gcash-review-card-text strong { display: block; font-size: .9375rem; font-weight: 600; color: var(--text); line-height: 1.4; }
-#gcash-admin-workspace .gcash-review-card-btn i.bi-arrow-up-right { color: var(--primary); font-size: 1rem; flex-shrink: 0; }
+#gcash-admin-workspace .gcash-review-card-left strong { display: block; font-size: .9375rem; font-weight: 600; color: var(--text); line-height: 1.4; }
+#gcash-admin-workspace .gcash-review-count { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* Filter Section */
 #gcash-admin-workspace .gcash-transaction-filters { display: grid; gap: .75rem; padding: 1rem 1.25rem; margin-bottom: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: var(--card-bg, #fff); }
@@ -181,7 +185,23 @@
 #gcash-admin-workspace .info-tooltip:not([data-dismissed]):is(:hover, :focus-within) .tooltip-box { display: block; }
 #gcash-admin-workspace .gcash-emergency { padding: 0 1.125rem; margin-bottom: .75rem; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg, #fff); box-shadow: none; }
 #gcash-admin-workspace .gcash-emergency[open] { padding-bottom: 1rem; }
-#gcash-admin-workspace .gcash-emergency summary { display: list-item; min-height: 44px; box-sizing: border-box; cursor: pointer; padding: .6875rem 0; font-size: .9375rem; font-weight: 700; color: var(--text); }
+#gcash-admin-workspace .gcash-emergency summary { display: flex; align-items: center; gap: .75rem; min-height: 44px; box-sizing: border-box; cursor: pointer; padding: .6875rem 0; font-size: .9375rem; font-weight: 700; color: var(--text); }
+#gcash-admin-workspace .gcash-emergency summary::-webkit-details-marker { display: none; }
+.gcash-emergency .bi-shield-exclamation { color: var(--theme-warning-text, #92400e); font-size: 1.125rem; }
+.gcash-emergency .bi-chevron-down { margin-left: auto; }
+.gcash-emergency[open] .bi-chevron-down { transform: rotate(180deg); }
+.gcash-emergency fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.gcash-emergency legend { padding: 0 0 .5rem; font-weight: 600; overflow-wrap: anywhere; }
+.gcash-emergency .gcash-confirmation:has(:disabled) { cursor: not-allowed; color: var(--muted); }
+.gcash-emergency .gcash-confirmation:has([value="stop"]:checked) { background: var(--theme-danger-surface, #fef2f2); color: var(--theme-danger-text, #991b1b); border-color: currentColor; }
+.gcash-emergency [value="stop"] { accent-color: var(--danger); }
+#gcash-emergency-dialog dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem 1rem; }
+#gcash-emergency-dialog dt { color: var(--muted); }
+#gcash-emergency-dialog dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+#gcash-emergency-dialog { overflow-wrap: anywhere; }
+#gcash-admin-workspace #gcash-emergency-dialog h2 { margin-bottom: .75rem; }
+#gcash-admin-workspace #gcash-emergency-dialog .gcash-actions { flex-wrap: wrap; }
+#gcash-admin-workspace #gcash-emergency-dialog .btn-danger { background: var(--theme-danger-text, #991b1b); color: var(--theme-danger-surface, #fef2f2); }
 #gcash-admin-workspace .gcash-emergency summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 #gcash-admin-workspace .gcash-emergency form { display: grid; gap: .875rem; padding-top: .75rem; border-top: 1px solid var(--border); }
 #gcash-admin-workspace .gcash-emergency-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem 1rem; align-items: center; }
@@ -255,10 +275,10 @@
 [data-theme="dark"] #gcash-admin-workspace .gcash-delta-negative { color: #f87171; }
 
 @media (max-width: 1180px) {
-    #tab-overview { grid-template-columns: minmax(0, 1fr); }
+
     #gcash-admin-workspace .gcash-balances-row { grid-template-columns: minmax(0, 1fr); }
-    #gcash-outstanding-reviews { grid-column: 1; }
-    #gcash-outstanding-reviews .gcash-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    #gcash-outstanding-reviews .gcash-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
     #gcash-admin-workspace :is(.gcash-filter-bar, .gcash-filter-scope-row) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
@@ -271,7 +291,7 @@
     #gcash-admin-workspace :is(.gcash-filter-bar, .gcash-filter-scope-row) .gcash-field, #gcash-admin-workspace :is(.gcash-filter-bar, .gcash-filter-scope-row) .gcash-actions { width: auto !important; }
     #gcash-admin-workspace .form-control, #gcash-admin-workspace .pos-input { font-size: 1rem; padding: .5rem .625rem; }
     #gcash-admin-workspace .gcash-card-value { font-size: 1.35rem; }
-    #gcash-admin-workspace .gcash-card-balance .gcash-card-value { font-size: 1.5rem; }
+
     #gcash-transaction-filters, #gcash-admin-workspace .gcash-transaction-filters { padding: .75rem; gap: .625rem; margin-bottom: .75rem; }
     #gcash-admin-workspace .gcash-filter-search-row { grid-template-columns: minmax(0, 1fr); gap: .625rem; }
     #gcash-admin-workspace .gcash-table-wrap { min-height: 0; max-height: none; }
@@ -288,7 +308,9 @@
     #gcash-admin-workspace .gcash-filter-actions .btn { flex: 1 1 auto; }
     #gcash-admin-workspace .gcash-empty-state .btn { max-width: 100%; }
     #gcash-admin-workspace .gcash-balances-grid { grid-template-columns: minmax(0, 1fr); }
-    #gcash-admin-workspace .gcash-card-balance + .gcash-card-balance { padding: .75rem 0 0; border-left: 0; border-top: 1px solid var(--border); }
+    #gcash-admin-workspace .gcash-card-balance { flex-direction: row; align-items: baseline; flex-wrap: wrap; justify-content: space-between; }
+    #gcash-admin-workspace .gcash-card-balance + .gcash-card-balance { padding: 0; border: 0; }
+    #gcash-admin-workspace .gcash-card-balance .gcash-card-value { font-size: 1.125rem; }
     #gcash-outstanding-reviews .gcash-actions { grid-template-columns: minmax(0, 1fr); }
     #gcash-admin-workspace .gcash-card-value { overflow-wrap: anywhere; }
 }

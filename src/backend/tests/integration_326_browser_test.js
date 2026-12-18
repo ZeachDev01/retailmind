@@ -94,11 +94,11 @@ const fixture = action => run('src/backend/tests/support/integration_326_fixture
         assert.match(await page.locator('#tab-money').innerText(), /Cash-In/);
         assert.match(await page.locator('#tab-money').innerText(), /replenishment/);
         await page.locator('details summary', {hasText: 'Emergency handover'}).click();
-        const emergencyAction = page.locator('#emergency-incoming-cashier');
-        assert.equal(await emergencyAction.inputValue(), '');
-        assert.equal(await emergencyAction.evaluate(select => select.validity.valueMissing), true);
-        await emergencyAction.selectOption('stop');
-        await page.getByText('Unfinished exchanges stay open under Unresolved exchanges.', {exact: true}).waitFor();
+        const stop = page.getByRole('radio', {name: 'Stop GCash service'});
+        assert.equal(await stop.evaluate(input => input.validity.valueMissing), true);
+        await stop.check();
+        assert.equal(await page.locator('#emergency-incoming-cashier').isDisabled(), true);
+        assert.match(await page.locator('#emergency-impact').innerText(), /Unfinished exchanges stay open under Needs review/);
         await page.getByLabel('Cash counted for GCash (PHP)', {exact: true}).fill('550');
         await page.getByLabel('Balance shown in GCash (PHP)', {exact: true}).fill('840');
         await page.locator('[name="reason"]').fill('Absent controlling Cashier; service stopped after physical checks');
@@ -109,6 +109,12 @@ const fixture = action => run('src/backend/tests/support/integration_326_fixture
             assert.equal(await panel.evaluate(element => element.scrollWidth <= element.clientWidth), true);
             await panel.screenshot({path: path.join(output, 'emergency-stop-' + width + '.png')});
         }
+        await page.getByRole('button', {name: 'Review action'}).click();
+        const review = page.locator('#gcash-emergency-dialog');
+        assert.match(await review.innerText(), /550\.00[\s\S]*840\.00/);
+        await review.getByText('Go back').click();
+        assert.equal(await page.locator('#emergency-counted-cash').inputValue(), '550');
+        await page.getByRole('button', {name: 'Review action'}).click();
         await Promise.all([page.waitForNavigation(), page.getByRole('button', {name: 'Stop GCash service', exact: true}).click()]);
         assert.match(await page.locator('#gcash-session-status').innerText(), /No active session/);
         await page.goto(origin + '/components/administrator/gcash_overview.php?tab=reconciliation');

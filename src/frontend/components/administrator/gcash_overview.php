@@ -22,21 +22,31 @@ $reportBuilder = new AdminOverviewReport($custody, new GCashActivityScopeReport(
 $canMutate = current_role() === 'admin' && !(function_exists('is_remote_request') && is_remote_request());
 
 $interventionError = '';
-$emergencySelection = '';
+$emergencySuccess = $_SESSION['gcash_emergency_success'] ?? '';
+unset($_SESSION['gcash_emergency_success']);
+$emergencyMode = filter_input(INPUT_POST, 'emergency_mode');
+$emergencySelection = (string)filter_input(INPUT_POST, 'incoming_cashier_id');
+$expectedSessionId = filter_input(INPUT_POST, 'expected_session_id', FILTER_VALIDATE_INT);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf_token($_POST['csrf_token'] ?? '');
     try {
         if (!$canMutate || ($_POST['action'] ?? '') !== 'emergency_handover') throw new DomainException('Use the in-Store Administrator Workspace to hand over or stop GCash service.');
-        $emergencySelection = (string)filter_input(INPUT_POST, 'incoming_cashier_id');
-        $incoming = $emergencySelection === 'stop' ? null : filter_var($emergencySelection, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if ($incoming === false) throw new DomainException('Choose a staff member or select Stop GCash service.');
+        if (!$expectedSessionId || ($_POST['confirmed'] ?? '') !== 'yes') throw new DomainException('Review and confirm the current GCash session.');
+        $incoming = match ($emergencyMode) {
+            'stop' => null,
+            'handover' => filter_var($emergencySelection, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]),
+            default => false,
+        };
+        if ($incoming === false) throw new DomainException('Select an action and a staff member for handover.');
         if (($_POST['checked'] ?? '') !== 'yes') throw new DomainException('Confirm that you counted the service cash and checked the GCash wallet.');
         $cash = filter_var($_POST['counted_cash'] ?? '', FILTER_VALIDATE_FLOAT);
         $wallet = filter_var($_POST['checked_wallet'] ?? '', FILTER_VALIDATE_FLOAT);
         if ($cash === false || $wallet === false) throw new DomainException('Enter both amounts in pesos.');
-        $service->emergencyHandover((int)$_SESSION['user_id'], $incoming, $cash, $wallet, (string)($_POST['reason'] ?? ''), []);
-        $_SESSION['_flash_success'] = $incoming ? 'GCash handed over. The new staff member must accept each unfinished exchange.' : 'GCash service stopped. Open Needs review for any unfinished exchanges.';
-        header('Location: ' . app_url('components/administrator/gcash_overview.php?tab=unresolved'));
+        $reason = trim((string)filter_input(INPUT_POST, 'reason'));
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 255) throw new DomainException('Enter a reason between 5 and 255 characters.');
+        $service->emergencyHandover((int)$_SESSION['user_id'], $incoming, $cash, $wallet, $reason, [], expectedSessionId: $expectedSessionId);
+        $_SESSION['gcash_emergency_success'] = $incoming ? 'GCash handed over. The new staff member must accept each unfinished exchange.' : 'GCash service stopped. Open Needs review for any unfinished exchanges.';
+        header('Location: ' . app_url('components/administrator/gcash_overview.php?tab=overview'));
         exit;
     } catch (DomainException $e) {
         $interventionError = $e->getMessage();
@@ -69,6 +79,8 @@ try {
 
 $report = $reportBuilder->forRequest($_GET, (string)current_role(), (int)($_SESSION['user_id'] ?? 0));
 $live = $report->live;
+$eligibleCashiers = array_filter($eligibleCashiers, fn($person) => (int)$person['user_id'] !== (int)($live['controlling_cashier_id'] ?? 0));
+$retryEmergency = $interventionError !== '' && $expectedSessionId === (int)($live['session_id'] ?? 0);
 $activity = $report->activity;
 $filterError = $report->filterError;
 $page = $report->page;
@@ -107,46 +119,77 @@ $activeTab = match ($activeTab) {
             <?php require __DIR__ . '/../../../backend/app/Views/gcash/session_status.php'; ?>
         </header>
 
+        <?php if ($emergencySuccess !== ''): ?>
+            <p class="alert alert-success" role="status"><?= gcash_admin_e($emergencySuccess) ?></p>
+        <?php endif; ?>
         <?php if ($canMutate && !empty($live['session_id'])): ?>
         <details class="pos-panel gcash-emergency" <?= $interventionError !== '' ? 'open' : '' ?>>
-            <summary>Emergency handover or stop service</summary>
+            <summary>
+                <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                Emergency handover or stop service
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </summary>
             <form method="post">
                 <input type="hidden" name="csrf_token" value="<?= gcash_admin_e(generate_csrf_token()) ?>">
                 <input type="hidden" name="action" value="emergency_handover">
+                <input type="hidden" name="expected_session_id" value="<?= (int)$live['session_id'] ?>">
                 <?php if ($interventionError !== ''): ?><div class="alert alert-danger" role="alert"><?= gcash_admin_e($interventionError) ?></div><?php endif; ?>
-                <div class="gcash-emergency-row">
-                    <label for="emergency-incoming-cashier">What should happen to GCash service?
-                        <select id="emergency-incoming-cashier" class="pos-input" name="incoming_cashier_id" aria-describedby="emergency-impact" required>
-                            <option value="">Choose an action</option>
-                            <option value="stop" <?= $emergencySelection === 'stop' ? 'selected' : '' ?>>Stop GCash service</option>
-                            <optgroup label="Hand over to staff on an open shift">
-                                <?php foreach ($eligibleCashiers as $person): ?>
-                                    <?php if ((int)$person['user_id'] === (int)($live['controlling_cashier_id'] ?? 0)) continue; ?>
-                                    <option value="<?= (int)$person['user_id'] ?>" <?= $emergencySelection === (string)$person['user_id'] ? 'selected' : '' ?>><?= gcash_admin_e($person['display_name']) ?></option>
-                                <?php endforeach; ?>
-                            </optgroup>
-                        </select>
-                    </label>
-                    <p class="gcash-emergency-impact" id="emergency-impact">Confirming closes the current GCash session immediately.<span id="emergency-next-step" aria-live="polite"></span></p>
-                </div>
+                <fieldset>
+                    <legend>Choose an action for <?= gcash_admin_e($live['controlling_cashier_name'] ?? 'the current cashier') ?> &middot; Session #<?= (int)$live['session_id'] ?></legend>
+                    <div class="gcash-emergency-row">
+                        <label class="gcash-confirmation">
+                            <input type="radio" name="emergency_mode" value="handover" required <?= !$eligibleCashiers ? 'disabled' : ($retryEmergency && $emergencyMode === 'handover' ? 'checked' : '') ?>>
+                            Hand over to staff
+                        </label>
+                        <label class="gcash-confirmation">
+                            <input type="radio" name="emergency_mode" value="stop" required <?= $retryEmergency && $emergencyMode === 'stop' ? 'checked' : '' ?>>
+                            Stop GCash service
+                        </label>
+                    </div>
+                </fieldset>
+                <?php if (!$eligibleCashiers): ?>
+                    <small>Handover unavailable. No other eligible staff member has an open shift.</small>
+                <?php endif; ?>
+                <label id="emergency-recipient" for="emergency-incoming-cashier" hidden>Staff member taking over
+                    <select id="emergency-incoming-cashier" class="pos-input" name="incoming_cashier_id" required disabled>
+                        <option value="">Choose staff on an open shift</option>
+                        <?php foreach ($eligibleCashiers as $person): ?>
+                            <option value="<?= (int)$person['user_id'] ?>" <?= $retryEmergency && $emergencySelection === (string)$person['user_id'] ? 'selected' : '' ?>><?= gcash_admin_e($person['display_name'] . ' (@' . $person['username'] . ')') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <p class="gcash-emergency-impact" id="emergency-impact" role="status"></p>
                 <div class="gcash-emergency-row">
                     <label for="emergency-counted-cash">Cash counted for GCash (PHP)
-                        <input id="emergency-counted-cash" class="pos-input" name="counted_cash" type="number" min="0" step="0.01" autocomplete="off" value="<?= gcash_admin_e((string)filter_input(INPUT_POST, 'counted_cash')) ?>" required>
+                        <input id="emergency-counted-cash" class="pos-input" name="counted_cash" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" autocomplete="off" value="<?= $retryEmergency ? gcash_admin_e((string)filter_input(INPUT_POST, 'counted_cash')) : '' ?>" required>
                     </label>
                     <label for="emergency-checked-wallet">Balance shown in GCash (PHP)
-                        <input id="emergency-checked-wallet" class="pos-input" name="checked_wallet" type="number" min="0" step="0.01" autocomplete="off" value="<?= gcash_admin_e((string)filter_input(INPUT_POST, 'checked_wallet')) ?>" required>
+                        <input id="emergency-checked-wallet" class="pos-input" name="checked_wallet" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" autocomplete="off" value="<?= $retryEmergency ? gcash_admin_e((string)filter_input(INPUT_POST, 'checked_wallet')) : '' ?>" required>
                     </label>
                 </div>
-                <label for="emergency-reason">Reason for the emergency action
-                    <textarea id="emergency-reason" class="pos-input" name="reason" required minlength="5" maxlength="255" rows="2"><?= gcash_admin_e((string)filter_input(INPUT_POST, 'reason')) ?></textarea>
+                <label for="emergency-reason">Reason (5&ndash;255 characters)
+                    <textarea id="emergency-reason" class="pos-input" name="reason" required minlength="5" maxlength="255" rows="2"><?= $retryEmergency ? gcash_admin_e((string)filter_input(INPUT_POST, 'reason')) : '' ?></textarea>
                 </label>
                 <div class="gcash-emergency-footer">
                     <label class="gcash-confirmation" for="emergency-checked">
                         <input id="emergency-checked" name="checked" type="checkbox" value="yes" required>
                         <span>I counted the service cash and checked the GCash wallet balance.</span>
                     </label>
-                    <button class="btn btn-primary" id="emergency-submit" type="submit">Confirm GCash action</button>
+                    <button class="btn btn-primary" id="emergency-review" type="submit">Review action</button>
                 </div>
+                <dialog id="gcash-emergency-dialog" aria-labelledby="emergency-title">
+                    <h2 id="emergency-title">Close session #<?= (int)$live['session_id'] ?> for <?= gcash_admin_e($live['controlling_cashier_name'] ?? 'the current cashier') ?>?</h2>
+                    <p id="emergency-outcome"></p>
+                    <dl>
+                        <dt>Service cash</dt><dd id="emergency-cash-review"></dd>
+                        <dt>GCash wallet</dt><dd id="emergency-wallet-review"></dd>
+                        <dt>Reason</dt><dd id="emergency-reason-review"></dd>
+                    </dl>
+                    <div class="gcash-actions">
+                        <button class="btn btn-secondary" type="button" data-close-dialog autofocus>Go back</button>
+                        <button class="btn btn-primary" id="emergency-submit" name="confirmed" value="yes" type="submit">Confirm handover</button>
+                    </div>
+                </dialog>
             </form>
         </details>
         <?php elseif ($interventionError !== ''): ?>

@@ -88,6 +88,10 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         }
         assert.equal(await page.locator('#gcash-completed-activity').isVisible(), false);
         assert.equal(await page.locator('#gcash-balances-state').textContent(), 'Expected balances');
+        assert.equal(await page.locator('.gcash-combined-amount').innerText(), '₱6,880.00');
+        const cashShare = await page.locator('.gcash-fund-split').evaluate(bar =>
+            bar.querySelector('rect').getBoundingClientRect().width / bar.getBoundingClientRect().width);
+        assert.ok(Math.abs(cashShare - 630 / 6880) < 0.001, 'Cash share matches the recorded balances');
         assert.deepEqual(await page.locator('#admin-cash-checked dt').allTextContents(), ['Cashier', 'Session opened']);
         assert.equal(await page.locator('#gcash-filter-dialog, #gcash-session-filter-dialog').count(), 0, 'Date filters do not require a drawer');
         const reviewHelp = page.getByRole('button', {name: 'About Needs review', exact: true});
@@ -259,6 +263,7 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         run('src/backend/tests/support/theme_fixture.php', ['create', database]);
         await page.goto(origin + '/components/administrator/gcash_overview.php');
         assert.equal(await page.locator('.gcash-funds-panel .gcash-empty-state').isVisible(), true);
+        assert.equal(await page.locator('.gcash-fund-split').count(), 0, 'Missing balances have no breakdown');
         fs.mkdirSync('output/playwright/gcash-empty-states', {recursive: true});
         for (const width of [1440, 1024, 768, 390, 320]) {
             await page.setViewportSize({width, height: 900});

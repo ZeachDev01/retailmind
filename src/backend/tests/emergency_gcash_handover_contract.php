@@ -253,6 +253,7 @@ $assert($log !== false, 'Logged emergency stop service action');
 // Open session on Dave's still-open shift
 $pdo->prepare("INSERT INTO gcash_service_sessions (shift_id, cashier_id, opening_service_cash, opening_wallet_balance, status) VALUES (?, 3, 2000.00, 5000.00, 'open')")->execute([$shiftId3]);
 $sessId2 = (int)$pdo->lastInsertId();
+$refuse(fn() => $gcashService->emergencyHandover(1, null, 2000, 5000, 'Old emergency form', expectedSessionId: $sessId1), '/session changed/i');
 
 $txId2 = $gcashService->save(3, '4444555566667', '800.00', 'Cash-In');
 $pdo->exec("UPDATE gcash_transactions SET verification_status = 'Needs checking', confirmed_wallet = 0, confirmed_cash = 1 WHERE transaction_id = {$txId2}");

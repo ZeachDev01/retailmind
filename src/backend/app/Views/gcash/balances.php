@@ -20,7 +20,21 @@ $balancesExpected = ($funds['state'] ?? null) === 'expected';
     </div>
     <?php endif; ?>
     <div class="gcash-funds-data" <?= $balancesEmpty || $funds === null ? 'hidden' : '' ?>>
-        <p class="gcash-funds-state" id="gcash-balances-state"><?= $balancesExpected ? 'Expected balances' : 'Last counted balances' ?></p>
+        <div class="gcash-funds-summary">
+            <p class="gcash-funds-state" id="gcash-balances-state"><?= $balancesExpected ? 'Expected balances' : 'Last counted balances' ?></p>
+            <?php if ($cash !== null && $wallet !== null): ?>
+                <?php $totalFunds = (float)$cash + (float)$wallet; ?>
+                <div class="gcash-combined-pool">
+                    <span>Total funds</span>
+                    <strong class="gcash-combined-amount"><?= gcash_admin_money($totalFunds) ?></strong>
+                </div>
+                <?php if ($totalFunds > 0 && $cash >= 0 && $wallet >= 0): ?>
+                    <svg class="gcash-fund-split" width="100%" height="8" aria-hidden="true">
+                        <rect width="<?= round(100 * $cash / $totalFunds, 4) ?>%" height="100%" fill="currentColor"/>
+                    </svg>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
         <div class="gcash-overview-grid gcash-balances-grid" role="group" aria-labelledby="gcash-balances-state">
             <?php foreach (['cash' => ['Service cash', $cash], 'wallet' => ['GCash wallet', $wallet]] as $key => [$label, $amount]): ?>
             <div class="gcash-card gcash-card-balance gcash-balance-card-<?= $key ?>">
@@ -29,12 +43,6 @@ $balancesExpected = ($funds['state'] ?? null) === 'expected';
             </div>
             <?php endforeach; ?>
         </div>
-        <?php if ($cash !== null && $wallet !== null): ?>
-        <div class="gcash-combined-pool">
-            <span>Total funds</span>
-            <div class="gcash-combined-amount"><?= gcash_admin_money((float)$cash + (float)$wallet) ?></div>
-        </div>
-        <?php endif; ?>
         <dl class="gcash-fund-details" id="admin-cash-checked">
             <div><dt>Cashier</dt><dd><?= gcash_admin_e($funds['cashier_name'] ?? '—') ?></dd></div>
             <div><dt><?= $balancesExpected ? 'Session opened' : 'Last counted' ?></dt><dd><?= gcash_admin_e($funds['checked_at_formatted'] ?? '—') ?></dd></div>

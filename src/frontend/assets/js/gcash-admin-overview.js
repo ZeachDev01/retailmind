@@ -5,17 +5,47 @@
 
     const emergencySelect = workspace.querySelector('#emergency-incoming-cashier');
     if (emergencySelect) {
-        const submit = workspace.querySelector('#emergency-submit');
-        const nextStep = workspace.querySelector('#emergency-next-step');
+        const form = emergencySelect.form;
+        const dialog = form.querySelector('#gcash-emergency-dialog');
+        const confirm = form.querySelector('#emergency-submit');
+        const impact = form.querySelector('#emergency-impact');
         const updateEmergencyAction = () => {
-            const stop = emergencySelect.value === 'stop';
-            submit.textContent = stop ? 'Stop GCash service' : emergencySelect.value ? 'Confirm handover' : 'Confirm GCash action';
-            nextStep.textContent = stop
-                ? ' Unfinished exchanges stay open under Needs review.'
-                : emergencySelect.value ? ' The selected staff member takes over and must accept each unfinished exchange.' : '';
+            const mode = form.elements.emergency_mode.value;
+            emergencySelect.disabled = mode !== 'handover';
+            form.querySelector('#emergency-recipient').hidden = emergencySelect.disabled;
+            impact.textContent = mode === 'stop'
+                ? 'This closes the session immediately. Unfinished exchanges stay open under Needs review.'
+                : mode === 'handover'
+                    ? 'This closes the current session and opens one for the selected staff member. They must accept each unfinished exchange.'
+                    : 'Both actions close the current session. Count the cash and check the wallet before continuing.';
+            confirm.textContent = mode === 'stop' ? 'Stop GCash service' : 'Confirm handover';
+            confirm.classList.toggle('btn-danger', mode === 'stop');
+            confirm.classList.toggle('btn-primary', mode !== 'stop');
         };
-        emergencySelect.addEventListener('change', updateEmergencyAction);
-        window.addEventListener('pageshow', updateEmergencyAction);
+        form.addEventListener('input', event => {
+            if (event.target.name !== 'checked') form.elements.checked.checked = false;
+            if (event.target.name === 'emergency_mode') updateEmergencyAction();
+        });
+        form.addEventListener('submit', event => {
+            if (event.submitter === confirm && dialog.open && !confirm.hasAttribute('aria-disabled')) {
+                confirm.setAttribute('aria-disabled', 'true');
+                confirm.textContent = 'Processing...';
+                return;
+            }
+            event.preventDefault();
+            if (dialog.open) return;
+            const recipient = emergencySelect.disabled ? '' : 'Hand over to ' + emergencySelect.selectedOptions[0].text + '. ';
+            dialog.querySelector('#emergency-outcome').textContent = recipient + impact.textContent;
+            dialog.querySelector('#emergency-cash-review').textContent = formatMoney(form.elements.counted_cash.value);
+            dialog.querySelector('#emergency-wallet-review').textContent = formatMoney(form.elements.checked_wallet.value);
+            dialog.querySelector('#emergency-reason-review').textContent = form.elements.reason.value.trim();
+            dialog.showModal();
+        });
+        window.addEventListener('pageshow', () => {
+            dialog.close();
+            confirm.removeAttribute('aria-disabled');
+            updateEmergencyAction();
+        });
         updateEmergencyAction();
     }
 
