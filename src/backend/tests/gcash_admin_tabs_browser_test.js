@@ -92,6 +92,7 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         const cashShare = await page.locator('.gcash-fund-split').evaluate(bar =>
             bar.querySelector('rect').getBoundingClientRect().width / bar.getBoundingClientRect().width);
         assert.ok(Math.abs(cashShare - 630 / 6880) < 0.001, 'Cash share matches the recorded balances');
+        assert.deepEqual(await page.locator('.gcash-balances-grid small').allTextContents(), ['9.2%', '90.8%']);
         assert.deepEqual(await page.locator('#admin-cash-checked dt').allTextContents(), ['Cashier', 'Session opened']);
         assert.equal(await page.locator('#gcash-filter-dialog, #gcash-session-filter-dialog').count(), 0, 'Date filters do not require a drawer');
         const reviewHelp = page.getByRole('button', {name: 'About Needs review', exact: true});
@@ -108,6 +109,28 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
             const style = getComputedStyle(tab);
             return tab.classList.contains('active') && style.borderBottomWidth === '2px' && style.borderRadius === '0px';
         }), true, 'Administrator uses the shared GCash underline tabs');
+        await page.route('**/gcash_overview.php?tab=sessions', route => route.abort(), {times: 1});
+        await page.locator('#gcash-tab-sessions').click();
+        await page.locator('#gcash-tab-error').waitFor();
+        assert.ok(await page.locator('#tab-overview').isVisible(), 'A failed request leaves the previous tab usable');
+        for (const key of ['sessions', 'money']) {
+            const duringLoad = await page.evaluate(key => {
+                const overview = document.getElementById('tab-overview');
+                const height = overview.getBoundingClientRect().height;
+                document.getElementById('gcash-tab-' + key).click();
+                return overview.getBoundingClientRect().height === height && !overview.hidden;
+            }, key);
+            assert.ok(duringLoad, key + ' keeps the previous panel intact until records arrive');
+            await page.locator('#tab-' + key + ':visible tbody td[data-label]').first().waitFor();
+            assert.ok(await originalSessionStatus.evaluate(node => node.isConnected), key + ' keeps the workspace mounted');
+            await page.locator('#gcash-tab-overview').click();
+        }
+        await page.evaluate(() => {
+            document.getElementById('gcash-tab-money').click();
+            document.getElementById('gcash-tab-sessions').click();
+        });
+        await page.locator('#tab-sessions:visible .gcash-session-history').waitFor();
+        assert.equal(await page.locator('.gcash-tab[aria-busy], #gcash-tab-error:visible').count(), 0, 'Rapid tab changes keep only the final request');
         await page.getByRole('tab', {name: 'Transactions'}).click();
         assert.equal(await page.locator('#tab-transactions').isVisible(), true, 'Transactions tab opens with an older GCash script cached');
         assert.equal(await page.evaluate(() => window.legacyGCashScript), undefined, 'Stale unversioned script is bypassed');
@@ -116,6 +139,7 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         await page.locator('#btn-apply-filters').click();
         await page.waitForURL(url => url.searchParams.get('period') === 'month_to_date');
         assert.equal(await page.locator('#gcash-completed-activity').isVisible(), true, 'Filtered totals remain visible beside the report controls');
+        assert.equal(await page.locator('#gcash-admin-history-body tr').first().locator('td').nth(3).getAttribute('data-label'), 'Principal', 'Filtered rows retain mobile headings');
         assert.equal(await page.locator('#admin-expected-cash').textContent(), serviceCash, 'Report dates do not change service funds');
         assert.equal(await originalSessionStatus.evaluate(node => node === document.getElementById('gcash-session-status')), true, 'Report refresh preserves the session live region');
         await page.getByRole('tab', {name: 'Overview', exact: true}).click();
@@ -190,11 +214,16 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         }
         await page.emulateMedia({reducedMotion: 'reduce'});
         fs.mkdirSync('.impeccable/review', {recursive: true});
-        for (const width of [1440, 768, 390, 320]) {
+        for (const width of [1440, 768, 390, 375, 320]) {
             await page.setViewportSize({width, height: 900});
-            for (const [name, panel] of [['Overview', 'overview'], ['Transactions', 'transactions'], ['Closing checks', 'reconciliation'], ['Unresolved exchanges', 'unresolved'], ['Service Fund Movements', 'money']]) {
+            for (const [name, panel] of [['Overview', 'overview'], ['Transactions', 'transactions'], ['Sessions', 'sessions'], ['Closing checks', 'reconciliation'], ['Unresolved exchanges', 'unresolved'], ['Service Fund Movements', 'money']]) {
                 await openPanel(panel);
                 await page.locator('#tab-' + panel).waitFor({state: 'visible'});
+                if (width <= 768 && panel !== 'overview') {
+                    const records = page.locator('#tab-' + panel + ' .gcash-table-wrap');
+                    await records.locator('tbody [data-label]').first().waitFor();
+                    assert.equal(await records.evaluate(el => el.scrollWidth <= el.clientWidth), true, name + ' fits without horizontal scrolling at ' + width);
+                }
                 assert.equal(await page.locator('#tab-' + panel + ' .table-ghost-row').count(), 0, 'Reports show only actual rows');
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, panel + ' fits ' + width);
                 if (panel === 'reconciliation') {

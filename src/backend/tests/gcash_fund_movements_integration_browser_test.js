@@ -72,7 +72,7 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
             assert.deepEqual(await readOverview(), failedOverview, section + ' failure is isolated on first load');
 
             fs.writeFileSync(overviewFailure, '');
-            await page.goto(overviewUrl);
+            await page.goto(overviewUrl + '?tab=transactions');
             fs.writeFileSync(overviewFailure, section);
             await page.locator('#btn-apply-filters').click();
             await page.waitForFunction(target => document.querySelector(target).textContent.trim() === 'Unavailable', selector);
@@ -107,8 +107,9 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
         }));
         assert.ok(filterBounds.every(rect => Math.abs(rect.top - filterBounds[0].top) <= 1 && rect.width > 100), 'Search, period and Cashier share one desktop filter row');
         await page.getByRole('button', {name: 'View details', exact: true}).first().click();
-        assert.ok((await page.locator('#tx-detail-fields').innerText()).includes('GCash Service Cash'), 'View details retains cash movements');
-        assert.ok((await page.locator('#tx-detail-fields').innerText()).includes('GCash App Balance'), 'View details retains wallet movements');
+        const fields = await page.locator('#tx-detail-fields dt').allTextContents();
+        assert.ok(fields.includes('Net change in Service Cash'), 'View details retains cash movements');
+        assert.ok(fields.includes('Net change in GCash Wallet'), 'View details retains wallet movements');
         await page.locator('#txDetailModal [data-close-dialog]').click();
         for (const width of [1440, 768, 390]) {
             await page.setViewportSize({width, height: 900});

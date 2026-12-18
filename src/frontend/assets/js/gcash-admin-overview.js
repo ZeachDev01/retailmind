@@ -50,8 +50,69 @@
     }
 
     const tabs = [...workspace.querySelectorAll('.gcash-section-nav [role="tab"]')];
-    function selectTab(tab, focus = false) {
+    let tabRequest;
+    window.addEventListener('retailmind:navigationstart', () => tabRequest?.abort());
+
+    function tabURL(target, resetScope) {
+        const url = new URL(location.href);
+        url.searchParams.set('tab', target.slice(4));
+        if (resetScope) {
+            url.searchParams.delete('session_id');
+            url.searchParams.delete('movement_scope');
+        }
+        return url;
+    }
+
+    // Keep the current panel in place until the server-rendered records are ready.
+    async function loadTab(tab, target, url) {
+        const request = new AbortController();
+        tabRequest = request;
+        tab.setAttribute('aria-busy', 'true');
+        try {
+            const response = await fetch(url, {signal: request.signal, cache: 'no-store'});
+            if (response.redirected) {
+                window.location.assign(response.url);
+                return false;
+            }
+            if (!response.ok) throw new Error('Tab unavailable');
+            const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+            if (request.signal.aborted || !workspace.isConnected) return false;
+            const incoming = html.querySelector('#' + target + ':not([hidden])');
+            if (!incoming) throw new Error('Missing tab content');
+            incoming.hidden = true;
+            document.getElementById(target).replaceWith(incoming);
+            if (target === 'tab-sessions') placeClosingChecks();
+            else filterMovementSessions();
+            // Report filters can change independently while the tab is loading.
+            html.getElementById('tab-transactions')?.remove();
+            swapFragments(html);
+            return true;
+        } catch {
+            if (!request.signal.aborted) document.getElementById('gcash-tab-error').hidden = false;
+            return false;
+        } finally {
+            if (tabRequest === request) {
+                tabRequest = null;
+                tab.removeAttribute('aria-busy');
+            }
+        }
+    }
+
+    async function selectTab(tab, focus = false) {
+        tabRequest?.abort();
+        workspace.querySelector('.gcash-tab[aria-busy]')?.removeAttribute('aria-busy');
+        document.getElementById('gcash-tab-error').hidden = true;
         const target = tab.getAttribute('aria-controls');
+        if (focus) {
+            tab.focus({preventScroll: true});
+            tab.scrollIntoView({block: 'nearest', inline: 'nearest'});
+        }
+        if (focus && tab.getAttribute('aria-selected') === 'true') return true;
+        const resetScope = focus && target === 'tab-money' && document.getElementById(target).dataset.loaded !== 'true';
+        if (focus && (target === 'tab-money' || target === 'tab-sessions')) {
+            if (!await loadTab(tab, target, tabURL(target, resetScope))) return false;
+        }
+        const url = tabURL(target, resetScope);
         tabs.forEach(item => {
             const selected = item === tab;
             item.setAttribute('aria-selected', String(selected));
@@ -59,21 +120,10 @@
             item.tabIndex = selected ? 0 : -1;
             document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
         });
-        tab.parentElement.scrollLeft += tab.getBoundingClientRect().left - tab.parentElement.getBoundingClientRect().left;
-        const url = new URL(location.href);
-        url.searchParams.set('tab', tab.getAttribute('aria-controls').replace('tab-', ''));
-        if (target === 'tab-money' && document.getElementById(target).dataset.loaded !== 'true' && focus) {
-            url.searchParams.delete('session_id');
-            url.searchParams.delete('movement_scope');
-        }
         history.replaceState(null, '', url);
         const tabInput = document.querySelector('#gcash-admin-filter-form [name="tab"]');
         if (tabInput) tabInput.value = url.searchParams.get('tab');
-        if (focus) {
-            tab.focus({preventScroll: true});
-            tab.scrollIntoView({block: 'nearest', inline: 'nearest'});
-        }
-        if ((target === 'tab-money' || target === 'tab-sessions') && focus) window.location.assign(url);
+        return true;
     }
     tabs.forEach((tab, index) => {
         tab.addEventListener('click', () => {
@@ -88,29 +138,13 @@
     });
     selectTab(tabs.find(tab => tab.getAttribute('aria-selected') === 'true'));
 
-    // Browser scroll restoration runs after initialization on reload.
-    const alignSelectedTab = () => {
-        const tab = tabs.find(item => item.getAttribute('aria-selected') === 'true');
-        requestAnimationFrame(() => {
-            tab.parentElement.scrollLeft += tab.getBoundingClientRect().left - tab.parentElement.getBoundingClientRect().left;
-        });
-    };
-    window.addEventListener('pageshow', alignSelectedTab);
-    window.addEventListener('resize', alignSelectedTab);
-
-    function openReview(key) {
+    async function openReview(key) {
         if (key !== 'unresolved' && key !== 'reconciliation') {
             selectTab(document.getElementById('gcash-tab-' + key), true);
             return;
         }
         const parent = key === 'unresolved' ? 'overview' : 'sessions';
-        if (parent === 'sessions' && !workspace.querySelector('.gcash-session-history')) {
-            const url = new URL(location.href);
-            url.searchParams.set('tab', key);
-            window.location.assign(url);
-            return;
-        }
-        selectTab(document.getElementById('gcash-tab-' + parent));
+        if (!await selectTab(document.getElementById('gcash-tab-' + parent), parent === 'sessions')) return;
         document.getElementById('tab-' + key).showModal();
         const url = new URL(location.href);
         url.searchParams.set('tab', key);
@@ -128,8 +162,10 @@
             trigger.focus({preventScroll: true});
         });
     });
-    const sessionHeader = workspace.querySelector('.gcash-session-history .pos-panel-header');
-    if (sessionHeader) sessionHeader.append(document.getElementById('gcash-tab-reconciliation'));
+    function placeClosingChecks() {
+        workspace.querySelector('.gcash-session-history .pos-panel-header')?.append(document.getElementById('gcash-tab-reconciliation'));
+    }
+    placeClosingChecks();
     workspace.addEventListener('click', event => {
         const review = event.target.closest('[data-review-tab]');
         if (review) openReview(review.dataset.reviewTab);
@@ -143,9 +179,9 @@
         }
     });
 
-    const movementCashier = document.getElementById('gcash-money-cashier');
-    const movementSession = document.getElementById('gcash-money-session');
     function filterMovementSessions() {
+        const movementCashier = document.getElementById('gcash-money-cashier');
+        const movementSession = document.getElementById('gcash-money-session');
         for (const option of movementSession.options) {
             const excluded = !!option.value && !!movementCashier.value && option.dataset.cashier !== movementCashier.value;
             option.hidden = excluded;
@@ -153,8 +189,21 @@
             if (excluded && option.selected) movementSession.value = '';
         }
     }
-    movementCashier.addEventListener('change', filterMovementSessions);
+    workspace.addEventListener('change', event => {
+        if (event.target.id === 'gcash-money-cashier') filterMovementSessions();
+    });
     filterMovementSessions();
+
+    // Reuse the column headings when rows stack on narrow screens.
+    function labelRecords() {
+        for (const table of workspace.querySelectorAll('.gcash-table-wrap table')) {
+            const headings = [...table.tHead.rows[0].cells].map(cell => cell.textContent.trim());
+            for (const cell of table.querySelectorAll('tbody tr > :not([colspan], [data-label])')) {
+                cell.dataset.label = headings[cell.cellIndex];
+            }
+        }
+    }
+    labelRecords();
 
     function swapFragments(html) {
         for (const incoming of html.querySelectorAll('[data-fragment]')) {
@@ -173,6 +222,7 @@
                 live.replaceWith(replacement);
             }
         }
+        labelRecords();
     }
 
     function markReviewsUnavailable() {

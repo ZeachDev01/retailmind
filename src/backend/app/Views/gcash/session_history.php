@@ -23,7 +23,10 @@ use App\Support\OperatorAlert;
     ?>
     <section class="<?= $admin ? 'gcash-overview-section' : 'pos-panel gcash-history' ?> gcash-session-history" aria-labelledby="gcash-session-history-title">
         <div class="pos-panel-header gcash-panel-header">
-            <div class="pos-panel-title"><h2 id="gcash-session-history-title"><?= $escape($title) ?></h2></div>
+            <div class="pos-panel-title">
+                <?php if ($admin): ?><i class="bi bi-clock-history gcash-panel-icon" aria-hidden="true"></i><?php endif; ?>
+                <h2 id="gcash-session-history-title"><?= $escape($title) ?></h2>
+            </div>
         </div>
         <?php if ($error !== ''): ?>
             <p class="gcash-history-status" role="alert"><?= $escape($error) ?> <a href="<?= $escape($path . '?tab=sessions') ?>">Reload sessions</a></p>
@@ -88,7 +91,7 @@ use App\Support\OperatorAlert;
                             $opened = explode(' · ', PhilippineTime::format($row['opened_at']));
                             $closed = explode(' · ', PhilippineTime::format($row['closed_at']));
                         ?>
-                            <tr data-session-id="<?= (int)$row['session_id'] ?>">
+                            <tr data-session-id="<?= (int)$row['session_id'] ?>" data-status="<?= $escape($row['status']) ?>">
                                 <th scope="row">#<?= (int)$row['session_id'] ?><small><?= $row['status'] === 'open' ? 'Open' : 'Closed' ?></small></th>
                                 <?php if ($admin): ?><td><?= $escape($row['cashier_name']) ?></td><?php endif; ?>
                                 <td><?= $escape($row['wallet_number'] ?: 'Not recorded') ?></td>
@@ -102,7 +105,15 @@ use App\Support\OperatorAlert;
                                 <td class="gcash-session-amount"><?= $money($row['closing_wallet_balance']) ?></td>
                             </tr>
                         <?php endforeach; ?>
-                        <?php if (!$rows): ?><tr><td colspan="<?= $admin ? 9 : 8 ?>"><?= $admin ? 'No GCash sessions match these filters.' : 'You have no GCash sessions yet.' ?></td></tr><?php endif; ?>
+                        <?php if (!$rows && $admin): ?>
+                            <tr><td colspan="9" class="gcash-empty-cell"><div class="gcash-empty-state">
+                                <i class="bi bi-clock-history" aria-hidden="true"></i>
+                                <h3>No GCash sessions match these filters.</h3>
+                                <p>Try a different cashier, status or date range.</p>
+                            </div></td></tr>
+                        <?php elseif (!$rows): ?>
+                            <tr><td colspan="8">You have no GCash sessions yet.</td></tr>
+                        <?php endif; ?>
                     </tbody>
                 </table>
             </div>
