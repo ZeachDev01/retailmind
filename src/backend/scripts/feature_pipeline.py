@@ -1,4 +1,7 @@
 """One cutoff-aware feature contract for observed daily demand (#365, #366)."""
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
@@ -15,7 +18,9 @@ FEATURE_COLUMNS = [
     "rolling_mean_7", "rolling_std_7", "rolling_mean_28", "rolling_std_28",
     "day_of_week", "day_of_month", "month", "is_weekend",
 ]
-MODEL_PARAMETERS = {"n_estimators": 15, "max_depth": 8, "random_state": 42}
+
+with (Path(__file__).resolve().parents[1] / "config" / "forecast_model_defaults.json").open(encoding="utf-8") as handle:
+    DEFAULT_MODEL_PARAMETERS = json.load(handle)
 
 
 def normalize_history(df):
@@ -273,7 +278,7 @@ def build_training_rows(df, cutoff_date):
     return pd.concat(rows, ignore_index=True)
 
 
-def _fit_model(rows, parameters=MODEL_PARAMETERS):
+def _fit_model(rows, parameters=DEFAULT_MODEL_PARAMETERS):
     model = make_pipeline(
         ColumnTransformer([('product', OneHotEncoder(), ['product_id'])], remainder='passthrough'),
         RandomForestRegressor(**parameters),
@@ -281,7 +286,7 @@ def _fit_model(rows, parameters=MODEL_PARAMETERS):
     return model.fit(rows[FEATURE_COLUMNS], rows.units_sold)
 
 
-def train_and_evaluate(df, report_progress=None, parameters=MODEL_PARAMETERS):
+def train_and_evaluate(df, report_progress=None, parameters=DEFAULT_MODEL_PARAMETERS):
     """
     Three rolling 28-day holdouts; score per-product 7/14/28-day totals (#365, #366).
     Evaluates complete usable Product/horizon totals after worker's nonnegative daily rounding.

@@ -255,6 +255,7 @@ class StoreCandidateEvaluationTests(unittest.TestCase):
         artifact = train_and_evaluate(df)
 
         meta = artifact["metadata"]
+        self.assertEqual(meta["parameters"], {"n_estimators": 15, "max_depth": 8, "random_state": 42})
         self.assertIn(1, meta["included_products"])
         self.assertEqual(len(meta["excluded_products"]), 0)
         self.assertEqual(len(meta["folds"]), 3)

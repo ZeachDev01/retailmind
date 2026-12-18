@@ -1,0 +1,5 @@
+{
+    "n_estimators": 15,
+    "max_depth": 8,
+    "random_state": 42
+}

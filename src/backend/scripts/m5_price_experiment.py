@@ -21,7 +21,7 @@ from sklearn.preprocessing import OneHotEncoder
 from feature_pipeline import (
     FEATURE_COLUMNS,
     FEATURE_VERSION,
-    MODEL_PARAMETERS,
+    DEFAULT_MODEL_PARAMETERS,
     normalize_history,
 )
 from ml_cv import rolling_origin_split
@@ -190,11 +190,11 @@ def build_candidate_price_feature_matrix(
 
 def fit_model_pipeline(rows: pd.DataFrame, feature_columns: List[str]) -> Any:
     """
-    Fits a Random Forest model on the specified feature columns using identical MODEL_PARAMETERS.
+    Fits a Random Forest model on the specified feature columns using identical DEFAULT_MODEL_PARAMETERS.
     """
     model = make_pipeline(
         ColumnTransformer([("product", OneHotEncoder(handle_unknown="ignore"), ["product_id"])], remainder="passthrough"),
-        RandomForestRegressor(**MODEL_PARAMETERS),
+        RandomForestRegressor(**DEFAULT_MODEL_PARAMETERS),
     )
     return model.fit(rows[feature_columns], rows["units_sold"])
 
@@ -604,7 +604,7 @@ def main() -> None:
         **metadata,
         **evaluation,
         "feature_version": FEATURE_VERSION,
-        "parameters": MODEL_PARAMETERS,
+        "parameters": DEFAULT_MODEL_PARAMETERS,
         "software": {
             "python": platform.python_version(),
             "numpy": np.__version__,

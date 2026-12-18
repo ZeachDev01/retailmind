@@ -20,7 +20,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from m5_sales_experiment import SOURCE_URL as M5_SOURCE_URL, SOURCE_REVISION as M5_SOURCE_REVISION
-from feature_pipeline import (FEATURE_COLUMNS, FEATURE_VERSION, MODEL_PARAMETERS, build_feature_matrix,
+from feature_pipeline import (FEATURE_COLUMNS, FEATURE_VERSION, DEFAULT_MODEL_PARAMETERS, build_feature_matrix,
                               history_at, normalize_history, train_and_evaluate)
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -422,7 +422,7 @@ def run_model_retraining(conn, cursor, job_id, track_progress=False):
     context = dataset_context(cursor)
     data = load_history(cursor, context, training=True)
     report_progress(1)
-    parameters = MODEL_PARAMETERS.copy()
+    parameters = DEFAULT_MODEL_PARAMETERS.copy()
     cursor.execute("SELECT setting_key, setting_value FROM platform_settings WHERE setting_key IN ('ml_n_estimators', 'ml_max_depth')")
     for row in cursor.fetchall():
         name = row['setting_key'][3:]

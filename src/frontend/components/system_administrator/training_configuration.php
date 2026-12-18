@@ -33,7 +33,11 @@ $fieldGroups = [
         'description' => 'WAPE measures prediction error: lower is better. Each horizon must meet its limit and strictly beat repeating last week’s sales. Missing evidence blocks qualification.',
     ],
 ];
-$forestDefaults = ['ml_n_estimators' => '15', 'ml_max_depth' => '8'];
+$modelDefaults = json_decode(file_get_contents(__DIR__ . '/../../../backend/config/forecast_model_defaults.json'), true, 512, JSON_THROW_ON_ERROR);
+$forestDefaults = [
+    'ml_n_estimators' => (string)$modelDefaults['n_estimators'],
+    'ml_max_depth' => (string)$modelDefaults['max_depth'],
+];
 $definitions = [
     'ml_n_estimators' => [
         'label' => 'Number of trees',
@@ -348,7 +352,7 @@ $styleVersion = is_file($stylePath) ? (string)filemtime($stylePath) : '1';
             <div class="ml-guide-row" role="region" aria-label="Effective model recipe">
                 <div class="ml-setting-heading">
                     <h3>Model recipe</h3>
-                    <?php forecast_help('model-recipe-help', sprintf('Random Forest uses %d trees, maximum depth %d, random seed 42. The seed keeps training repeatable with the same inputs. Forecast horizons are 7, 14 and 28 days.', $forest['ml_n_estimators'], $forest['ml_max_depth']), 'About the model recipe'); ?>
+                    <?php forecast_help('model-recipe-help', sprintf('Random Forest uses %d trees, maximum depth %d, random seed %d. The seed keeps training repeatable with the same inputs. Forecast horizons are 7, 14 and 28 days.', $forest['ml_n_estimators'], $forest['ml_max_depth'], $modelDefaults['random_state']), 'About the model recipe'); ?>
                 </div>
                 <span>Random Forest · <?= (int)$forest['ml_n_estimators'] ?> trees · depth <?= (int)$forest['ml_max_depth'] ?></span>
             </div>

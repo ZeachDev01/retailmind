@@ -10,7 +10,7 @@ import pandas as pd
 import sklearn
 
 from feature_pipeline import (
-    FEATURE_COLUMNS, FEATURE_VERSION, MODEL_PARAMETERS, _fit_model,
+    FEATURE_COLUMNS, FEATURE_VERSION, DEFAULT_MODEL_PARAMETERS, _fit_model,
     build_feature_matrix, build_training_rows, extract_training_targets, normalize_history,
 )
 from ml_cv import rolling_origin_split
@@ -190,7 +190,7 @@ def main():
     history, metadata = prepare_history(raw, args.products)
     daily, scores, evaluation = evaluate(history)
     report = {**metadata, **evaluation, "feature_version": FEATURE_VERSION,
-              "parameters": MODEL_PARAMETERS, "features": FEATURE_COLUMNS,
+              "parameters": DEFAULT_MODEL_PARAMETERS, "features": FEATURE_COLUMNS,
               "runtime": args.runtime,
               "software": {"python": platform.python_version(), "numpy": np.__version__,
                            "pandas": pd.__version__, "scikit_learn": sklearn.__version__}}
