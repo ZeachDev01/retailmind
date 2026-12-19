@@ -227,7 +227,7 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
                         <div class="value <?= ($activePeriodData['total'] ?? 0) < 0 ? 'is-negative' : '' ?>" id="net-sales-card-value"><?= $escape($formatFinancial($activePeriodData['total'] ?? null)) ?></div>
                     </article>
                     <article class="net-sales-summary-card">
-                        <div class="label">Product Cost:</div>
+                        <div class="label">Product Cost</div>
                         <div class="value"><?= $escape($formatProfit($costTotal, $profitStatus)) ?></div>
                     </article>
                     <article class="net-sales-summary-card card-gross-profit <?= $profitStatus === 'recorded' && $profitTotal > 0 ? 'is-positive-complete' : '' ?>">
@@ -236,7 +236,7 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
                         <?php if ($profitStatus === 'recorded' && $profitMargin !== null && ($activePeriodData['total'] ?? 0) > 0): ?><div class="profit-margin">Margin: <?= number_format($profitMargin, 1) ?>%</div><?php endif; ?>
                     </article>
                 </div>
-                    <?php if ($profitStatus === 'incomplete'): ?><p role="status" class="profit-incomplete-explanation" id="profit-incomplete-explanation"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> <span><?= (int)($activeProfitData['affected_lines_count'] ?? 0) ?> affected sold line<?= ($activeProfitData['affected_lines_count'] ?? 0) === 1 ? '' : 's' ?> missing cost. Complete product cost and Gross Profit totals are unavailable.</span></p><?php elseif ($profitStatus === 'estimated'): ?><p class="profit-status-note"><i class="bi bi-info-circle" aria-hidden="true"></i> Costs estimated · Margin withheld. Estimated intervals are identified in the breakdown.</p><?php elseif ($profitStatus === 'unavailable'): ?><p role="status" class="profit-status-note"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Product costs and Gross Profit could not be loaded. Refresh to try again.</p><?php endif; ?>
+                <?php if ($profitStatus === 'incomplete'): ?><p role="status" class="profit-incomplete-explanation" id="profit-incomplete-explanation"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> <span><?= (int)($activeProfitData['affected_lines_count'] ?? 0) ?> affected sold line<?= ($activeProfitData['affected_lines_count'] ?? 0) === 1 ? '' : 's' ?> missing cost. Complete product cost and Gross Profit totals are unavailable.</span></p><?php elseif ($profitStatus === 'estimated'): ?><p class="profit-status-note"><i class="bi bi-info-circle" aria-hidden="true"></i> Costs estimated · Margin withheld. Estimated intervals are identified in the breakdown.</p><?php elseif ($profitStatus === 'unavailable'): ?><p role="status" class="profit-status-note"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Product costs and Gross Profit could not be loaded. Refresh to try again.</p><?php endif; ?>
                 <?php if (!$hasNetSales): ?>
                     <p role="status">Sales unavailable. Refresh to try again.</p>
                 <?php elseif (!($activePeriodData['has_activity'] ?? false)): ?>
@@ -250,7 +250,7 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
                     <div class="chart-group"><h3>Gross Profit Trend</h3>
                     <div class="net-sales-chart-wrapper"><canvas id="gross-profit-chart" role="img" aria-label="Gross Profit in Philippine pesos. Exact values and cost status in View detailed breakdown."></canvas></div></div>
                 </div>
-                <details class="profit-return-help"><summary>How profit is calculated</summary><div class="return-help-drawer"><p><strong>Gross Sales:</strong> Sales before discounts and refunds.</p><p><strong>Net Sales:</strong> Gross Sales minus discounts and cash refunds.</p><p><strong>Gross Profit:</strong> Net Sales minus product cost, adjusted for returns. Gross Profit excludes operating expenses (Rent, wages, electricity).</p><p><strong>Restockable returns:</strong> Reverse Net Sales and Product Cost.</p><p><strong>Unsaleable returns:</strong> Reverse Net Sales; product cost remains an inventory loss.</p></div></details>
+                <details class="profit-return-help"><summary>How profit is calculated</summary><div class="return-help-drawer"><p><strong>Gross Sales:</strong> Sales before discounts and refunds.</p><p><strong>Net Sales:</strong> Gross Sales minus discounts and cash refunds.</p><p><strong>Product Cost:</strong> Cost of the items sold, adjusted for returns.</p><p><strong>Gross Profit:</strong> Net Sales minus product cost, adjusted for returns. Gross Profit excludes operating expenses (Rent, wages, electricity).</p><p><strong>Restockable returns:</strong> Reverse Net Sales and Product Cost.</p><p><strong>Unsaleable returns:</strong> Reverse Net Sales; product cost remains an inventory loss.</p></div></details>
                 <?php $periodLabels = ['today' => 'Today', 'week' => 'This Week', 'month' => 'This Month']; ?>
                 <details id="financial-breakdown" class="financial-breakdown"><summary>View detailed breakdown</summary><div class="breakdown-meta"><div class="breakdown-meta-row"><span class="period-badge ongoing"><?= $escape($periodLabels[$selectedPeriod] ?? 'Period') ?></span><p class="section-description" id="financial-period-dates"><?= $escape($periodFrom ?? 'Unavailable') ?> – <?= $escape($periodTo ?? 'Unavailable') ?> · Ongoing through <?= $escape($formatDate($dashboard['net_sales']['as_of'] ?? null)) ?> Philippine time</p></div><div class="breakdown-deductions"><span>Discounts: <strong><?= $escape($formatFinancial($activePeriodData['total_discounts'] ?? null)) ?></strong></span><span>Refunds: <strong><?= $escape($formatFinancial($activePeriodData['refunds_total'] ?? null)) ?></strong></span></div></div>
                     <div class="table-wrap u-table-flat net-sales-table-wrap" role="region" aria-label="Sales and profit breakdown" tabindex="0"><table class="net-sales-table" data-no-smart-table><caption><?= $selectedPeriod === 'today' ? 'Hourly' : 'Daily' ?> amounts in Philippine pesos · Philippine time</caption><thead><tr><th scope="col"><?= $selectedPeriod === 'today' ? 'Hour' : 'Date' ?></th><th scope="col">Gross Sales</th><th scope="col">Discounts</th><th scope="col">Refunds</th><th scope="col">Net Sales</th><th scope="col">Product Cost</th><th scope="col">Gross Profit</th><th scope="col">Cost status</th></tr></thead><tbody>
@@ -294,8 +294,12 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
         const historyPoints = <?= json_encode($history['points'] ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
         const formatPeso = value => value === null ? 'Unavailable' : (value < 0 ? '-₱' : '₱') + Math.abs(value).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         const styles = getComputedStyle(document.body);
-        const textColor = styles.getPropertyValue('--muted').trim() || '#334155';
-        const colors = {gross: textColor, net: styles.getPropertyValue('--primary').trim() || '#2563eb', profit: styles.getPropertyValue('--theme-success-text').trim() || '#166534'};
+        const textColor = () => styles.getPropertyValue('--muted').trim() || '#334155';
+        const colors = {
+            gross: textColor,
+            net: () => styles.getPropertyValue('--primary').trim() || '#2563eb',
+            profit: () => styles.getPropertyValue('--theme-success-text').trim() || '#166534'
+        };
         const showChartFallback = () => {
             document.querySelectorAll('.chart-unavailable').forEach(note => note.hidden = false);
             document.querySelectorAll('.net-sales-chart-wrapper').forEach(wrapper => wrapper.hidden = true);
@@ -305,18 +309,25 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
         } else {
             const isMobile = window.innerWidth < 640;
             const series = (label, values, color) => ({label, data: values, backgroundColor: color, borderColor: color, borderWidth: 2, pointRadius: isMobile ? 2 : 3, pointHitRadius: isMobile ? 24 : 18, tension: 0, normalized: true});
-            const graph = (id, type, points, datasets, axisTitle) => new Chart(document.getElementById(id), {
+            const graphs = [];
+            const graph = (id, type, points, datasets, axisTitle) => graphs.push(new Chart(document.getElementById(id), {
                 type, data: {labels: points.map(point => point.label || point.date), datasets},
                 options: {
                     datasets: {bar: {borderRadius: 4, maxBarThickness: 36}},
                     responsive: true, maintainAspectRatio: false, spanGaps: false,
                     animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : {duration: 250}, resizeDelay: 50,
                     interaction: {mode: 'index', intersect: false},
-                    plugins: {legend: {align: 'start', labels: {color: textColor, usePointStyle: true, boxHeight: 8, padding: 16}}, tooltip: {callbacks: {
+                    plugins: {legend: {align: 'start', labels: {color: textColor(), usePointStyle: true, boxHeight: 8, padding: 16}}, tooltip: {callbacks: {
                         label: context => context.dataset.label + ': ' + formatPeso(context.raw),
                         afterBody: items => {const status = points[items[0]?.dataIndex]?.status; return status ? 'Cost status: ' + status : '';}
                     }}},
-                    scales: {x: {ticks: {color: textColor, maxTicksLimit: isMobile ? 4 : 7, maxRotation: 0}, grid: {display: false}, title: {display: true, text: axisTitle, color: textColor}}, y: {beginAtZero: true, grid: {color: styles.getPropertyValue('--border').trim()}, ticks: {color: textColor, maxTicksLimit: 6, callback: value => formatPeso(value).replace(/\.00$/, '')}}}
+                    scales: {x: {ticks: {color: textColor, maxTicksLimit: isMobile ? 4 : 7, maxRotation: 0}, grid: {display: false}, title: {display: true, text: axisTitle, color: textColor}}, y: {beginAtZero: true, grid: {color: () => styles.getPropertyValue('--border').trim()}, ticks: {color: textColor, maxTicksLimit: 6, callback: value => formatPeso(value).replace(/\.00$/, '')}}}
+                }
+            }));
+            window.addEventListener('retailmind:themechange', () => {
+                for (const chart of graphs) {
+                    chart.options.plugins.legend.labels.color = textColor();
+                    chart.update('none');
                 }
             });
             try {

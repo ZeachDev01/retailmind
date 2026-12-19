@@ -63,7 +63,8 @@ function render(period, data = payload) {
         const panelTops = () => page.locator('.operations-grid > section').evaluateAll(
             panels => panels.map(panel => panel.getBoundingClientRect().top)
         );
-        const shiftsFit = () => page.locator('#open-cashier-shifts .table-wrap').evaluate(el => el.scrollWidth <= el.clientWidth);
+        const shiftsFit = () => page.locator('#open-cashier-shifts .shift-list').evaluate(el => el.scrollWidth <= el.clientWidth);
+        assert.match(await page.getByRole('link', {name: 'View shift report for Test Cashier'}).getAttribute('href'), /shift_report\.php\?shift_id=1$/);
         assert(await shiftsFit(), 'Desktop shift reports fit the panel');
         const [alerts, shifts] = await panelTops();
         assert.equal(alerts, shifts, 'Desktop shows alerts and shifts side by side');
@@ -98,6 +99,13 @@ function render(period, data = payload) {
         assert(mobileAlerts < mobileShifts, 'Mobile shows alerts before shifts');
         await page.screenshot({path: path.join(root, 'output/playwright/dashboard-274/mobile.png'), fullPage: true});
         if (process.env.CHART_JS_PATH) {
+            const palette = await page.evaluate(() => {
+                document.documentElement.dataset.theme = 'dark';
+                window.dispatchEvent(new Event('retailmind:themechange'));
+                const chart = window.testCharts['net-sales-hourly-chart'];
+                return [chart.options.plugins.legend.labels.color, getComputedStyle(document.body).getPropertyValue('--muted').trim()];
+            });
+            assert.equal(palette[0], palette[1], 'Chart labels follow the current theme');
             const chart = page.locator('#net-sales-hourly-chart');
             await chart.scrollIntoViewIfNeeded();
             const target = await page.evaluate(() => {const point = window.testCharts['net-sales-hourly-chart'].getDatasetMeta(0).data[0]; return {x: point.x, y: point.y + 5};});
