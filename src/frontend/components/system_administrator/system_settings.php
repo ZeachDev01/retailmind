@@ -592,12 +592,11 @@ if (!isset($platformSections[$activePlatformSection])) $activePlatformSection = 
 </script>
 <script>
 (() => {
-    document.addEventListener('DOMContentLoaded', () => {
-        if (window.innerWidth > 900 && !document.body.classList.contains('sidebar-collapsed')) {
-            document.getElementById('sidebarBrandToggle')?.click();
-        }
-        document.querySelector('.platform-settings-nav a[aria-current="page"]')?.addEventListener('click', event => event.preventDefault());
-    });
+    // Only collapse on in-app navigation. A reload keeps the user's saved width.
+    if (document.currentScript.hasAttribute('data-rm-page') && window.innerWidth > 900 && !document.body.classList.contains('sidebar-collapsed')) {
+        document.getElementById('sidebarBrandToggle')?.click();
+    }
+    document.querySelector('.platform-settings-nav a[aria-current="page"]')?.addEventListener('click', event => event.preventDefault());
 })();
 </script>
 <script>

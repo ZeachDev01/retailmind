@@ -9,20 +9,22 @@ $shiftEscape = static fn(mixed $value): string => htmlspecialchars((string)$valu
 <?php elseif ($openShifts === []): ?>
     <p role="status">No open cashier shifts.</p>
 <?php else: ?>
-    <div class="table-wrap" role="region" aria-label="Open cashier shifts" tabindex="0">
-        <table data-no-smart-table data-no-ghost-rows>
-            <thead><tr><th scope="col">Counter</th><th scope="col">Cashier</th><th scope="col">Opened (Philippine time)</th><th scope="col">Status</th><th scope="col">Report</th></tr></thead>
-            <tbody>
-            <?php foreach ($openShifts as $openShift): ?>
-                <tr>
-                    <td data-label="Counter"><?= $shiftEscape($openShift['register_name'] ?? 'Unassigned counter') ?></td>
-                    <td data-label="Cashier"><?= $shiftEscape($openShift['display_name']) ?></td>
-                    <td data-label="Opened (Philippine time)"><time datetime="<?= $shiftEscape((new DateTimeImmutable($openShift['opened_at'], new DateTimeZone('Asia/Manila')))->format(DATE_ATOM)) ?>"><?= $shiftEscape((new DateTimeImmutable($openShift['opened_at']))->format('M j, Y g:i A')) ?></time></td>
-                    <td data-label="Status"><span class="tag <?= empty($openShift['locked_at']) ? 'tag-success' : 'tag-warning' ?>"><?= empty($openShift['locked_at']) ? 'Open' : 'Locked' ?></span></td>
-                    <td><a class="btn btn-small" href="<?= $shiftEscape(app_url('components/administrator/shift_report.php?shift_id=' . (int)$openShift['shift_id'])) ?>" aria-label="View shift report for <?= $shiftEscape($openShift['display_name']) ?>">View report</a></td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
+    <ul class="shift-list">
+        <?php foreach ($openShifts as $openShift):
+            $opened = new DateTimeImmutable($openShift['opened_at'], new DateTimeZone('Asia/Manila'));
+        ?>
+            <li>
+                <div class="shift-cashier">
+                    <strong><?= $shiftEscape($openShift['display_name']) ?></strong>
+                    <span><i class="bi bi-display" aria-hidden="true"></i> <?= $shiftEscape($openShift['register_name'] ?? 'Unassigned counter') ?></span>
+                </div>
+                <div class="shift-opened">
+                    <span>Opened <span class="visually-hidden">(Philippine time)</span></span>
+                    <time datetime="<?= $shiftEscape($opened->format(DATE_ATOM)) ?>"><?= $shiftEscape($opened->format('M j, Y g:i A')) ?></time>
+                </div>
+                <span class="tag <?= empty($openShift['locked_at']) ? 'tag-success' : 'tag-warning' ?>"><?= empty($openShift['locked_at']) ? 'Open' : 'Locked' ?></span>
+                <a href="<?= $shiftEscape(app_url('components/administrator/shift_report.php?shift_id=' . (int)$openShift['shift_id'])) ?>" aria-label="View shift report for <?= $shiftEscape($openShift['display_name']) ?>">View report <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+            </li>
+        <?php endforeach; ?>
+    </ul>
 <?php endif; ?>

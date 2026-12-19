@@ -10,10 +10,13 @@ const path = require('node:path');
     assert.equal(rendered.status, 0, rendered.stderr);
     const scriptUrl = rendered.stdout.match(/src="([^"]+)"/)[1];
     assert.match(scriptUrl, /\/assets\/js\/ui\.js\?v=\d+$/);
-    const nav = source.slice(source.indexOf('<nav class="sidebar-account-menu"'), source.indexOf('<div class="global-topbar"')).replace(/<\?php[\s\S]*?\?>|<\?=[\s\S]*?\?>/g, '');
+    const nav = source.slice(source.indexOf('<nav class="sidebar-account-menu"'), source.indexOf('<div class="global-topbar"'))
+        .replace("<?= sidebar_icon('expand', 'bi-arrows-fullscreen') ?>", '<img class="navigation-icon" src="/assets/img/navigation/expand.svg" alt="">')
+        .replace(/<\?php[\s\S]*?\?>|<\?=[\s\S]*?\?>/g, '');
     const styles = ['global','forms','utilities','sidebar','dashboard','tables','modals','products','responsive','theme'].map(name => fs.readFileSync('src/frontend/assets/css/'+name+'.css','utf8')).join('');
     const ui = fs.readFileSync('src/frontend/assets/js/ui.js','utf8');
-    const sidebarScript = source.slice(source.lastIndexOf('<script>'));
+    const sidebarScript = [...source.matchAll(/<script>[\s\S]*?<\/script>/g)]
+        .map(match => match[0]).filter(script => script.includes('sidebarPreference')).join('\n');
     const shell = '<div class="app-shell"><button id="menuToggle">Menu</button><div id="sidebarOverlay" class="sidebar-overlay"></div><aside id="appSidebar" class="sidebar"><a href="/next.php">Next page</a></aside><main class="main-content"><div style="height:1800px">Page content</div></main></div>';
     const browser = await chromium.launch({headless:true});
     try {
@@ -27,7 +30,7 @@ const path = require('node:path');
         const checkState = async (enabled) => {
             assert.equal(await page.locator('[data-fullscreen-toggle]').getAttribute('aria-pressed'), String(enabled));
             assert.equal(await page.locator('[data-fullscreen-toggle] span').textContent(), enabled ? 'Exit Full Screen' : 'Full Screen');
-            assert.equal(await page.locator('[data-fullscreen-toggle] i').getAttribute('class'), 'bi ' + (enabled ? 'bi-fullscreen-exit' : 'bi-arrows-fullscreen'));
+            assert.match(await page.locator('[data-fullscreen-toggle] img').getAttribute('src'), enabled ? /\/collapse\.svg$/ : /\/expand\.svg$/);
             assert.equal(await page.evaluate(() => document.documentElement.classList.contains('rm-app-fullscreen')), enabled);
             assert.equal(await page.evaluate(() => localStorage.getItem('retailmind_fullscreen')), enabled ? '1' : '0');
         };

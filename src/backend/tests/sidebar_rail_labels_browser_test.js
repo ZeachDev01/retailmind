@@ -77,7 +77,20 @@ const fixture = action => {
                         'Switching Store Configuration sections must not open a collapsed sidebar flyout');
                     assert.equal(await page.locator('.sidebar .dropbtn[aria-expanded="true"]').count(), 0);
                 }
+                await page.addInitScript(() => {
+                    requestAnimationFrame(function measure() {
+                        const rail = document.getElementById('appSidebar');
+                        if (!rail?.offsetWidth && document.readyState === 'loading') return requestAnimationFrame(measure);
+                        window.firstRailFrame = {
+                            width: rail?.getBoundingClientRect().width,
+                            flyout: !!rail?.querySelector('.dropdown.open .dropdown-content')?.offsetWidth,
+                        };
+                    });
+                });
                 await page.reload();
+                const firstFrame = await page.waitForFunction(() => window.firstRailFrame);
+                assert.deepEqual(await firstFrame.jsonValue(), {width: 78, flyout: false},
+                    'Reload paints the saved rail without flashing the expanded sidebar or active flyout');
                 assert.equal(await page.locator('.sidebar .dropdown.open').count(), 0, 'Reload keeps collapsed flyouts closed');
                 await page.screenshot({path: path.join(shots, 'admin-settings-closed.png')});
 
@@ -275,6 +288,16 @@ const fixture = action => {
             await page.waitForTimeout(260);
             assert(!(await page.locator('body').evaluate(node => node.classList.contains('sidebar-collapsed'))), role + ' expands');
             assert.equal(await page.locator('#rmSidebarTip').evaluate(node => getComputedStyle(node).opacity), '0', role + ' no tooltip when expanded');
+            if (role === 'super_admin') {
+                await page.getByRole('button', {name: 'Platform Administration'}).click();
+                await page.locator('.sidebar-nav a[href$="/system_settings.php"]').click();
+                await page.waitForFunction(() => document.body.classList.contains('platform-settings-page') &&
+                    document.body.classList.contains('sidebar-collapsed'));
+                await page.locator('#sidebarBrandToggle').click();
+                await page.reload();
+                assert.equal(await page.locator('#sidebarBrandToggle').getAttribute('aria-expanded'), 'true',
+                    'Reloading Platform Settings keeps the sidebar expanded when the user expanded it');
+            }
             assert.equal(errors.length, 0, role + ' page errors: ' + errors.join('; '));
             await context.close();
         }

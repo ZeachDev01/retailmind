@@ -37,7 +37,7 @@ $formatDate = static function (?string $value): string {
         return 'Not available';
     }
     try {
-        return (new DateTimeImmutable($value))->format('m-d-Y g:i A');
+        return (new DateTimeImmutable($value))->format('M j, Y g:i A');
     } catch (Throwable) {
         return 'Unavailable';
     }
@@ -115,17 +115,22 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
             <?php $recoveryKeyHref = app_url('components/administrator/database_backup.php') . '#recovery-key'; require __DIR__ . '/../backup/recovery_key_recommendation.php'; ?>
 
             <div class="operations-grid">
-                <section class="dashboard-section governance-queue store-attention-queue" id="store-attention-section" aria-labelledby="store-attention-title">
+                <section class="store-attention-queue" id="store-attention-section" aria-labelledby="store-attention-title">
                     <div class="section-header">
                         <div class="section-title-row">
                             <h2 id="store-attention-title">Needs attention</h2>
-                            <span class="decision-pill <?= $dashboard['state'] === 'error' || $attentionCount > 0 ? 'action' : 'ok' ?>"><?= $dashboard['state'] === 'error' ? 'Unavailable' : ($attentionCount > 0 ? $attentionCount . ' pending' : 'All clear') ?></span>
+                            <?php if ($dashboard['state'] !== 'error' && $attentionCount > 0): ?>
+                                <span class="decision-pill action"><?= $attentionCount ?> pending</span>
+                            <?php endif; ?>
                         </div>
                     </div>
                     <?php if ($dashboard['state'] === 'error'): ?>
                         <div class="dashboard-state dashboard-state-error" role="alert"><i class="bi bi-cloud-slash" aria-hidden="true"></i><div><strong>Store status unavailable</strong><p><?= $escape($dashboard['message']) ?></p></div><a class="btn btn-quiet" href="<?= $escape($rangeUrl) ?>">Try again</a></div>
                     <?php elseif (!$hasExceptions && !$hasGcash): ?>
-                        <div class="dashboard-state dashboard-state-empty" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i><div><strong>No action required</strong><p>No pending alerts for shifts, GCash or stock.</p></div></div>
+                        <div class="dashboard-state dashboard-state-empty" role="status">
+                            <i class="bi bi-check-circle" aria-hidden="true"></i>
+                            <div><strong>All clear</strong><p>No alerts need your review.</p></div>
+                        </div>
                     <?php else: ?>
                         <div class="attention-list" aria-live="polite">
                             <?php if ($hasGcash): ?>
@@ -183,14 +188,17 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
                             <h2 id="store-status-title">Store status</h2>
                         </div>
                     </div>
-                    <div class="card-grid store-operations-headlines">
+                    <div class="store-operations-headlines">
                         <?php foreach ($headlineOrder as $key => [$label, $icon, $destinations]): $item = $dashboard['headline'][$key] ?? null; if (!is_array($item)) continue; ?>
-                            <article class="stat-card with-icon status-<?= $escape($item['status']) ?>">
-                                <span class="stat-icon"><i class="bi <?= $escape($icon) ?>" aria-hidden="true"></i></span>
-                                <div class="label"><?= $escape($label) ?></div>
-                                <div class="value"><?= $escape($item['value']) ?></div>
-                                <div class="store-status-links"><?php foreach ($destinations as $linkLabel => $destination): ?><a href="<?= $escape(app_url($destination)) ?>" data-dashboard-action><?= $escape($linkLabel) ?></a><?php endforeach; ?></div>
-                            </article>
+                            <?php foreach ($destinations as $linkLabel => $destination): ?>
+                                <a href="<?= $escape(app_url($destination)) ?>" class="status-<?= $escape($item['status']) ?>" data-dashboard-action aria-label="<?= $escape($linkLabel) ?>" aria-describedby="status-<?= $escape($key) ?>">
+                                    <span id="status-<?= $escape($key) ?>">
+                                        <span class="status-label"><i class="bi <?= $escape($icon) ?>" aria-hidden="true"></i> <?= $escape($label) ?></span>
+                                        <strong><?= $escape($item['value']) ?></strong>
+                                    </span>
+                                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                                </a>
+                            <?php endforeach; ?>
                         <?php endforeach; ?>
                     </div>
                 </section>
@@ -200,8 +208,9 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
                 <div class="section-header">
                     <div class="section-title-row">
                         <h2 id="financial-title">Sales and Profit</h2>
+                        <a class="profit-report-link" id="viewProfitReportBtn" href="<?= $escape($profitReportUrl) ?>" data-dashboard-action><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i> View profit report</a>
                     </div>
-                    <form method="get" action="<?= $escape(app_url('components/administrator/dashboard.php')) ?>" class="period-controls" aria-label="Sales and profit period">
+                    <form method="get" action="<?= $escape(app_url('components/administrator/dashboard.php')) ?>" class="period-controls" role="group" aria-label="Sales and profit period">
                         <input type="hidden" name="range" value="30">
                         <?php foreach (['today' => 'Today', 'week' => 'This Week', 'month' => 'This Month'] as $period => $label): ?>
                             <button type="submit" name="period" value="<?= $period ?>" class="btn btn-quiet period-btn <?= $selectedPeriod === $period ? 'is-selected active' : '' ?>" aria-pressed="<?= $selectedPeriod === $period ? 'true' : 'false' ?>"><?= $label ?></button>
@@ -209,39 +218,39 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
                     </form>
                 </div>
                 <div class="net-sales-summaries-grid" role="region" aria-label="Sales and profit totals">
-                    <article class="stat-card net-sales-summary-card card-gross-sales">
-                        <div class="label"><i class="bi bi-receipt" aria-hidden="true"></i> Gross Sales</div>
+                    <article class="net-sales-summary-card card-gross-sales">
+                        <div class="label">Gross Sales</div>
                         <div class="value" id="gross-sales-card-value"><?= $escape($formatFinancial($activePeriodData['total_gross_sales'] ?? null)) ?></div>
                     </article>
-                    <article class="stat-card net-sales-summary-card card-net-sales">
-                        <div class="label"><i class="bi bi-wallet2" aria-hidden="true"></i> Net Sales</div>
+                    <article class="net-sales-summary-card card-net-sales">
+                        <div class="label">Net Sales</div>
                         <div class="value <?= ($activePeriodData['total'] ?? 0) < 0 ? 'is-negative' : '' ?>" id="net-sales-card-value"><?= $escape($formatFinancial($activePeriodData['total'] ?? null)) ?></div>
                     </article>
-                    <article class="stat-card net-sales-summary-card card-gross-profit <?= $profitStatus === 'recorded' && $profitTotal > 0 ? 'is-positive-complete' : '' ?>">
-                        <div class="label-wrap"><span class="label"><i class="bi bi-graph-up" aria-hidden="true"></i> Gross Profit</span><span class="profit-status-badge status-<?= $escape($profitStatus) ?>"><?= $escape(ucfirst($profitStatus)) ?></span></div>
+                    <article class="net-sales-summary-card">
+                        <div class="label">Product Cost:</div>
+                        <div class="value"><?= $escape($formatProfit($costTotal, $profitStatus)) ?></div>
+                    </article>
+                    <article class="net-sales-summary-card card-gross-profit <?= $profitStatus === 'recorded' && $profitTotal > 0 ? 'is-positive-complete' : '' ?>">
+                        <div class="label-wrap"><span class="label">Gross Profit</span><?php if (in_array($profitStatus, ['recorded', 'estimated'], true)): ?><span class="profit-status-badge status-<?= $escape($profitStatus) ?>"><?= $escape(ucfirst($profitStatus)) ?></span><?php endif; ?></div>
                         <div class="value <?= $profitTotal !== null && $profitTotal < 0 ? 'is-negative' : '' ?>" id="gross-profit-card-value"><?= $escape($formatProfit($profitTotal, $profitStatus)) ?></div>
                         <?php if ($profitStatus === 'recorded' && $profitMargin !== null && ($activePeriodData['total'] ?? 0) > 0): ?><div class="profit-margin">Margin: <?= number_format($profitMargin, 1) ?>%</div><?php endif; ?>
                     </article>
                 </div>
-                <div class="profit-guidance-panel">
-                    <div class="profit-guidance-row">
-                        <p class="profit-cost-pill"><i class="bi bi-tag" aria-hidden="true"></i> Product Cost: <strong><?= $escape($formatProfit($costTotal, $profitStatus)) ?></strong></p>
-                        <div class="profit-guidance-actions">
-                            <a class="btn btn-quiet profit-report-link" id="viewProfitReportBtn" href="<?= $escape($profitReportUrl) ?>" data-dashboard-action><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i> View profit report</a>
-                        </div>
-                    </div>
                     <?php if ($profitStatus === 'incomplete'): ?><p role="status" class="profit-incomplete-explanation" id="profit-incomplete-explanation"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> <span><?= (int)($activeProfitData['affected_lines_count'] ?? 0) ?> affected sold line<?= ($activeProfitData['affected_lines_count'] ?? 0) === 1 ? '' : 's' ?> missing cost. Complete product cost and Gross Profit totals are unavailable.</span></p><?php elseif ($profitStatus === 'estimated'): ?><p class="profit-status-note"><i class="bi bi-info-circle" aria-hidden="true"></i> Costs estimated · Margin withheld. Estimated intervals are identified in the breakdown.</p><?php elseif ($profitStatus === 'unavailable'): ?><p role="status" class="profit-status-note"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Product costs and Gross Profit could not be loaded. Refresh to try again.</p><?php endif; ?>
-                    <details class="profit-return-help"><summary>How profit is calculated</summary><div class="return-help-drawer"><p><strong>Gross Sales:</strong> Sales before discounts and refunds.</p><p><strong>Net Sales:</strong> Gross Sales minus discounts and cash refunds.</p><p><strong>Gross Profit:</strong> Net Sales minus product cost, adjusted for returns. Gross Profit excludes operating expenses (Rent, wages, electricity).</p><p><strong>Restockable returns:</strong> Reverse Net Sales and Product Cost.</p><p><strong>Unsaleable returns:</strong> Reverse Net Sales; product cost remains an inventory loss.</p></div></details>
-                </div>
+                <?php if (!$hasNetSales): ?>
+                    <p role="status">Sales unavailable. Refresh to try again.</p>
+                <?php elseif (!($activePeriodData['has_activity'] ?? false)): ?>
+                    <p>No sales or refunds recorded in this period.</p>
+                <?php endif; ?>
                 <p class="chart-unavailable" hidden role="status">Charts unavailable. Exact values remain in the detailed breakdowns.</p>
                 <div class="dashboard-charts-grid">
                     <div class="chart-group"><h3 id="net-sales-title">Sales Trend</h3>
-                    <?php if (!$hasNetSales): ?><p role="status">Sales unavailable. Refresh to try again.</p><?php elseif (!($activePeriodData['has_activity'] ?? false)): ?><p>No sales or refunds recorded in this period.</p><?php endif; ?>
                     <div class="net-sales-chart-wrapper"><canvas id="net-sales-hourly-chart" role="img" aria-label="Gross Sales and Net Sales in Philippine pesos. Exact values in View detailed breakdown."></canvas></div>
                     </div>
                     <div class="chart-group"><h3>Gross Profit Trend</h3>
                     <div class="net-sales-chart-wrapper"><canvas id="gross-profit-chart" role="img" aria-label="Gross Profit in Philippine pesos. Exact values and cost status in View detailed breakdown."></canvas></div></div>
                 </div>
+                <details class="profit-return-help"><summary>How profit is calculated</summary><div class="return-help-drawer"><p><strong>Gross Sales:</strong> Sales before discounts and refunds.</p><p><strong>Net Sales:</strong> Gross Sales minus discounts and cash refunds.</p><p><strong>Gross Profit:</strong> Net Sales minus product cost, adjusted for returns. Gross Profit excludes operating expenses (Rent, wages, electricity).</p><p><strong>Restockable returns:</strong> Reverse Net Sales and Product Cost.</p><p><strong>Unsaleable returns:</strong> Reverse Net Sales; product cost remains an inventory loss.</p></div></details>
                 <?php $periodLabels = ['today' => 'Today', 'week' => 'This Week', 'month' => 'This Month']; ?>
                 <details id="financial-breakdown" class="financial-breakdown"><summary>View detailed breakdown</summary><div class="breakdown-meta"><div class="breakdown-meta-row"><span class="period-badge ongoing"><?= $escape($periodLabels[$selectedPeriod] ?? 'Period') ?></span><p class="section-description" id="financial-period-dates"><?= $escape($periodFrom ?? 'Unavailable') ?> – <?= $escape($periodTo ?? 'Unavailable') ?> · Ongoing through <?= $escape($formatDate($dashboard['net_sales']['as_of'] ?? null)) ?> Philippine time</p></div><div class="breakdown-deductions"><span>Discounts: <strong><?= $escape($formatFinancial($activePeriodData['total_discounts'] ?? null)) ?></strong></span><span>Refunds: <strong><?= $escape($formatFinancial($activePeriodData['refunds_total'] ?? null)) ?></strong></span></div></div>
                     <div class="table-wrap u-table-flat net-sales-table-wrap" role="region" aria-label="Sales and profit breakdown" tabindex="0"><table class="net-sales-table" data-no-smart-table><caption><?= $selectedPeriod === 'today' ? 'Hourly' : 'Daily' ?> amounts in Philippine pesos · Philippine time</caption><thead><tr><th scope="col"><?= $selectedPeriod === 'today' ? 'Hour' : 'Date' ?></th><th scope="col">Gross Sales</th><th scope="col">Discounts</th><th scope="col">Refunds</th><th scope="col">Net Sales</th><th scope="col">Product Cost</th><th scope="col">Gross Profit</th><th scope="col">Cost status</th></tr></thead><tbody>
@@ -257,7 +266,9 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
                 <div class="section-header">
                     <div class="section-title-row">
                         <h2 id="comparison-title">Last 30 Days</h2>
-                        <span class="priority-label">Rolling 30-Day Window</span>
+                        <?php if (isset($history['period_start'], $history['period_end'])): ?>
+                            <span class="history-dates"><?= $escape($history['period_start']) ?> &ndash; <?= $escape($history['period_end']) ?></span>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <div class="comparison-grid financial-history-totals">
@@ -283,8 +294,8 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
         const historyPoints = <?= json_encode($history['points'] ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
         const formatPeso = value => value === null ? 'Unavailable' : (value < 0 ? '-₱' : '₱') + Math.abs(value).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         const styles = getComputedStyle(document.body);
-        const textColor = styles.getPropertyValue('--text').trim() || '#334155';
-        const colors = {gross: '#64748b', net: styles.getPropertyValue('--primary').trim() || '#2563eb', profit: styles.getPropertyValue('--theme-success-text').trim() || '#166534'};
+        const textColor = styles.getPropertyValue('--muted').trim() || '#334155';
+        const colors = {gross: textColor, net: styles.getPropertyValue('--primary').trim() || '#2563eb', profit: styles.getPropertyValue('--theme-success-text').trim() || '#166534'};
         const showChartFallback = () => {
             document.querySelectorAll('.chart-unavailable').forEach(note => note.hidden = false);
             document.querySelectorAll('.net-sales-chart-wrapper').forEach(wrapper => wrapper.hidden = true);
@@ -301,11 +312,11 @@ $attentionCount = count($dashboard['exceptions'] ?? []) + ($hasGcash ? 1 : 0);
                     responsive: true, maintainAspectRatio: false, spanGaps: false,
                     animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : {duration: 250}, resizeDelay: 50,
                     interaction: {mode: 'index', intersect: false},
-                    plugins: {legend: {labels: {color: textColor, usePointStyle: true, boxHeight: 8, padding: 16}}, tooltip: {callbacks: {
+                    plugins: {legend: {align: 'start', labels: {color: textColor, usePointStyle: true, boxHeight: 8, padding: 16}}, tooltip: {callbacks: {
                         label: context => context.dataset.label + ': ' + formatPeso(context.raw),
                         afterBody: items => {const status = points[items[0]?.dataIndex]?.status; return status ? 'Cost status: ' + status : '';}
                     }}},
-                    scales: {x: {ticks: {color: textColor, maxTicksLimit: isMobile ? 6 : 12, maxRotation: 0}, grid: {display: false}, title: {display: true, text: axisTitle, color: textColor}}, y: {beginAtZero: true, grid: {color: styles.getPropertyValue('--border').trim()}, ticks: {color: textColor, callback: formatPeso}}}
+                    scales: {x: {ticks: {color: textColor, maxTicksLimit: isMobile ? 4 : 7, maxRotation: 0}, grid: {display: false}, title: {display: true, text: axisTitle, color: textColor}}, y: {beginAtZero: true, grid: {color: styles.getPropertyValue('--border').trim()}, ticks: {color: textColor, maxTicksLimit: 6, callback: value => formatPeso(value).replace(/\.00$/, '')}}}
                 }
             });
             try {

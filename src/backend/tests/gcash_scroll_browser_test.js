@@ -8,7 +8,8 @@ const {chromium} = require('playwright');
     const markup = source.match(/<main[\s\S]*?<\/main>/)[0].replace(/<\?(?:php|=)[\s\S]*?\?>/g, '');
     const sidebarSource = fs.readFileSync('src/frontend/components/sidebar.php', 'utf8');
     const sidebarScript = [...sidebarSource.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-        .find(match => match[1].includes('function setSidebarOpen'))[1];
+        .filter(match => match[1].includes('sidebarPreference'))
+        .map(match => match[1]).join('\n');
     const browser = await chromium.launch({headless: true});
     try {
         const page = await browser.newPage({viewport: {width: 1366, height: 768}});

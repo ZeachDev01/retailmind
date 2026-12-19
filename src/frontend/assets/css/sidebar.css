@@ -125,6 +125,7 @@
 }
 .sidebar .dropdown-content a:hover { background: var(--theme-surface-glass, rgba(255,255,255,0.04)); color: #fff; }
 .sidebar .dropdown.open .dropdown-content { display: block; }
+body.sidebar-collapsed .sidebar[data-initializing] .dropdown-content { display: none; }
 
 /* Improve button focus/selection behavior */
 .sidebar .dropbtn:focus { outline: none; }

@@ -386,9 +386,39 @@ $GLOBALS['rm_navigation_shell'] = [
         </button>
     </div>
 </div>
+<script>
+    const sidebarPreference = (function() {
+        // Restore the rail before the browser parses the sidebar or page content.
+        var collapseStorageKey = 'retailmind_sidebar_collapsed';
+        var storedCollapse = null;
+        var tabletRail = window.matchMedia('(min-width: 901px) and (max-width: 1180px) and (pointer: coarse)');
+        var workspace = document.querySelector('.admin-mobile-topbar')?.dataset.workspace;
+        var tabletRole = workspace === 'cashier' || workspace === 'inventory_manager';
+
+        try {
+            storedCollapse = localStorage.getItem(collapseStorageKey);
+        } catch (_) { /* Navigation remains usable when browser storage is blocked. */ }
+
+        function applySidebarPreference() {
+            var useTabletRail = storedCollapse === null && tabletRole && tabletRail.matches;
+            var collapsed = window.innerWidth > 900 && (storedCollapse === '1' || useTabletRail);
+            document.body.classList.toggle('sidebar-collapsed', collapsed);
+        }
+
+        function save(isCollapsed) {
+            storedCollapse = isCollapsed ? '1' : '0';
+            applySidebarPreference();
+            try { localStorage.setItem(collapseStorageKey, storedCollapse); }
+            catch (_) { /* Navigation still works without browser storage. */ }
+        }
+
+        applySidebarPreference();
+        return { apply: applySidebarPreference, save: save };
+    })();
+</script>
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <div class="sidebar-tip" id="rmSidebarTip" role="tooltip" aria-hidden="true"></div>
-<div class="sidebar" id="appSidebar">
+<div class="sidebar" id="appSidebar" data-initializing>
     <button type="button" class="sidebar-brand" id="sidebarBrandToggle" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="appSidebar">
         <span class="brand-icon" aria-hidden="true"><img src="<?= sidebar_e($sidebarBrandIconUrl) ?>" data-brand-base="<?= sidebar_e($sidebarBrandBaseUrl) ?>" data-brand-variant="icons/STYLE/icon-64.png" alt=""></span>
         <span class="sidebar-brand-copy">
@@ -561,26 +591,10 @@ cartWorkspace.bindNavigation();
         var brandToggle = document.getElementById('sidebarBrandToggle');
         var sidebar = document.getElementById('appSidebar');
         var overlay = document.getElementById('sidebarOverlay');
-        var collapseStorageKey = 'retailmind_sidebar_collapsed';
-        var storedCollapse = null;
-        var tabletRail = window.matchMedia('(min-width: 901px) and (max-width: 1180px) and (pointer: coarse)');
-        var tabletRole = <?= json_encode(in_array($role, ['cashier', 'inventory_manager'], true)) ?>;
-
-        try {
-            storedCollapse = localStorage.getItem(collapseStorageKey);
-        } catch (_) { /* Navigation remains usable when browser storage is blocked. */ }
 
         function isMobileDrawer() {
             return window.innerWidth <= 900;
         }
-
-        function applySidebarPreference() {
-            var useTabletRail = storedCollapse === null && tabletRole && tabletRail.matches;
-            var collapsed = !isMobileDrawer() && (storedCollapse === '1' || useTabletRail);
-            document.body.classList.toggle('sidebar-collapsed', collapsed);
-        }
-
-        applySidebarPreference();
 
         function updateBrandState() {
             var isOpen = sidebar && sidebar.classList.contains('open');
@@ -643,10 +657,7 @@ cartWorkspace.bindNavigation();
         }
 
         function setSidebarCollapsed(isCollapsed) {
-            storedCollapse = isCollapsed ? '1' : '0';
-            document.body.classList.toggle('sidebar-collapsed', isCollapsed);
-            try { localStorage.setItem(collapseStorageKey, storedCollapse); }
-            catch (_) { /* Navigation still works without browser storage. */ }
+            sidebarPreference.save(isCollapsed);
             updateBrandState();
             closeSidebarDropdowns();
             hideNavTip();
@@ -679,7 +690,7 @@ cartWorkspace.bindNavigation();
             });
             window.addEventListener('resize', function() {
                 var wasCollapsed = document.body.classList.contains('sidebar-collapsed');
-                applySidebarPreference();
+                sidebarPreference.apply();
                 if (!wasCollapsed && document.body.classList.contains('sidebar-collapsed')) closeSidebarDropdowns();
                 if (window.innerWidth > 900) {
                     setSidebarOpen(false);
@@ -882,6 +893,7 @@ cartWorkspace.bindNavigation();
         if (!isMobileDrawer() && document.body.classList.contains('sidebar-collapsed')) {
             closeSidebarDropdowns();
         }
+        sidebar?.removeAttribute('data-initializing');
     });
 </script>
 <script src="<?= htmlspecialchars(app_url('assets/js/sw-register.js'), ENT_QUOTES, 'UTF-8') ?>" data-sw="<?= htmlspecialchars(app_url('sw.js'), ENT_QUOTES, 'UTF-8') ?>" data-scope="<?= htmlspecialchars(app_url('/'), ENT_QUOTES, 'UTF-8') ?>" defer></script>
