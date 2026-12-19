@@ -14,7 +14,7 @@
                 section.innerHTML = result.html;
             } catch (_) {
                 if (!section.isConnected) return;
-                section.innerHTML = '<div class="section-header"><h2 id="open-shifts-heading">Open cashier shifts</h2></div><p role="status">Open shifts unavailable. Retrying automatically.</p>';
+                section.innerHTML = '<div class="section-header"><h2 id="open-shifts-heading"><i class="bi bi-people" aria-hidden="true"></i> Open cashier shifts</h2></div><p role="status">Open shifts unavailable. Retrying automatically.</p>';
             } finally { loading = false; }
         }
         window.setInterval(refresh, 30000);

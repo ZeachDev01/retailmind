@@ -537,8 +537,8 @@ final class StoreOperationsDashboardWorkspace
         foreach ($this->rows($cashVarianceSql, [(float)$thresholds['cash_variance_amount']]) as $row) {
             $items[] = $this->exception(
                 'warning',
-                'Needs review',
-                (string)$row['display_name'] . ' · ' . number_format((float)$row['cash_variance'], 2),
+                'Cash variance',
+                (string)$row['display_name'] . ' · ' . ($row['cash_variance'] < 0 ? '-₱' : '₱') . number_format(abs((float)$row['cash_variance']), 2),
                 (string)$row['closed_at'],
                 'components/administrator/shift_report.php?shift_id=' . (int)$row['shift_id']
             );
@@ -552,7 +552,7 @@ final class StoreOperationsDashboardWorkspace
             [$now->modify('-' . (float)$thresholds['inventory_overdue_hours'] . ' hours')->format('Y-m-d H:i:s'),
                 (float)$thresholds['inventory_high_value_amount']]
         ) as $row) {
-            $items[] = $this->exception('warning', 'Follow up with Inventory Manager', (string)$row['product_name'] . ' · ' . (string)$row['adjustment_type'] . ' (' . (int)$row['adjustment_qty'] . ') · Follow up with Inventory Manager', (string)$row['reported_at'], 'components/administrator/stock_issues.php');
+            $items[] = $this->exception('warning', 'Follow up with Inventory Manager', (string)$row['product_name'] . ' · ' . (string)$row['adjustment_type'] . ' (' . (int)$row['adjustment_qty'] . ')', (string)$row['reported_at'], 'components/administrator/stock_issues.php');
         }
 
         try {

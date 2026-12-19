@@ -213,7 +213,8 @@ $shift103Exceptions = array_filter($exceptions, static fn($e) => str_contains($e
 $check(count($shift103Exceptions) === 1, 'Shift 103 is present in Attention queue');
 $shift103Exc = array_values($shift103Exceptions)[0];
 $check($shift103Exc['severity'] === 'warning', 'variance alert severity is warning not critical');
-$check($shift103Exc['title'] === 'Needs review', 'variance alert titled Needs review');
+$check($shift103Exc['title'] === 'Cash variance', 'variance alert names the issue');
+$check(str_contains($shift103Exc['detail'], '-₱100.00'), 'variance alert shows the signed peso amount');
 $check(str_contains($shift103Exc['destination'], 'components/administrator/shift_report.php?shift_id=103'), 'deep links directly to exact shift in shift_report.php');
 
 // 3. Deep links outside default date filters

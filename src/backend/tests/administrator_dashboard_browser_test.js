@@ -87,7 +87,8 @@ function render(period, data = payload) {
         await page.keyboard.press('Enter');
         assert(await page.locator('#financial-breakdown table').isVisible());
         assert.match(await page.locator('#financial-breakdown table').textContent(), /Discounts/);
-        assert.match(await page.locator('#financial-history').innerText(), /No comparable percentage/);
+        assert.match(await page.locator('#financial-history').innerText(), /Prior 30 days ₱0.00/);
+        assert.match(await page.locator('#financial-history').textContent(), /No comparable percentage/);
         assert.deepEqual(await page.evaluate(() => window.testCharts['financial-history-chart'].data.datasets[1].data), [null, -30]);
         assert.equal(await page.evaluate(() => window.testCharts['financial-history-chart'].options.spanGaps), false);
         fs.mkdirSync(path.join(root, 'output/playwright/dashboard-274'), {recursive: true});
@@ -119,7 +120,7 @@ function render(period, data = payload) {
         assert(await page.locator('#financial-breakdown table').isVisible());
         blockChart = true;
         await page.reload();
-        assert(await page.getByText('Charts unavailable. Exact values remain in the detailed breakdowns.').isVisible());
+        assert(await page.getByText('Charts unavailable. Open a breakdown for figures.').isVisible());
         await page.getByRole('button', {name: 'Today', exact: true}).click();
         assert.equal(await page.locator('#gross-sales-card-value').innerText(), '₱100.00');
         await page.locator('#financial-breakdown > summary').click();
@@ -130,21 +131,39 @@ function render(period, data = payload) {
         incomplete.gross_profit.periods.today.total_gross_profit = null;
         incomplete.gross_profit.periods.today.total_net_cost = null;
         incomplete.gross_profit.periods.today.affected_lines_count = 1;
-        assert.match(render('today', incomplete), /1 affected sold line missing cost/);
+        assert.match(render('today', incomplete), /Missing cost on 1 sales entry\./);
         assert.match(render('today', incomplete), /id="gross-profit-card-value">Incomplete</);
         const estimated = structuredClone(payload);
         estimated.gross_profit.periods.today.status = 'estimated';
         estimated.gross_profit.periods.today.total_margin = null;
         assert.match(render('today', estimated), /Costs estimated/);
         const failed = render('today', {...payload, state: 'error', message: 'Try again'});
-        assert.doesNotMatch(failed, /All clear/);
+        assert.doesNotMatch(failed, /No pending alerts/);
         assert.match(failed, /Store status unavailable/);
         const unavailable = structuredClone(payload);
         unavailable.net_sales = null;
         unavailable.gross_profit = null;
         unavailable.financial_history = null;
         assert.match(render('today', unavailable), /id="gross-sales-card-value">Unavailable</);
-        assert.match(render('today', unavailable), /Product costs and Gross Profit could not be loaded/);
+        assert.match(render('today', unavailable), /Product cost and profit unavailable/);
+        const alertData = structuredClone(payload);
+        alertData.gcash_attention = {
+            visible: true, status: 'partial_failure', unresolved_count: 2, differences_count: null,
+            unresolved_destination: 'gcash_overview.php?tab=unresolved', differences_destination: 'gcash_overview.php?tab=reconciliation',
+        };
+        alertData.exceptions = [1, 2, 3].map(id => ({
+            title: 'Cash variance', detail: 'Cashier ' + id + ' · -₱100.00', severity: 'warning',
+            detected_at: '2026-10-23 08:30:00', destination: 'shift_report.php?shift_id=' + id,
+        }));
+        await page.route('http://dashboard.test/alerts', route => route.fulfill({contentType: 'text/html', body: render('today', alertData)}));
+        await page.goto('http://dashboard.test/alerts');
+        const queue = page.locator('#store-attention-section');
+        assert.match(await queue.getByRole('link', {name: 'Unresolved exchanges 2'}).getAttribute('href'), /tab=unresolved/);
+        assert.match(await queue.getByRole('link', {name: 'Closing differences Unavailable'}).getAttribute('href'), /tab=reconciliation/);
+        assert.equal(await queue.locator('.alert-link:visible').count(), 2);
+        await queue.locator('summary').press('Enter');
+        assert.equal(await queue.locator('.alert-link:visible').count(), 3);
+        assert.match(await queue.getByRole('link', {name: /Cashier 3/}).getAttribute('href'), /shift_id=3/);
         await page.close();
         console.log('Administrator dashboard browser tests: passed');
     } finally { await browser.close(); }
