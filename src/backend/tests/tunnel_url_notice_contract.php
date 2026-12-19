@@ -33,6 +33,10 @@ $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format
 $yesterday = (new DateTimeImmutable($today . ' 12:00:00', new DateTimeZone('Asia/Manila')))
     ->modify('-1 day')->format('Y-m-d H:i:s');
 $log = new PDO('sqlite::memory:');
+$assert(!notify_tunnel_url_change($log, ['mode' => 'permanent', 'url' => 'https://store.example.test']),
+    'Permanent Cloudflare domains must skip URL notices before accessing email settings');
+$assert(tunnel_supports_url_notices('ngrok'), 'ngrok must retain URL notices');
+$assert(tunnel_supports_url_notices('quick'), 'Temporary Quick Tunnel links must retain URL notices');
 $log->exec('CREATE TABLE email_delivery_log (
     email_log_id INTEGER PRIMARY KEY AUTOINCREMENT,
     recipient TEXT NOT NULL,

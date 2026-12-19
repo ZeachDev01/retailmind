@@ -739,6 +739,11 @@ function tunnel_notice_already_sent(PDO $pdo, string $recipient, string $subject
     }
 }
 
+function tunnel_supports_url_notices(string $mode): bool
+{
+    return in_array($mode, ['ngrok', 'quick'], true);
+}
+
 /**
  * Email active admin and super admin users the current remote-access URL at
  * most once per Manila day. The daily notification job calls this as a
@@ -746,9 +751,12 @@ function tunnel_notice_already_sent(PDO $pdo, string $recipient, string $subject
  * The day marker is saved only after every recipient succeeds, so failed
  * deliveries are retried without re-emailing the ones already sent.
  */
-function notify_tunnel_url_change(PDO $pdo, string $newUrl): bool
+function notify_tunnel_url_change(PDO $pdo, array $status): bool
 {
-    $newUrl = rtrim(trim($newUrl), '/');
+    if (!tunnel_supports_url_notices($status['mode'] ?? '')) {
+        return false;
+    }
+    $newUrl = rtrim(trim((string)($status['url'] ?? '')), '/');
     if ($newUrl === '' || !preg_match('#^https?://#i', $newUrl)) {
         return false;
     }

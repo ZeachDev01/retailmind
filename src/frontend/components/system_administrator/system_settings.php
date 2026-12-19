@@ -148,6 +148,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ? 'Public RetailMind connection verified.'
                     : 'Public connection could not be verified. Check the setup script output, internet, domain/DNS, and provider quota.';
                 $messageClass = !empty($tested['online']) ? 'tag-success' : 'tag-warning';
+            } elseif (in_array($action, ['save_tunnel_notify', 'test_tunnel_notify'], true)
+                && !tunnel_supports_url_notices((new \App\Services\CloudflareTunnelService())->getActiveMode())) {
+                $message = 'Link alerts are unavailable for a permanent domain.';
+                $messageClass = 'tag-warning';
             } elseif ($action === 'save_tunnel_notify') {
                 $enabled = !empty($_POST['tunnel_url_notify_enabled']) ? '1' : '0';
                 \App\Store\StoreWriteGate::run($pdo, function () use ($pdo, $enabled): void {
@@ -242,6 +246,7 @@ if (filter_var($brevoTestRecipient, FILTER_VALIDATE_EMAIL) === false) {
 }
 $tunnelService = new \App\Services\CloudflareTunnelService();
 $tunnelStatus = $tunnelService->getStatus();
+$showTunnelAlerts = tunnel_supports_url_notices($tunnelStatus['mode'] ?? '');
 $tunnelNotifyEnabled = ($settings['tunnel_url_notify_enabled'] ?? '1') !== '0';
 $emailAlertsEnabled = !empty($settings['store_email_alerts_enabled']);
 $remoteTunnelState = (string)($tunnelStatus['status'] ?? 'offline');
@@ -555,7 +560,8 @@ if (!isset($platformSections[$activePlatformSection])) $activePlatformSection = 
 
             <p class="remote-operating-note">RetailMind login and role permissions protect Store access. Keep this PC and its internet connection running during store hours.</p>
             <details class="remote-details remote-maintenance">
-                <summary>Email alerts and removal</summary>
+                <summary><?= $showTunnelAlerts ? 'Email alerts and removal' : 'Remove remote access' ?></summary>
+                <?php if ($showTunnelAlerts): ?>
                 <form method="post">
                     <?= csrf_field() ?>
                     <label for="tunnel_url_notify_enabled" class="settings-check">
@@ -567,6 +573,7 @@ if (!isset($platformSections[$activePlatformSection])) $activePlatformSection = 
                         <button type="submit" name="action" value="test_tunnel_notify" class="btn btn-secondary">Send test email</button>
                     </div>
                 </form>
+                <?php endif; ?>
                 <form method="post" class="remote-removal-form">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="generate_tunnel_removal_block">

@@ -64,9 +64,9 @@ $storeEmailTypes = ['low_stock', 'expiring_stock', 'expired_stock'];
 if (!$emailDeliveryDisabled) {
     require_once dirname(__DIR__) . '/app/Services/CloudflareTunnelService.php';
     try {
-        $tunnelStatus = (new \App\Services\CloudflareTunnelService())->getStatus();
-        if (!empty($tunnelStatus['url'])) {
-            notify_tunnel_url_change($pdo, (string)$tunnelStatus['url']);
+        $tunnelService = new \App\Services\CloudflareTunnelService();
+        if (tunnel_supports_url_notices($tunnelService->getActiveMode())) {
+            notify_tunnel_url_change($pdo, $tunnelService->getStatus());
         }
     } catch (Throwable $tunnelError) {
         error_log('Remote access URL notice failed: ' . $tunnelError->getMessage());
