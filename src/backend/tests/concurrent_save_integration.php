@@ -10,6 +10,7 @@ use App\Backup\BackupCoordinator;
 use App\Services\CashierShiftService;
 use App\Services\CashRefundService;
 use App\Services\GCashTransactionService;
+use App\Store\StoreBusyException;
 use App\Store\StoreWriteGate;
 use App\Store\StoreWritePausedException;
 
@@ -37,15 +38,13 @@ $time = static function (string $name, string $condition, callable $action) use 
         $result = $action();
     } catch (StoreWritePausedException $e) {
         $outcome = 'paused';
-    } catch (Throwable $e) {
-        // Baseline throws a raw lock timeout or wraps it after repeated attempts.
-        $cause = $e->getPrevious() ?? $e;
-        if (!$cause instanceof PDOException || !in_array($cause->errorInfo[1] ?? 0, [1205, 1213, 3572], true)) throw $e;
-        $outcome = $e instanceof PDOException ? 'failure' : 'refused';
+    } catch (StoreBusyException $e) {
+        if ($e->getCode() !== 409 || !($e->getPrevious() instanceof PDOException)) throw $e;
+        $outcome = 'refused';
     }
     $samples["$name/$condition/$outcome"][] = round((hrtime(true) - $start) / 1e6, 2);
     if (!in_array($outcome, match ($condition) {
-        'busy' => ['failure', 'refused'],
+        'busy' => ['refused'],
         'capture' => ['paused'],
         default => ['success'],
     }, true)) throw new RuntimeException("$name/$condition had unexpected outcome $outcome");
