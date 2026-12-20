@@ -1,26 +1,25 @@
 <section class="pos-panel gcash-overview-section" aria-labelledby="gcash-admin-diff-title" data-fragment="reconciliation">
     <div class="pos-panel-header">
         <div class="pos-panel-title">
-            <div>
-                <h2 id="gcash-admin-diff-title">Closing checks</h2>
-            </div>
+            <i class="bi bi-journal-check gcash-panel-icon" aria-hidden="true"></i>
+            <h2 id="gcash-admin-diff-title">Closing checks</h2>
         </div>
         <?php $diffCount = $report->pendingClosingDifferenceCount; ?>
         <?php if ($diffCount > 0): ?>
-            <span class="gcash-badge gcash-badge-attention"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i> <?= $diffCount ?> pending review</span>
+            <span class="gcash-badge gcash-badge-attention"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i> <?= $diffCount ?> pending</span>
         <?php endif; ?>
     </div>
     <div class="gcash-table-wrap" tabindex="0" role="region" aria-label="Reconciliation differences">
-        <table class="table" id="gcash-admin-diff-table" data-no-ghost-rows>
+        <table class="table" id="gcash-admin-diff-table" data-no-ghost-rows data-no-smart-table>
             <thead>
                 <tr>
                     <th scope="col">Session</th>
                     <th scope="col">Cashier</th>
-                    <th scope="col">Closed at</th>
+                    <th scope="col">Closed</th>
                     <th scope="col">Service cash</th>
                     <th scope="col">GCash wallet</th>
-                    <th scope="col">Session details</th>
-                    <th scope="col">Review status</th>
+                    <th scope="col">Details</th>
+                    <th scope="col">Status</th>
                     <th scope="col">Action</th>
                 </tr>
             </thead>
@@ -39,9 +38,9 @@
                 <?php else: ?>
                     <?php foreach ($report->closingDifferences as $diff): ?>
                         <tr data-session-id="<?= gcash_admin_e($diff['session_id']) ?>">
-                            <td><strong>#<?= gcash_admin_e($diff['session_id']) ?></strong> (Shift #<?= gcash_admin_e($diff['shift_id']) ?>)</td>
+                            <td><strong>#<?= gcash_admin_e($diff['session_id']) ?></strong><small class="gcash-cell-meta">Shift #<?= gcash_admin_e($diff['shift_id']) ?></small></td>
                             <td><?= gcash_admin_e($diff['cashier_name']) ?></td>
-                            <td><?= gcash_admin_e($diff['closed_at_formatted'] ?: $diff['closed_at']) ?></td>
+                            <td><?= gcash_admin_date($diff['closed_at_formatted'] ?: $diff['closed_at']) ?></td>
                             <td>
                                 <dl class="gcash-balance-comparison">
                                     <dt>Expected</dt><dd><?= gcash_admin_money($diff['expected_service_cash']) ?></dd>
@@ -86,7 +85,7 @@
                                             data-cashier="<?= gcash_admin_e($diff['cashier_name']) ?>"
                                             data-cash-variance="<?= gcash_admin_e($diff['cash_variance']) ?>"
                                             data-wallet-variance="<?= gcash_admin_e($diff['wallet_variance']) ?>">
-                                        Mark reviewed
+                                        <i class="bi bi-journal-check" aria-hidden="true"></i> Mark reviewed
                                     </button><?php else: ?><span class="text-muted gcash-muted-placeholder">—</span><?php endif; ?>
                                 <?php else: ?>
                                     <span class="text-muted gcash-muted-placeholder">—</span>

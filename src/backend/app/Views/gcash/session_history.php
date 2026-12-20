@@ -42,7 +42,7 @@ use App\Support\OperatorAlert;
                 <input type="hidden" name="tab" value="sessions">
                 <input type="hidden" name="session_length" value="<?= $pageSize ?>">
                 <div class="gcash-field">
-                    <label class="gcash-filter-label" for="gcash-session-cashier">Cashier</label>
+                    <label class="gcash-filter-label" for="gcash-session-cashier"><i class="bi bi-person-badge" aria-hidden="true"></i> Cashier</label>
                     <select class="form-control" id="gcash-session-cashier" name="session_cashier">
                         <option value="">All cashiers</option>
                         <?php foreach ($cashiers as $cashier): ?>
@@ -51,7 +51,7 @@ use App\Support\OperatorAlert;
                     </select>
                 </div>
                 <div class="gcash-field">
-                    <label class="gcash-filter-label" for="gcash-session-state">Status</label>
+                    <label class="gcash-filter-label" for="gcash-session-state"><i class="bi bi-circle-half" aria-hidden="true"></i> Status</label>
                     <select class="form-control" id="gcash-session-state" name="session_status">
                         <option value="">All statuses</option>
                         <option value="open" <?= $status === 'open' ? 'selected' : '' ?>>Open</option>
@@ -59,16 +59,16 @@ use App\Support\OperatorAlert;
                     </select>
                 </div>
                 <div class="gcash-field">
-                    <label class="gcash-filter-label" for="gcash-session-from">Start date</label>
+                    <label class="gcash-filter-label" for="gcash-session-from"><i class="bi bi-calendar-event" aria-hidden="true"></i> Start date</label>
                     <input class="form-control" type="date" id="gcash-session-from" name="session_from" value="<?= $escape($from) ?>">
                 </div>
                 <div class="gcash-field">
-                    <label class="gcash-filter-label" for="gcash-session-to">End date</label>
+                    <label class="gcash-filter-label" for="gcash-session-to"><i class="bi bi-calendar-check" aria-hidden="true"></i> End date</label>
                     <input class="form-control" type="date" id="gcash-session-to" name="session_to" value="<?= $escape($to) ?>">
                 </div>
                 <div class="gcash-actions gcash-filter-actions">
-                    <button type="submit" class="btn btn-primary">Apply filters</button>
-                    <a class="btn btn-secondary" href="<?= $escape($path . '?tab=sessions&session_length=' . $pageSize) ?>">Reset filters</a>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-funnel-fill" aria-hidden="true"></i> Apply filters</button>
+                    <a class="btn btn-secondary" href="<?= $escape($path . '?tab=sessions&session_length=' . $pageSize) ?>"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Reset filters</a>
                 </div>
             </form>
             </div>
@@ -94,7 +94,7 @@ use App\Support\OperatorAlert;
                             <tr data-session-id="<?= (int)$row['session_id'] ?>" data-status="<?= $escape($row['status']) ?>">
                                 <th scope="row">#<?= (int)$row['session_id'] ?><small><?= $row['status'] === 'open' ? 'Open' : 'Closed' ?></small></th>
                                 <?php if ($admin): ?><td><?= $escape($row['cashier_name']) ?></td><?php endif; ?>
-                                <td><?= $escape($row['wallet_number'] ?: 'Not recorded') ?></td>
+                                <td><?= $escape($row['wallet_number'] ?: ($admin ? '—' : 'Not recorded')) ?></td>
                                 <td><span class="gcash-session-date"><?= $escape($opened[0]) ?></span><?php if (isset($opened[1])): ?><small><?= $escape($opened[1]) ?></small><?php endif; ?></td>
                                 <td class="gcash-session-amount"><?= $money($row['opening_service_cash']) ?></td>
                                 <td class="gcash-session-amount"><?= $money($row['opening_wallet_balance']) ?></td>
@@ -108,8 +108,8 @@ use App\Support\OperatorAlert;
                         <?php if (!$rows && $admin): ?>
                             <tr><td colspan="9" class="gcash-empty-cell"><div class="gcash-empty-state">
                                 <i class="bi bi-clock-history" aria-hidden="true"></i>
-                                <h3>No GCash sessions match these filters.</h3>
-                                <p>Try a different cashier, status or date range.</p>
+                                <h3>No matching sessions</h3>
+                                <p>Change or reset the filters.</p>
                             </div></td></tr>
                         <?php elseif (!$rows): ?>
                             <tr><td colspan="8">You have no GCash sessions yet.</td></tr>

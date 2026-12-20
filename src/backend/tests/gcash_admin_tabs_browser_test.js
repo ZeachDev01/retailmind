@@ -301,7 +301,7 @@ const fixture = action => run('src/backend/tests/support/gcash_admin_layout_fixt
                 await page.locator('#tab-' + panel).waitFor({state: 'visible'});
                 if (panel === 'money') {
                     await page.waitForLoadState('networkidle');
-                    const help = page.getByRole('button', {name: 'Timestamp & correction rules'});
+                    const help = page.getByRole('button', {name: 'Time & corrections'});
                     assert.equal(await help.evaluate(button => Boolean(button.closest('#tab-money .pos-panel-header'))), true, 'Rules sit inside the money panel header');
                     await help.focus();
                     await page.locator('#gcash-money-rules').waitFor({state: 'visible'});

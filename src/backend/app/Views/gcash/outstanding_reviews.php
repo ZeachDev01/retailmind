@@ -35,7 +35,7 @@
                 <button type="button" class="btn btn-secondary gcash-review-card-btn gcash-review-unresolved" data-review-tab="unresolved" aria-haspopup="dialog" aria-controls="tab-unresolved">
                     <span class="gcash-review-card-left">
                         <span class="gcash-review-icon gcash-review-icon-unresolved"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
-                        <span><strong>Unresolved exchanges</strong><small>Check cash and wallet transfers</small></span>
+                        <strong>Unresolved exchanges</strong>
                     </span>
                     <span class="gcash-review-count"><?= $unresolvedCount ?></span>
                     <i class="bi bi-chevron-right" aria-hidden="true"></i>
@@ -45,7 +45,7 @@
                 <button type="button" class="btn btn-secondary gcash-review-card-btn gcash-review-diff" data-review-tab="reconciliation" aria-haspopup="dialog" aria-controls="tab-reconciliation">
                     <span class="gcash-review-card-left">
                         <span class="gcash-review-icon gcash-review-icon-diff"><i class="bi bi-journal-check" aria-hidden="true"></i></span>
-                        <span><strong>Closing checks</strong><small>Review closing differences</small></span>
+                        <strong>Closing checks</strong>
                     </span>
                     <span class="gcash-review-count"><?= $diffCount ?></span>
                     <i class="bi bi-chevron-right" aria-hidden="true"></i>

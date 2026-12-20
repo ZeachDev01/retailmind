@@ -198,7 +198,7 @@ $activeTab = match ($activeTab) {
         <nav class="gcash-section-nav gcash-tablist" role="tablist" aria-label="GCash overview sections">
             <?php foreach (['overview' => 'Overview', 'transactions' => 'Transactions', 'sessions' => 'Sessions', 'money' => 'Fund movements'] as $key => $label): ?>
                 <button type="button" role="tab" class="gcash-tab <?= $key === $activeTab ? 'active' : '' ?>" id="gcash-tab-<?= $key ?>" aria-controls="tab-<?= $key ?>" aria-selected="<?= $key === $activeTab ? 'true' : 'false' ?>" tabindex="<?= $key === $activeTab ? '0' : '-1' ?>">
-                    <i class="bi <?= ['overview' => 'bi-wallet2', 'transactions' => 'bi-arrow-left-right', 'reconciliation' => 'bi-journal-check', 'sessions' => 'bi-clock-history', 'unresolved' => 'bi-clock-history', 'money' => 'bi-journal-text'][$key] ?>" aria-hidden="true"></i>
+                    <i class="bi <?= ['overview' => 'bi-wallet2', 'transactions' => 'bi-arrow-left-right', 'sessions' => 'bi-clock-history', 'money' => 'bi-arrow-down-up'][$key] ?>" aria-hidden="true"></i>
                     <?= $label ?>
                 </button>
             <?php endforeach; ?>
@@ -259,7 +259,7 @@ $activeTab = match ($activeTab) {
                 <div class="gcash-field gcash-filter-cashier">
                     <label for="filter-cashier-id" class="gcash-filter-label"><i class="bi bi-person-badge" aria-hidden="true"></i> Cashier</label>
                     <select id="filter-cashier-id" name="cashier_id" form="gcash-admin-filter-form" class="form-control" autocomplete="off">
-                        <option value="">All Cashiers</option>
+                        <option value="">All cashiers</option>
                         <?php foreach ($report->cashierOptions as $c): ?>
                             <option value="<?= gcash_admin_e($c['user_id']) ?>" <?= $cashierId === (int)$c['user_id'] ? 'selected' : '' ?>>
                                 <?= gcash_admin_e($c['display_name'] ?: $c['username']) ?>
@@ -267,15 +267,15 @@ $activeTab = match ($activeTab) {
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="gcash-field gcash-report-start"><label for="filter-start-date" class="gcash-filter-label">Start date</label><input type="date" id="filter-start-date" required name="start_date" form="gcash-admin-filter-form" class="form-control" autocomplete="off" value="<?= gcash_admin_e($startDate) ?>"></div>
-                <div class="gcash-field gcash-report-end"><label for="filter-end-date" class="gcash-filter-label">End date</label><input type="date" id="filter-end-date" required name="end_date" form="gcash-admin-filter-form" class="form-control" autocomplete="off" value="<?= gcash_admin_e($endDate) ?>"></div>
+                <div class="gcash-field gcash-report-start"><label for="filter-start-date" class="gcash-filter-label"><i class="bi bi-calendar-event" aria-hidden="true"></i> Start date</label><input type="date" id="filter-start-date" required name="start_date" form="gcash-admin-filter-form" class="form-control" autocomplete="off" value="<?= gcash_admin_e($startDate) ?>"></div>
+                <div class="gcash-field gcash-report-end"><label for="filter-end-date" class="gcash-filter-label"><i class="bi bi-calendar-check" aria-hidden="true"></i> End date</label><input type="date" id="filter-end-date" required name="end_date" form="gcash-admin-filter-form" class="form-control" autocomplete="off" value="<?= gcash_admin_e($endDate) ?>"></div>
                 <?php require __DIR__ . '/../../../backend/app/Views/gcash/transactions_type_pills.php'; ?>
                 <div class="gcash-actions gcash-filter-actions">
                     <button type="submit" form="gcash-admin-filter-form" class="btn btn-primary" id="btn-apply-filters">
                         <i class="bi bi-funnel-fill" aria-hidden="true"></i>Apply filters
                     </button>
                     <a href="<?= gcash_admin_e(app_url('components/administrator/gcash_overview.php?tab=transactions')) ?>" class="btn btn-secondary" id="btn-reset-filters">
-                        Reset filters
+                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Reset filters
                     </a>
                 </div>
                 <?php require __DIR__ . '/../../../backend/app/Views/gcash/filter_error.php'; ?>
@@ -285,14 +285,14 @@ $activeTab = match ($activeTab) {
                 <table class="table" id="gcash-admin-history-table" data-no-ghost-rows data-no-smart-table>
                     <thead>
                         <tr>
-                            <th scope="col">Date / time</th>
+                            <th scope="col">Date &amp; time</th>
                             <th scope="col">Reference</th>
                             <th scope="col">Type</th>
                             <th scope="col">Principal</th>
                             <th scope="col">Fee</th>
                             <th scope="col">Status</th>
                             <th scope="col">Cashier</th>
-                            <th scope="col">Action</th>
+                            <th scope="col">Actions</th>
                         </tr>
                     </thead>
                     <?php require __DIR__ . '/../../../backend/app/Views/gcash/transactions_body.php'; ?>
@@ -304,14 +304,14 @@ $activeTab = match ($activeTab) {
         </div>
 
         <dialog id="tab-reconciliation" class="gcash-review-drawer" aria-labelledby="gcash-admin-diff-title" data-initial-open="<?= $reviewTab === 'reconciliation' ? 'true' : 'false' ?>">
-        <button type="button" class="btn btn-secondary gcash-drawer-close" data-close-dialog>Close</button>
+        <button type="button" class="btn btn-secondary gcash-drawer-close" aria-label="Close" data-close-dialog><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         <!-- SECTION 4: Reconciliation Differences -->
         <?php require __DIR__ . '/../../../backend/app/Views/gcash/reconciliation_panel.php'; ?>
 
         </dialog>
 
         <div id="tab-sessions" role="tabpanel" aria-labelledby="gcash-tab-sessions" tabindex="0" <?= $activeTab !== 'sessions' ? 'hidden' : '' ?>>
-            <div class="gcash-session-actions"><button type="button" id="gcash-tab-reconciliation" class="btn btn-secondary" data-review-tab="reconciliation" aria-haspopup="dialog" aria-controls="tab-reconciliation">Closing checks <span class="gcash-badge" data-fragment="reconciliation-badge"><?= $report->pendingClosingDifferenceCount === null ? 'Unavailable' : $report->pendingClosingDifferenceCount . ' pending' ?></span></button></div>
+            <div class="gcash-session-actions"><button type="button" id="gcash-tab-reconciliation" class="btn btn-secondary" data-review-tab="reconciliation" aria-haspopup="dialog" aria-controls="tab-reconciliation"><i class="bi bi-journal-check" aria-hidden="true"></i> Closing checks <span class="gcash-badge" data-fragment="reconciliation-badge"><?= $report->pendingClosingDifferenceCount === null ? 'Unavailable' : $report->pendingClosingDifferenceCount . ' pending' ?></span></button></div>
             <?php if ($activeTab === 'sessions') {
                 $sessionHistoryCashierId = null;
                 $sessionHistoryPath = app_url('components/administrator/gcash_overview.php');
@@ -320,8 +320,7 @@ $activeTab = match ($activeTab) {
         </div>
 
         <dialog id="tab-unresolved" class="gcash-review-drawer" aria-labelledby="gcash-admin-nc-title" data-initial-open="<?= $reviewTab === 'unresolved' ? 'true' : 'false' ?>">
-        <button type="button" class="btn btn-secondary gcash-drawer-close" data-close-dialog>Close</button>
-        <p class="gcash-review-scope">All pending exchanges · independent of report filters</p>
+        <button type="button" class="btn btn-secondary gcash-drawer-close" aria-label="Close" data-close-dialog><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         <!-- SECTION 5: Unresolved Exchanges (Needs Checking) -->
         <?php require __DIR__ . '/../../../backend/app/Views/gcash/unresolved_panel.php'; ?>
 
@@ -364,32 +363,85 @@ $activeTab = match ($activeTab) {
                     <h2 id="gcash-money-title">Service Fund Movements</h2>
                 </div>
                 <span class="info-tooltip">
-                    <button class="info-tooltip-trigger" type="button" aria-describedby="gcash-money-rules">Timestamp &amp; correction rules <i class="bi bi-info-circle" aria-hidden="true"></i></button>
-                    <span class="tooltip-box" id="gcash-money-rules" role="tooltip">Finished exchanges use completion time; unfinished use start time; corrections use recorded time.</span>
+                    <button class="info-tooltip-trigger" type="button" aria-describedby="gcash-money-rules">Time &amp; corrections <i class="bi bi-info-circle" aria-hidden="true"></i></button>
+                    <span class="tooltip-box" id="gcash-money-rules" role="tooltip">Completed exchanges show completion time. Unfinished exchanges show start time. Corrections show when they were recorded.</span>
                 </span>
             </div>
             <form method="get" class="gcash-money-filters">
                 <input type="hidden" name="tab" value="money">
-                <div class="gcash-field"><label for="gcash-money-scope">Records</label><select class="form-control" id="gcash-money-scope" name="movement_scope"><option value="funds" <?= !$allMoneyHistory ? 'selected' : '' ?>>Service fund movements</option><option value="all" <?= $allMoneyHistory ? 'selected' : '' ?>>All money history</option></select></div>
-                <div class="gcash-field"><label for="gcash-money-cashier">Cashier</label><select class="form-control" id="gcash-money-cashier" name="movement_cashier"><option value="">All Cashiers</option><?php foreach ($movementCashiers as $person): ?><option value="<?= (int)$person['user_id'] ?>" <?= $movementCashier === (string)$person['user_id'] ? 'selected' : '' ?>><?= gcash_admin_e($person['cashier_name']) ?></option><?php endforeach; ?></select></div>
-                <div class="gcash-field"><label for="gcash-money-session">GCash session</label><select class="form-control" id="gcash-money-session" name="session_id"><option value="">All sessions</option><?php foreach ($movementSessions as $session): ?><option value="<?= (int)$session['session_id'] ?>" data-cashier="<?= (int)$session['cashier_id'] ?>" <?= (string)($_GET['session_id'] ?? '') === (string)$session['session_id'] ? 'selected' : '' ?>><?= gcash_admin_e('#' . $session['session_id'] . ' · ' . $session['cashier_name'] . ' · ' . $session['opened_at'] . ' · ' . ucfirst($session['status'])) ?></option><?php endforeach; ?></select></div>
-                <button class="btn btn-primary" type="submit">Load movements</button>
-                <a class="btn btn-secondary" href="?tab=money<?= $allMoneyHistory ? '&amp;movement_scope=all' : '' ?>">All sessions</a>
+                <div class="gcash-field"><label for="gcash-money-scope"><i class="bi bi-list-ul" aria-hidden="true"></i> Records</label><select class="form-control" id="gcash-money-scope" name="movement_scope"><option value="funds" <?= !$allMoneyHistory ? 'selected' : '' ?>>Service fund movements</option><option value="all" <?= $allMoneyHistory ? 'selected' : '' ?>>All money history</option></select></div>
+                <div class="gcash-field"><label for="gcash-money-cashier"><i class="bi bi-person-badge" aria-hidden="true"></i> Cashier</label><select class="form-control" id="gcash-money-cashier" name="movement_cashier"><option value="">All cashiers</option><?php foreach ($movementCashiers as $person): ?><option value="<?= (int)$person['user_id'] ?>" <?= $movementCashier === (string)$person['user_id'] ? 'selected' : '' ?>><?= gcash_admin_e($person['cashier_name']) ?></option><?php endforeach; ?></select></div>
+                <div class="gcash-field"><label for="gcash-money-session"><i class="bi bi-clock-history" aria-hidden="true"></i> GCash session</label><select class="form-control" id="gcash-money-session" name="session_id"><option value="">All sessions</option><?php foreach ($movementSessions as $session): ?><option value="<?= (int)$session['session_id'] ?>" data-cashier="<?= (int)$session['cashier_id'] ?>" <?= (string)($_GET['session_id'] ?? '') === (string)$session['session_id'] ? 'selected' : '' ?>><?= gcash_admin_e('#' . $session['session_id'] . ' · ' . $session['cashier_name'] . ' · ' . $session['opened_at'] . ' · ' . ucfirst($session['status'])) ?></option><?php endforeach; ?></select></div>
+                <div class="gcash-actions gcash-filter-actions">
+                    <button class="btn btn-primary" type="submit"><i class="bi bi-funnel-fill" aria-hidden="true"></i> Apply filters</button>
+                    <a class="btn btn-secondary" href="?tab=money<?= $allMoneyHistory ? '&amp;movement_scope=all' : '' ?>"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> All sessions</a>
+                </div>
             </form>
-            <?php if ($moneyHistoryError !== ''): ?><p role="alert"><?= gcash_admin_e($moneyHistoryError) ?></p><?php elseif ($moneyHistory === null): ?><p role="status">Open or reload Service Fund Movements to load records.</p><?php elseif (!$moneyHistory): ?><div class="gcash-empty-state"><i class="bi bi-arrow-left-right" aria-hidden="true"></i><h3>No fund movements found</h3><p>Try another session or view all sessions.</p><a class="btn btn-secondary" href="?tab=money<?= $allMoneyHistory ? '&amp;movement_scope=all' : '' ?>">All sessions</a></div><?php else: ?>
-            <div class="gcash-table-wrap" tabindex="0" role="region" aria-label="GCash money history"><table class="gcash-table" id="gcash-money-table" data-no-ghost-rows><thead><tr><th scope="col">Date / time</th><th scope="col">Movement</th><th scope="col">Session / exchange</th><th scope="col">Cash / wallet effect</th><th scope="col">Recorded / approved by</th><th scope="col">Evidence / reason</th></tr></thead><tbody>
-            <?php foreach ($moneyHistory as $movement): ?><tr>
-                <td><time datetime="<?= gcash_admin_e($movement['created_at']) ?>" title="<?= gcash_admin_e($movement['created_at']) ?>"><?= gcash_admin_e(PhilippineTime::format($movement['created_at'])) ?></time></td>
-                <td><span class="gcash-type-badge gcash-movement-badge"><?= gcash_admin_e(ucfirst(str_replace('_', ' ', $movement['movement_type']))) ?></span><?php if (empty($movement['is_actual_movement'])): ?><small class="gcash-cell-meta">Correction · no money moved</small><?php endif; ?></td>
-                <td>#<?= (int)$movement['session_id'] ?> / <?= isset($movement['linked_transaction_id']) ? '#' . (int)$movement['linked_transaction_id'] : '—' ?><?= !empty($movement['linked_session_id']) ? ' · Recovery for session #' . (int)$movement['linked_session_id'] : '' ?></td>
-                <td><?php if ($movement['kind'] === 'funding_movement'): ?>
-                    <div class="gcash-movement-line">
-                        <span class="gcash-movement-label"><?= gcash_admin_e(ucfirst($movement['fund_type'])) ?></span>
-                        <strong class="<?= $movement['direction'] === 'in' ? 'gcash-delta-positive' : 'gcash-delta-negative' ?>"><?= $movement['direction'] === 'in' ? '+' : '−' ?><?= gcash_admin_money($movement['amount']) ?></strong>
-                    </div>
-                <?php else: ?><div class="gcash-movement-line"><span class="gcash-movement-label">Cash</span> <?= gcash_admin_money($movement['service_cash_delta']) ?></div><div class="gcash-movement-line"><span class="gcash-movement-label">Wallet</span> <?= gcash_admin_money($movement['wallet_delta']) ?></div><?php endif; ?></td>
-                <td><?= gcash_admin_e($movement['recorder_name'] ?? '—') ?><?php if (!empty($movement['authorizer_name'])): ?><small class="gcash-cell-meta">Approved: <?= gcash_admin_e($movement['authorizer_name']) ?></small><?php endif; ?></td><td><?= gcash_admin_e($movement['evidence'] ?? '') ?> <?= gcash_admin_e($movement['reason'] ?? '') ?></td>
-            </tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
+            <?php if ($moneyHistoryError !== ''): ?>
+                <p role="alert"><?= gcash_admin_e($moneyHistoryError) ?></p>
+            <?php elseif ($moneyHistory === null): ?>
+                <p role="status">Loading fund movements…</p>
+            <?php elseif (!$moneyHistory): ?>
+                <div class="gcash-empty-state">
+                    <i class="bi bi-arrow-down-up" aria-hidden="true"></i>
+                    <h3><?= $allMoneyHistory ? 'No matching records' : 'No fund movements found' ?></h3>
+                    <?php if ($movementCashier !== '' || !empty($_GET['session_id'])): ?><p>Try another cashier or session.</p><?php endif; ?>
+                </div>
+            <?php else: ?>
+            <div class="gcash-table-wrap" tabindex="0" role="region" aria-label="GCash money history">
+                <table class="gcash-table" id="gcash-money-table" data-no-ghost-rows data-no-smart-table>
+                    <thead><tr>
+                        <th scope="col">Date &amp; time</th>
+                        <th scope="col">Movement</th>
+                        <th scope="col">Session</th>
+                        <th scope="col">Cash change</th>
+                        <th scope="col">Wallet change</th>
+                        <th scope="col">Recorded by</th>
+                        <th scope="col">Evidence &amp; reason</th>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($moneyHistory as $movement):
+                        if ($movement['kind'] === 'funding_movement') {
+                            $change = $movement['direction'] === 'in' ? $movement['amount'] : -$movement['amount'];
+                            $cashChange = $movement['fund_type'] === 'cash' ? $change : null;
+                            $walletChange = $movement['fund_type'] === 'wallet' ? $change : null;
+                        } else {
+                            $cashChange = $movement['service_cash_delta'];
+                            $walletChange = $movement['wallet_delta'];
+                        }
+                    ?>
+                        <tr>
+                            <td><time datetime="<?= gcash_admin_e($movement['created_at']) ?>" title="<?= gcash_admin_e($movement['created_at']) ?>"><?= gcash_admin_date(PhilippineTime::format($movement['created_at'])) ?></time></td>
+                            <td>
+                                <strong><?= gcash_admin_e(ucfirst(str_replace('_', ' ', $movement['movement_type']))) ?></strong>
+                                <?php if (empty($movement['is_actual_movement'])): ?><small class="gcash-cell-meta">No money moved</small><?php endif; ?>
+                            </td>
+                            <td>
+                                <strong>#<?= (int)$movement['session_id'] ?></strong>
+                                <?php if (!empty($movement['linked_transaction_id'])): ?><small class="gcash-cell-meta">Exchange #<?= (int)$movement['linked_transaction_id'] ?></small><?php endif; ?>
+                                <?php if (!empty($movement['linked_session_id'])): ?><small class="gcash-cell-meta">Recovery for session #<?= (int)$movement['linked_session_id'] ?></small><?php endif; ?>
+                            </td>
+                            <td><?= gcash_admin_delta($cashChange) ?></td>
+                            <td><?= gcash_admin_delta($walletChange) ?></td>
+                            <td>
+                                <?= gcash_admin_e($movement['recorder_name'] ?? '—') ?>
+                                <?php if (!empty($movement['authorizer_name'])): ?><small class="gcash-cell-meta">Approved by <?= gcash_admin_e($movement['authorizer_name']) ?></small><?php endif; ?>
+                            </td>
+                            <td>
+                                <?php if ((string)$movement['evidence'] !== ''): ?>
+                                    <?= gcash_admin_e($movement['evidence']) ?>
+                                    <?php if ((string)$movement['reason'] !== ''): ?><small class="gcash-cell-meta"><?= gcash_admin_e($movement['reason']) ?></small><?php endif; ?>
+                                <?php else: ?>
+                                    <?= (string)$movement['reason'] !== '' ? gcash_admin_e($movement['reason']) : '—' ?>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php endif; ?>
+            </section>
         </div>
         <!-- Closing-difference review dialog -->
         <dialog id="gcash-admin-waiver-dialog" aria-labelledby="waiver-dialog-title">

@@ -10,7 +10,7 @@ $showSplit = $totalFunds > 0 && $cash >= 0 && $wallet >= 0;
 <section class="pos-panel gcash-overview-section gcash-funds-panel" aria-labelledby="gcash-admin-balances-title" data-fragment="balances">
     <div class="pos-panel-header">
         <h2 id="gcash-admin-balances-title">Service balances</h2>
-        <span class="gcash-funds-scope">Outside report filters</span>
+        <span class="gcash-funds-scope">Report filters don’t apply</span>
     </div>
 
     <p class="gcash-funds-unavailable" role="alert" <?= $funds !== null ? 'hidden' : '' ?>>Service balances unavailable. Refresh to try again.</p>
@@ -39,7 +39,7 @@ $showSplit = $totalFunds > 0 && $cash >= 0 && $wallet >= 0;
         <div class="gcash-overview-grid gcash-balances-grid" role="group" aria-labelledby="gcash-balances-state">
             <?php foreach (['cash' => ['Service cash', $cash], 'wallet' => ['GCash wallet', $wallet]] as $key => [$label, $amount]): ?>
             <div class="gcash-card gcash-card-balance gcash-balance-card-<?= $key ?>">
-                <span class="gcash-card-label"><?= $label ?>
+                <span class="gcash-card-label"><i class="bi <?= $key === 'cash' ? 'bi-cash-stack' : 'bi-wallet2' ?>" aria-hidden="true"></i><?= $label ?>
                     <?php if ($showSplit): ?><small><?= number_format(100 * $amount / $totalFunds, 1) ?>%</small><?php endif; ?>
                 </span>
                 <div class="gcash-card-value" id="admin-expected-<?= $key ?>"><?= $amount === null ? '—' : gcash_admin_money($amount) ?></div>
