@@ -25,16 +25,18 @@ if (($argv[1] ?? '') === '--worker') {
     try {
         $database = $argv[2] ?? '';
         $assert((bool)preg_match('/^retailmind_packrace_test_[a-f0-9]{12}$/D', $database), 'Invalid fixture database');
+        $cashier = (int)$argv[3];
         $service = new \SalesWorkflowService($connect($database));
         $details = ['cash_received' => 200];
-        $details['reviewed_quote'] = $service->reviewQuote($cart, 1, 'cashier')['state_hash'];
+        $details['reviewed_quote'] = $service->reviewQuote($cart, $cashier, 'cashier')['state_hash'];
         echo "ready\n";
         flush();
         $assert(trim((string)fgets(STDIN)) === 'go', 'Worker barrier');
         try {
-            $service->checkout($cart, 1, 'cashier', 'cash', $details);
+            $service->checkout($cart, $cashier, 'cashier', 'cash', $details);
             echo "sold\n";
-        } catch (\StockConflictException) {
+        } catch (\StockConflictException $e) {
+            $assert($e->getConflicts()[0]['available_stock'] === 0, 'Losing Register sees zero packs');
             echo "conflict\n";
         }
     } catch (Throwable $e) {
@@ -61,13 +63,14 @@ try {
     $gate = require __DIR__ . '/../database/migrations/202609260001_shared_database_backups.php';
     $gate['up']($pdo);
 
-    $pdo->exec("INSERT INTO branches (branch_id, branch_name, branch_code) VALUES (1, 'Fixture Store', 'TEST')");
     $pdo->exec("INSERT INTO roles (role_id, role_name) VALUES (1, 'cashier')");
-    $pdo->exec("INSERT INTO users (user_id, full_name, username, password_hash, role_id, branch_id) VALUES (1, 'Fixture Cashier', 'packrace-test', 'unused', 1, 1)");
-    $pdo->exec("INSERT INTO registers (register_id, name) VALUES (1, 'Fixture Till')");
-    $pdo->exec('INSERT INTO cashier_shifts (shift_id, cashier_id, register_id, opening_cash) VALUES (1, 1, 1, 100)');
-    $pdo->exec("INSERT INTO products (product_id, sku, barcode, product_name, unit_price, cost_price, pack_size, pack_barcode, pack_price, branch_id)
-        VALUES (1, 'PACKRACE', 'PACKRACE-PC', 'Last Pack Biscuit', 10, 6, 12, 'PACKRACE-PK', 100, 1)");
+    $pdo->exec("INSERT INTO users (user_id, display_name, username, password_hash, role_id) VALUES
+        (1, 'Fixture Cashier', 'packrace-test', 'unused', 1), (2, 'Other Cashier', 'other', 'unused', 1)");
+    $pdo->exec("INSERT INTO fiscal_periods (period_name, start_date, end_date, status, created_by) VALUES ('Fixture period', CURDATE() - INTERVAL 1 DAY, CURDATE() + INTERVAL 1 DAY, 'open', 1)");
+    $pdo->exec("INSERT INTO registers (register_id, name) VALUES (1, 'Fixture Till'), (2, 'Other Till')");
+    $pdo->exec('INSERT INTO cashier_shifts (shift_id, cashier_id, register_id, opening_cash) VALUES (1, 1, 1, 100), (2, 2, 2, 100)');
+    $pdo->exec("INSERT INTO products (product_id, sku, barcode, product_name, unit_price, cost_price, pack_size, pack_barcode, pack_price)
+        VALUES (1, 'PACKRACE', 'PACKRACE-PC', 'Last Pack Biscuit', 10, 6, 12, 'PACKRACE-PK', 100)");
     // Exactly one sealed pack; no loose stock can satisfy a sealed-pack sale.
     $pdo->exec('INSERT INTO inventory (product_id, quantity_on_hand) VALUES (1, 12)');
     $pdo->exec("INSERT INTO product_batches (batch_id, product_id, batch_number, quantity, remaining_quantity, sealed_quantity, loose_quantity, expiration_date)
@@ -76,7 +79,7 @@ try {
     $pdo->commit();
 
     for ($i = 0; $i < 2; $i++) {
-        $process = proc_open([PHP_BINARY, __FILE__, '--worker', $database], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open([PHP_BINARY, __FILE__, '--worker', $database, (string)($i + 1)], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         $assert(is_resource($process), 'Last-pack worker must start.');
         $workers[] = [$process, $pipes];
         $ready = trim((string)fgets($pipes[1]));
@@ -99,14 +102,15 @@ try {
     }
     $workers = [];
     sort($results);
+    $assert((int)$pdo->query('SELECT COUNT(*) FROM sale_receipt_details')->fetchColumn() === 1, 'One receipt');
     $assert($results === ['conflict', 'sold'], 'Exactly one of two competing checkouts for the final sealed pack succeeds (' . implode(',', $results) . ')');
     $assert((int)$pdo->query('SELECT COUNT(*) FROM sales')->fetchColumn() === 1, 'Only one sale commits');
     $assert((int)$pdo->query("SELECT COUNT(*) FROM sale_items WHERE selling_form = 'pack' AND pack_size = 12 AND quantity = 1")->fetchColumn() === 1, 'The winning sale records one historical 12-piece pack line');
     $assert((int)$pdo->query('SELECT quantity_on_hand FROM inventory WHERE product_id = 1')->fetchColumn() === 0, 'Inventory holds no phantom stock after the race');
     $batch = $pdo->query('SELECT remaining_quantity, sealed_quantity, loose_quantity FROM product_batches WHERE batch_id = 1')->fetch(PDO::FETCH_ASSOC);
     $assert((int)$batch['remaining_quantity'] === 0 && (int)$batch['sealed_quantity'] === 0 && (int)$batch['loose_quantity'] === 0, 'The batch depletes exactly once with no leftover form counts');
-    $movement = $pdo->query("SELECT change_qty FROM stock_movements WHERE product_id = 1 AND reason = 'sale' ORDER BY movement_id DESC LIMIT 1")->fetchColumn();
-    $assert((int)$movement === -12, 'Only one sale movement of -12 Base Units is recorded');
+    $movements = $pdo->query("SELECT change_qty FROM stock_movements WHERE product_id = 1 AND reason = 'sale'")->fetchAll(PDO::FETCH_COLUMN);
+    $assert($movements === [-12], 'Only one sale movement of -12 Base Units is recorded');
     echo "Last-pack concurrency: passed (two real connections, one sealed pack)\n";
 } catch (Throwable $e) {
     fwrite(STDERR, 'Last-pack concurrency failed: ' . $e->getMessage() . "\n");
@@ -114,8 +118,7 @@ try {
 } finally {
     foreach ($workers as [$process, $pipes]) {
         foreach ($pipes as $pipe) { if (is_resource($pipe)) fclose($pipe); }
-        proc_terminate($process);
-        proc_close($process);
+        if (is_resource($process)) { proc_terminate($process); proc_close($process); }
     }
     if ($created) { $server->exec("DROP DATABASE `{$database}`"); }
 }
