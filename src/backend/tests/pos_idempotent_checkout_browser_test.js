@@ -18,7 +18,7 @@ const output = fs.mkdtempSync(path.join(os.tmpdir(), 'rm-idempotent-checkout-'))
 const env = { ...process.env, BACKUP_STORAGE_PATH: path.join(output, 'recovery') };
 
 const fixture = action => {
-    const result = spawnSync(php, [path.join(__dirname, 'support/cashier_ui_fixture.php'), action, database], { encoding: 'utf8', env });
+    const result = spawnSync(php, [path.join(__dirname, 'support/theme_fixture.php'), action, database], { encoding: 'utf8', env });
     assert.equal(result.status, 0, result.stderr || result.stdout);
     return JSON.parse(result.stdout || 'null');
 };
@@ -39,6 +39,12 @@ const queryDb = code => {
     try {
         const data = fixture('create');
         created = true;
+        queryDb(`$p->exec("INSERT INTO products (product_id,sku,barcode,product_name,unit_price,cost_price) VALUES
+            (101,'CASHIER-101','CASHIER-101','CASHIER-101',25,3),
+            (102,'CASHIER-102','CASHIER-102','CASHIER-102',20,3),
+            (103,'CASHIER-103','CASHIER-103','CASHIER-103',15,3)");
+            $p->exec("INSERT INTO inventory (product_id,quantity_on_hand) VALUES (101,10),(102,10),(103,10)");`);
+        fixture('concurrent_catalog');
 
         const listener = net.createServer();
         await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
@@ -60,7 +66,7 @@ const queryDb = code => {
         browser = await chromium.launch({ headless: true });
         context = await browser.newContext();
         const page = await context.newPage();
-        page.setDefaultTimeout(5000);
+        page.setDefaultTimeout(12000);
 
         await page.route('https://**/*', route => route.fulfill({ body: '' }));
 
@@ -109,14 +115,30 @@ const queryDb = code => {
         await page.locator('#checkout-modal.open').waitFor();
         await page.locator('#review-cash').fill('50');
 
-        const paymentRequest = page.waitForRequest(request => request.method() === 'POST' && request.postData()?.includes('checkout_attempt='));
-        await Promise.all([page.waitForNavigation(), page.locator('#confirm-checkout-button').click()]);
-        const postData = (await paymentRequest).postData();
+        const pos = origin + '/components/cashier/pos.php';
+        let postData, saleId;
+        const loseResponse = async route => {
+            const body = route.request().postData();
+            if (!body?.includes('checkout_attempt=')) return route.continue();
+            postData = body;
+            const committed = await route.fetch({maxRedirects: 0});
+            saleId = new URL(committed.headers().location, origin).searchParams.get('sale_id');
+            await route.abort();
+        };
+        await page.route(pos, loseResponse);
+        await page.locator('#confirm-checkout-button').click();
+        await page.locator('#recover-checkout-btn').waitFor();
+        await page.unroute(pos, loseResponse);
+        assert(saleId, 'Response interrupted after commit');
+        assert(await page.locator('#checkout-button').isDisabled());
         const attempt = new URLSearchParams(postData).get('checkout_attempt');
         assert.ok(attempt && attempt.length === 32, '32-character attempt token transmitted: ' + attempt);
 
+        queryDb("$p->exec(\"UPDATE cashier_shifts SET status='closed' WHERE shift_id=1\");");
+        await page.locator('#recover-checkout-btn').click();
         await page.locator('#receiptModal[open] .sale-receipt').waitFor();
-        assert.match(await page.locator('#receiptModal').innerText(), /Payment completed/);
+        assert.equal(await page.locator('#saleReceiptTitle').innerText(), 'Sale Receipt #' + saleId);
+        assert.equal(await page.evaluate(() => localStorage.getItem('retailmind.checkout.4')), null);
 
         // Verify database: 1 sale record added, stock decremented by 1
         const salesCountAfterFirst = Number(queryDb("echo (int)$p->query('SELECT COUNT(*) FROM sales')->fetchColumn();"));
@@ -146,6 +168,8 @@ const queryDb = code => {
 
         // Dismiss receipt modal
         await page.getByRole('button', { name: 'Close Sale Receipt' }).click();
+        queryDb("$p->exec(\"UPDATE cashier_shifts SET status='open' WHERE shift_id=1\");");
+        await page.goto(pos);
 
         // --- SECTION 3: Concurrent low-stock conflict modal & active cart retention ---
         // Build cart with 5 units of CASHIER-102 (currently has 10 units in DB)
@@ -156,7 +180,7 @@ const queryDb = code => {
         await page.waitForFunction(() => document.getElementById('cart-item-count')?.innerText === '5');
 
         // Simulate concurrent stock depletion in database (another register sold 8 units, leaving only 2)
-        queryDb("$p->exec('UPDATE inventory SET quantity_on_hand=2 WHERE product_id=102');");
+        queryDb("$p->exec('UPDATE inventory SET quantity_on_hand=2 WHERE product_id=102; UPDATE product_batches SET remaining_quantity=2,loose_quantity=2 WHERE product_id=102');");
 
         // Cashier initiates checkout
         await page.locator('#checkout-button').click();
@@ -188,8 +212,7 @@ const queryDb = code => {
         await secondPaymentRequest;
 
         // Sale completes with updated quantity
-        await page.locator('#receiptModal[open] .sale-receipt').waitFor();
-        assert.match(await page.locator('#receiptModal').innerText(), /Payment completed/);
+        await page.locator('.cashier-payment-toast', {hasText: 'Payment completed'}).waitFor();
 
         // Verify DB: second sale recorded for 2 units, inventory depleted to 0
         const salesCountFinal = Number(queryDb("echo (int)$p->query('SELECT COUNT(*) FROM sales')->fetchColumn();"));
@@ -197,7 +220,6 @@ const queryDb = code => {
         assert.equal(salesCountFinal, initialSales + 2, 'Second sale committed after conflict adjustment');
         assert.equal(stock102Final, 0, 'Inventory depleted to 0 (2 - 2 = 0)');
 
-        await page.getByRole('button', {name: 'Close Sale Receipt'}).click();
         await page.goto(origin + '/components/cashier/pos.php');
         await page.locator('#sku-input').fill('CASHIER-103');
         await page.locator('#add-code-btn').click();
@@ -223,12 +245,19 @@ const queryDb = code => {
         }, legacyCheckout);
         await page.reload();
         await page.locator('#cancel-checkout-btn').waitFor({state: 'visible'});
+        assert(await page.locator('#checkout-button').isDisabled(), 'A missing receipt does not authorize payment');
+        await page.keyboard.press('Control+Enter');
+        assert.equal(await page.locator('#checkout-modal.open').count(), 0);
+        await Promise.all([page.waitForResponse(response => response.url().includes('recover_checkout=' + cancelledId)),
+            page.locator('#recover-checkout-btn').click()]);
+        await page.getByText('Payment is still unconfirmed.', {exact: false}).waitFor();
+        assert(await page.locator('#checkout-button').isDisabled(), 'Repeated empty recovery still blocks payment');
         assert.equal(await page.evaluate(() => typeof CheckoutAttempt.prototype.cancel), 'function', 'POS must load the updated recovery script even with a legacy service worker cache');
         await page.locator('.remove-item-btn').click();
         assert.equal(await page.locator('#cart-item-count').innerText(), '1', 'Pending payment blocks cart deletion');
         await page.locator('[data-account-menu-open]:visible').first().click();
         await page.locator('a[href*="auth/logout.php"]').first().click();
-        await page.locator('.rm-toast').filter({hasText: 'Recover checkout first'}).waitFor();
+        await page.getByText('Recover checkout first', {exact: true}).waitFor();
         await page.keyboard.press('Escape');
 
         const denied = await page.request.post(origin + '/components/cashier/pos.php', {
