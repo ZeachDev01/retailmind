@@ -22,6 +22,37 @@ if ($argv[1] === 'concurrent_catalog') {
 }
 $pdo->exec("USE `{$database}`");
 switch ($argv[1]) {
+    case 'concurrent_hold':
+        switch ($argv[3]) {
+            case 'posting':
+            case 'gate':
+                App\Store\StoreWriteGate::begin($pdo);
+                if ($argv[3] === 'posting') $pdo->query('SELECT period_id FROM fiscal_periods FOR UPDATE')->fetchAll();
+                break;
+            case 'receiving':
+                if ((int)$pdo->query("SELECT GET_LOCK(CONCAT('receiving:', LEFT(SHA2(DATABASE(), 256), 48)), 0)")->fetchColumn() !== 1) {
+                    throw new RuntimeException('Receiving lock unavailable');
+                }
+                break;
+            case 'capture':
+                $coordination = new PDO("mysql:host={$config['host']};port={$config['port']};dbname={$database};charset=utf8mb4",
+                    $config['username'], $config['password']);
+                $backup = new App\Backup\BackupCoordinator($pdo, null, $coordination);
+                $key = $backup->claim(2, 'super_admin') ?? throw new RuntimeException('Backup already active');
+                $backup->beginCapture(2);
+                break;
+            default:
+                throw new InvalidArgumentException('Unknown Store lock');
+        }
+        echo "ready\n";
+        flush();
+        $released = trim((string)fgets(STDIN)) === 'release';
+        if (isset($backup)) {
+            $backup->releaseCapture();
+            $backup->complete($key);
+        }
+        if (!$released) throw new RuntimeException('Lost Store lock barrier');
+        break;
     case 'concurrent_cold':
         App\Dashboard\StoreOperationsDashboardWorkspace::invalidateCache();
         break;

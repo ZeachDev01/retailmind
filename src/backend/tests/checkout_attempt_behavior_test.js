@@ -32,7 +32,7 @@ async function main() {
     const id = form.elements.checkout_attempt.value;
     assert.match(id, /^[a-f0-9]{32}$/);
     assert(!storage.get(first.key).includes('secret-'));
-    await first.save(cart);
+    await assert.rejects(first.save(cart), /Recovery required/);
     assert.equal(form.elements.checkout_attempt.value, id, 'Double click preserves identity');
     await assert.rejects(staleTab.save(cart), /Another tab changed/);
     assert.equal(JSON.parse(storage.get(first.key)).id, id, 'Already-open tab cannot overwrite a lost response identity');
@@ -44,11 +44,11 @@ async function main() {
     assert(storage.has(first.key), 'Navigation preserves unresolved attempt');
     blocked = false;
     await reload.recover();
-    assert.equal(reload.ready, true);
-    assert.equal(JSON.stringify(restored), JSON.stringify(cart), 'Reload restores cart for same-attempt retry');
+    assert.equal(reload.ready, false, 'The first request may still be in flight');
+    assert.equal(JSON.stringify(restored), JSON.stringify(cart), 'Reload restores the unresolved cart');
     assert.match(message, /Do not collect payment again/);
-    assert.equal(messageType, 'warning', 'Retry recovery is actionable, not a blocked-work error');
-    await reload.save(cart);
+    assert.equal(messageType, 'warning');
+    await assert.rejects(reload.save(cart), /Recovery required/);
     assert.equal(form.elements.checkout_attempt.value, id);
     response = {sale: {sale_id: 42}, receipt_url: '/receipt.php?sale_id=42'};
     const lostResponse = new context.Attempt(form, '1', options);

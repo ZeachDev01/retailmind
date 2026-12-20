@@ -81,22 +81,6 @@ class SalesWorkflowService
      */
     public function checkout(array $cart, int $userId, string $actorRole, string $paymentMethod, array $paymentDetails = []): array
     {
-        // A competing Store writer may fail fast at the write gate. Retry that
-        // race with the same identity; a backup pause remains an explicit refusal.
-        for ($retry = 0; ; $retry++) {
-            try {
-                return $this->checkoutOnce($cart, $userId, $actorRole, $paymentMethod, $paymentDetails);
-            } catch (PDOException $e) {
-                if ($retry >= 20 || !in_array((int)($e->errorInfo[1] ?? 0), [1062, 1205, 1213], true)) {
-                    throw $e;
-                }
-                usleep(100000);
-            }
-        }
-    }
-
-    private function checkoutOnce(array $cart, int $userId, string $actorRole, string $paymentMethod, array $paymentDetails): array
-    {
         $cleanCart = $this->sanitizeCart($cart);
         if (!$cleanCart) {
             throw new RuntimeException('Your cart is empty or invalid.');
@@ -115,8 +99,22 @@ class SalesWorkflowService
             return $saved;
         }
 
-        StoreWriteGate::begin($this->pdo);
+        // Only an identical in-flight attempt can wait, and only to read its outcome.
+        $lock = null;
+        $duplicate = false;
+        if ($attempt !== null && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+            $lock = "SHA2(CONCAT(DATABASE(), ':checkout:{$userId}:{$attempt}'), 256)";
+            $duplicate = (int)$this->pdo->query("SELECT GET_LOCK({$lock}, 0)")->fetchColumn() !== 1;
+            if ($duplicate && (int)$this->pdo->query("SELECT GET_LOCK({$lock}, 1)")->fetchColumn() !== 1) {
+                $lock = null;
+            }
+        }
         try {
+            if ($duplicate) {
+                return $this->recoverAttempt($attempt, $userId, $actorRole, $fingerprint)
+                    ?? throw new DomainException('Payment is still unconfirmed. Check the payment before trying again.');
+            }
+            StoreWriteGate::begin($this->pdo);
             $saved = $attempt === null ? null : $this->recoverAttempt($attempt, $userId, $actorRole, $fingerprint);
             if ($saved !== null) {
                 $this->pdo->commit();
@@ -168,6 +166,8 @@ class SalesWorkflowService
                 $this->pdo->rollBack();
             }
             throw $e;
+        } finally {
+            if ($lock !== null) $this->pdo->query("SELECT RELEASE_LOCK({$lock})")->closeCursor();
         }
         foreach (['checkAndNotifyLowStock', 'checkAndNotifyExpiringStock'] as $notification) {
             try {

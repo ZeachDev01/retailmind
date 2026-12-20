@@ -702,8 +702,9 @@ $quickCategoryIcon = static function (string $categoryName): string {
 
                 <div id="checkout-recovery" class="pos-alert" data-rm-alert-processed="1" hidden role="status">
                     <div>
-                        <p>No saved receipt yet. Retry the same checkout without collecting payment again, or cancel it after settling any payment with the customer.</p>
-                        <button type="button" class="btn btn-small btn-secondary" id="cancel-checkout-btn">Cancel unsuccessful checkout</button>
+                        <p id="checkout-recovery-message"></p>
+                        <a class="btn btn-small" id="recover-checkout-btn" href="<?= htmlspecialchars(app_url('components/cashier/pos.php')) ?>">Check payment</a>
+                        <button type="button" class="btn btn-small btn-secondary" id="cancel-checkout-btn">Cancel checkout</button>
                     </div>
                 </div>
 
@@ -1678,7 +1679,7 @@ async function addScannedCode(code) {
 
 function cartChangesAllowed() {
     if (!posShiftOpen || cartWorkspace.context.locked || cartWorkspace.busy || checkoutSubmitting || (typeof checkoutAttempt !== 'undefined' && checkoutAttempt.pending)) {
-        showCartMessage('Retry or cancel the unsuccessful checkout before changing the cart. Unlock your Register if it is locked.', 'error'); return false;
+        showCartMessage('Check the payment before changing the cart. Unlock your Register if it is locked.', 'error'); return false;
     }
     return true;
 }
@@ -1928,7 +1929,7 @@ function renderCart() {
     setTextIfPresent('snapshot-total', money(net));
     document.getElementById('summary-subtotal').textContent = money(gross);
     document.getElementById('summary-discount').textContent = money(discount);
-    checkoutButton.disabled = !hasItems || !posShiftOpen;
+    checkoutButton.disabled = !hasItems || !posShiftOpen || (typeof checkoutAttempt !== 'undefined' && !!checkoutAttempt.pending);
     holdSaleButton.disabled = !hasItems || !posShiftOpen;
     voidSaleButton.disabled = !hasItems;
     clearCartButton.disabled = !hasItems;
@@ -2665,7 +2666,6 @@ document.addEventListener('keydown', event => {
 });
 
 renderQuickProducts();
-restoreState();
 initPosCatalogDb().then(db => {
     if (db && posShiftOpen && !cartWorkspace.context?.locked) syncCatalog();
     startCatalogSyncLoop();
@@ -2674,19 +2674,32 @@ if (cashierClock) {
     updateClock();
     setInterval(updateClock, 30000);
 }
+function showPaymentRecovery(text) {
+    checkoutButton.disabled = true;
+    document.getElementById('checkout-recovery-message').textContent = text;
+    document.getElementById('checkout-recovery').hidden = false;
+}
 const checkoutAttempt = new CheckoutAttempt(checkoutForm, <?= json_encode((string)$cashierId) ?>, {
     recoverUrl: <?= json_encode(app_url('components/cashier/pos.php')) ?>,
     restore(savedCart) { cart = savedCart; resumedHeldSaleId = Number(resumedHeldSaleInput.value) || null; renderCart(); },
-    message(text, type) {
-        document.getElementById('checkout-recovery').hidden = !checkoutAttempt.pending;
-        showCartMessage(text, type);
-    },
+    message: showPaymentRecovery,
     cancelled() {
         document.getElementById('checkout-recovery').hidden = true;
         checkoutQuote.reviewed = null;
-        updatePaymentFields();
+        renderCart();
         showCartMessage('Unsuccessful checkout cancelled. You can edit or clear the cart.', 'info');
     }
+});
+restoreState();
+checkoutForm.addEventListener('retailmind:submiterror', event => {
+    if (!checkoutAttempt.pending) return;
+    event.preventDefault();
+    checkoutSubmitting = false;
+    closeCheckoutConfirm();
+    confirmCheckoutButton.disabled = false;
+    confirmCheckoutButton.textContent = 'Confirm payment';
+    showPaymentRecovery('Payment could not be confirmed. Do not collect payment again.');
+    document.getElementById('recover-checkout-btn').focus();
 });
 document.getElementById('cancel-checkout-btn').addEventListener('click', async event => {
     if (cartWorkspace.busy || checkoutSubmitting) return;

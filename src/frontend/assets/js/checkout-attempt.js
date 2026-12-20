@@ -42,10 +42,10 @@ class CheckoutAttempt {
                 }
             }
             this.options.restore(this.pending.cart);
-            this.options.message('Previous checkout recovered for retry. No saved receipt yet. Do not collect payment again; retry the same checkout.', 'warning');
-            this.ready = true;
+            // An empty lookup can race a delayed checkout. Only a saved sale or cancellation settles it.
+            this.options.message('Payment is still unconfirmed. Do not collect payment again.', 'warning');
         } catch (error) {
-            this.options.message('Unable to recover the previous checkout. Reload to retry recovery before collecting another payment.', 'error');
+            this.options.message('Unable to check the previous payment. Do not collect payment again.', 'error');
         }
     }
 
@@ -93,12 +93,12 @@ class CheckoutAttempt {
         if (typeof navigator !== 'undefined' && 'onLine' in navigator && !navigator.onLine) {
             throw new Error('Checkout requires an active internet connection. Please check your network and try again.');
         }
-        if (!this.ready) throw new Error('Recovery required');
         if (!navigator.locks) throw new Error('Checkout requires a secure browser context with Web Locks');
         return navigator.locks.request(this.key, () => this.persist(cart));
     }
 
     persist(cart) {
+        if (!this.ready) throw new Error('Recovery required. Check the previous payment first.');
         // Tabs opened before a lost response must see the first tab's identity.
         // Serialize the read/write pair so simultaneous tabs cannot both invent
         // identities. A stale tab must recover before confirming another payment.
@@ -117,5 +117,6 @@ class CheckoutAttempt {
         }
         this.pending = {id, cart, fields};
         localStorage.setItem(this.key, JSON.stringify(this.pending));
+        this.ready = false;
     }
 }
