@@ -1,0 +1,88 @@
+<?php
+if (PHP_SAPI !== 'cli' || !isset($pdo)) { http_response_code(403); exit; }
+if ($argv[1] === 'concurrent_catalog') {
+    $pdo->exec("USE `{$database}`");
+    $pdo->exec("INSERT INTO users (user_id,display_name,username,password_hash,role_id,must_change_password)
+        SELECT 5,'Reporting','theme_reporting',password_hash,3,0 FROM users WHERE user_id=3");
+    $pdo->exec('INSERT INTO user_roles (user_id,role_id,is_primary) VALUES (5,3,1)');
+    $pdo->exec("INSERT INTO fiscal_periods (period_name,start_date,end_date,status,created_by)
+        VALUES ('Today',CURDATE()-INTERVAL 1 DAY,CURDATE()+INTERVAL 1 DAY,'open',1)");
+    if (($argv[3] ?? '') === '2000') {
+        $pdo->beginTransaction();
+        $insert = $pdo->prepare("INSERT INTO products (product_id,sku,barcode,product_name,unit_price,cost_price) VALUES (?,?,?,?,25,3)");
+        for ($id = 2; $id <= 2000; $id++) $insert->execute([$id,"SKU-$id","CODE-$id","Test Item $id"]);
+        $pdo->exec('INSERT INTO inventory (product_id,quantity_on_hand) SELECT product_id,10 FROM products WHERE product_id>1');
+        $pdo->commit();
+    }
+    $pdo->exec("UPDATE products SET cost_known=1,reorder_level=2");
+    $pdo->exec("INSERT INTO product_batches (product_id,batch_number,quantity,remaining_quantity,loose_quantity,date_received,cost_price,cost_known)
+        SELECT product_id,CONCAT('B-',product_id),10,10,10,NOW(),3,1 FROM products");
+    echo json_encode(['php' => PHP_VERSION, 'database' => $pdo->getAttribute(PDO::ATTR_SERVER_VERSION)]);
+    return;
+}
+$pdo->exec("USE `{$database}`");
+switch ($argv[1]) {
+    case 'concurrent_cold':
+        App\Dashboard\StoreOperationsDashboardWorkspace::invalidateCache();
+        break;
+    case 'concurrent_sale':
+        require_once __DIR__ . '/../../app/Services/SalesWorkflowService.php';
+        $sale = (new SalesWorkflowService($pdo))->checkout([['product_id'=>1,'qty'=>8]], 4, 'cashier', 'cash', ['cash_received'=>200]);
+        if ($sale['total'] != 200 || $pdo->query('SELECT COUNT(*) FROM sale_receipt_details')->fetchColumn() != 2) {
+            throw new RuntimeException('Sale or receipt mismatch');
+        }
+        break;
+    case 'concurrent_notifications':
+        require_once __DIR__ . '/../../app/Services/NotificationService.php';
+        $samples = [];
+        for ($i=0; $i<(int)$argv[4]; $i++) {
+            $service = new NotificationService($pdo);
+            $start = hrtime(true);
+            $service->checkAndNotifyLowStock();
+            $service->checkAndNotifyExpiringStock();
+            $samples[] = round((hrtime(true)-$start)/1e6, 1);
+        }
+        echo json_encode($samples);
+        break;
+    case 'concurrent_price':
+        $pdo->exec('UPDATE products SET unit_price=26 WHERE product_id=1');
+        break;
+    case 'concurrent_receiving':
+        require_once __DIR__ . '/../../app/Services/ReceivingService.php';
+        $_SESSION = ['user_id'=>3, 'role'=>'inventory_manager'];
+        (new ReceivingService($pdo))->receiveStock(['product_id'=>1,'received_qty'=>8,'cost_price'=>'3.00'], 3);
+        break;
+    case 'concurrent_overlap':
+        // Stop a real receipt just before commit so the HTTP review is guaranteed to overlap.
+        $pdo = new class("mysql:host={$config['host']};port={$config['port']};dbname={$database};charset=utf8mb4",
+            $config['username'], $config['password']) extends PDO {
+            private bool $waiting = true;
+
+            public function commit(): bool {
+                if (!$this->waiting) return parent::commit();
+                $this->waiting = false;
+                echo "saving\n";
+                flush();
+                if (trim((string)fgets(STDIN)) !== 'commit') throw new RuntimeException('Receipt barrier failed');
+                return parent::commit();
+            }
+        };
+        require_once __DIR__ . '/../../app/Services/ReceivingService.php';
+        $_SESSION = ['user_id'=>3, 'role'=>'inventory_manager'];
+        (new ReceivingService($pdo))->receiveStock(['product_id'=>2,'received_qty'=>1,'cost_price'=>'3.00'], 3);
+        echo $pdo->query('SELECT quantity_on_hand FROM inventory WHERE product_id=2')->fetchColumn() . "\n";
+        break;
+    case 'concurrent_history':
+        $pdo->exec('UPDATE sales SET sale_date=CURDATE()-INTERVAL 3 DAY WHERE sale_id=1');
+        $pdo->exec('INSERT INTO forecast_sales_imports (product_id,sale_date,quantity,imported_by) VALUES (1,CURDATE()-INTERVAL 5 DAY,1,3)');
+        $pdo->exec("UPDATE product_batches SET expiration_date=CURDATE()+INTERVAL 5 DAY WHERE batch_number='B-1'");
+        $pdo->exec('UPDATE product_batches SET cost_price=NULL,cost_known=0,expiration_date=CURDATE()-INTERVAL 1 DAY WHERE product_id=1 AND receiving_id IS NOT NULL');
+        $pdo->exec('UPDATE products SET cost_price=0,cost_known=0 WHERE product_id=1');
+        break;
+    case 'concurrent_approved':
+        $pdo->exec("INSERT INTO platform_settings (setting_key,setting_value) VALUES ('ml_approved_model_version','model-v1')
+            ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)");
+        break;
+    default:
+        throw new InvalidArgumentException('Unknown benchmark fixture');
+}
