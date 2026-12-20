@@ -508,6 +508,10 @@ $pdo->prepare('INSERT INTO held_sales (cashier_id,shift_id,reference_no,customer
 $pdo->exec("INSERT INTO held_sale_items (held_sale_id,cart_key,line_position,product_id,selling_form,product_name,quantity,price,server_price) VALUES (1,'1',0,1,'piece','Theme Test Item',1,25,25)");
 $pdo->exec("INSERT INTO products (product_id,sku,barcode,product_name,unit_price,cost_price) VALUES (1,'THEME-ITEM','THEME-BARCODE','Theme Test Item',25,3)");
 $pdo->exec('INSERT INTO inventory (product_id,quantity_on_hand) VALUES (1,10)');
+if ($argv[1] === 'page_performance') {
+    $pdo->exec("INSERT INTO product_batches (product_id,batch_number,quantity,remaining_quantity,loose_quantity)
+        VALUES (1,'PERF',10,10,10)");
+}
 $pdo->exec("INSERT INTO inventory_adjustments (product_id,adjustment_qty,adjustment_type,reported_by,shift_id,reason) VALUES (1,1,'damaged',4,1,'Disposable theme Stock Issue')");
 App\Store\StoreWriteGate::begin($pdo); $pdo->commit();
 $pdo->exec("INSERT INTO sales (sale_id,cashier_id,shift_id,total_amount,payment_method) VALUES (1,4,1,25,'cash')");
