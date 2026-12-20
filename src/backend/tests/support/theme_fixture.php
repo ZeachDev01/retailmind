@@ -8,6 +8,10 @@ $config = require __DIR__ . '/../../config/database.php';
 $pdo = new PDO(sprintf('mysql:host=%s;port=%s;charset=utf8mb4', $config['host'], $config['port']),
     $config['username'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 if ($argv[1] === 'cleanup') { $pdo->exec("DROP DATABASE IF EXISTS `{$database}`"); exit; }
+if (str_starts_with($argv[1], 'concurrent_')) {
+    require __DIR__ . '/concurrent_fixture.php';
+    exit;
+}
 if ($argv[1] === 'operational_audit_export') {
     $pdo->exec("USE `{$database}`");
     $insert = $pdo->prepare("INSERT INTO activity_log (user_id,action,category,module,record_id,new_value)
