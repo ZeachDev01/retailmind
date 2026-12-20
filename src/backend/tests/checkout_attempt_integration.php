@@ -118,9 +118,10 @@ try {
     $pdo->exec("CREATE TRIGGER fail_attempt AFTER INSERT ON checkout_attempts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Injected attempt failure'");
     $atomic = ['checkout_attempt' => str_repeat('b', 32), 'cash_received' => 50, 'held_sale_id' => $held['held_sale_id']];
     $atomic['reviewed_quote'] = $service->reviewQuote($cart, 1, 'cashier', $atomic)['state_hash'];
-    try { $service->checkout($cart, 1, 'cashier', 'cash', $atomic); throw new LogicException('Injected failure succeeded'); }
+    $writer = $connect($database);
+    try { (new SalesWorkflowService($writer))->checkout($cart, 1, 'cashier', 'cash', $atomic); throw new LogicException('Injected failure succeeded'); }
     catch (PDOException $e) { $assert(str_contains($e->getMessage(), 'Injected attempt failure'), 'Attempt failure injected'); }
-    $assert(!$pdo->inTransaction(), 'Failed checkout ended the transaction');
+    $assert(!$writer->inTransaction(), 'Failed checkout ended the transaction');
     $assert((int)$pdo->query('SELECT COUNT(*) FROM sales')->fetchColumn() === 1, 'Partial sale rolled back');
     $assert((int)$pdo->query('SELECT COUNT(*) FROM sale_receipt_details')->fetchColumn() === 1, 'Partial receipt rolled back');
     $assert((int)$pdo->query('SELECT COUNT(*) FROM sale_items')->fetchColumn() === 1, 'Partial lines rolled back');

@@ -405,7 +405,8 @@
             if (request !== sequence || error.name === 'AbortError') return;
             initializing = false;
             if (options.history === 'none' && !committed) history.replaceState({}, '', currentURL);
-            status(document.querySelector('.main-content'), true, options.fetch ? null : url);
+            const handled = options.form?.isConnected && !options.form.dispatchEvent(new Event('retailmind:submiterror', {cancelable: true}));
+            if (!handled) status(document.querySelector('.main-content'), true, options.fetch ? null : url);
             console.error('Page navigation failed:', error);
         } finally {
             if (request === sequence) {
