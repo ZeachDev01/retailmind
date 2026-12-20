@@ -24,7 +24,7 @@ function report(size, phase, accounts, workload, outcome, samplesMs) {
     if (!samplesMs.length) return;
     const sorted = samplesMs.toSorted((a, b) => a - b);
     const n = sorted.length;
-    const median = (sorted[Math.floor(n/2)] + sorted[Math.floor((n-1)/2)]) / 2;
+    const median = Number(((sorted[Math.floor(n/2)] + sorted[Math.floor((n-1)/2)]) / 2).toFixed(2));
     console.log(JSON.stringify({size, phase, accounts, workload, outcome, n, median, p95: sorted[Math.ceil(n*.95)-1], samplesMs}));
 }
 
@@ -83,6 +83,7 @@ async function run(size) {
             if (index === 1) {
                 const data = JSON.parse(body);
                 assert.equal(data.count, size);
+                if (expected !== null) assert.ok(data.rows.includes('<strong>' + expected + '</strong>'));
                 assert.equal(data.page, page);
                 assert.equal((data.rows.match(/<tr\b/g) || []).length, Math.min(size, 15));
             }
@@ -100,6 +101,32 @@ async function run(size) {
                 assert.doesNotMatch(body, /state-block state-error/);
             }
             return ms;
+        }
+        async function duringWrites(action, observe) {
+            const worker = spawn(php, args(action), {...options, stdio: ['pipe', 'pipe', 'inherit']});
+            const finished = require('node:events').once(worker, 'exit');
+            const output = require('node:readline').createInterface({input: worker.stdout});
+            try {
+                for await (const marker of output) {
+                    await observe(marker);
+                    worker.stdin.write('commit\n');
+                }
+            } finally {
+                worker.stdin.end();
+                assert.equal((await finished)[0], 0);
+            }
+        }
+        if (process.argv.includes('--mixed')) {
+            const samples = {checkout: [], refund: [], 'cash-in': []};
+            await duringWrites('concurrent_mixed', async name => {
+                const ms = await read(1, 1, name === 'refund' ? 9 : 10);
+                samples[name].push(ms);
+            });
+            for (const [name, times] of Object.entries(samples)) {
+                assert.equal(times.length, rounds);
+                report(size, 'during-' + name, 2, 'inventory_manager', 'success', times);
+            }
+            return;
         }
         const five = [0,1,2,3,4];
         async function measure(phase, groups) {
@@ -184,4 +211,4 @@ async function run(size) {
     }
 }
 
-run(1).then(() => run(2000)).catch(error => { console.error(error.stack.slice(0, 800)); process.exitCode = 1; });
+(process.argv.includes('--mixed') ? run(1) : run(1).then(() => run(2000))).catch(error => { console.error(error.stack.slice(0, 800)); process.exitCode = 1; });

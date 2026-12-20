@@ -52,21 +52,53 @@ switch ($argv[1]) {
         $_SESSION = ['user_id'=>3, 'role'=>'inventory_manager'];
         (new ReceivingService($pdo))->receiveStock(['product_id'=>1,'received_qty'=>8,'cost_price'=>'3.00'], 3);
         break;
+    case 'concurrent_mixed':
     case 'concurrent_overlap':
-        // Stop a real receipt just before commit so the HTTP review is guaranteed to overlap.
+        // Pause the next transaction before commit so its HTTP reader is guaranteed to overlap.
         $pdo = new class("mysql:host={$config['host']};port={$config['port']};dbname={$database};charset=utf8mb4",
             $config['username'], $config['password']) extends PDO {
-            private bool $waiting = true;
+            public ?string $marker = null;
 
             public function commit(): bool {
-                if (!$this->waiting) return parent::commit();
-                $this->waiting = false;
-                echo "saving\n";
+                if ($this->marker === null) return parent::commit();
+                echo $this->marker . "\n";
+                $this->marker = null;
                 flush();
                 if (trim((string)fgets(STDIN)) !== 'commit') throw new RuntimeException('Receipt barrier failed');
                 return parent::commit();
             }
         };
+        if ($argv[1] === 'concurrent_mixed') {
+            $_SESSION = ['user_id'=>4, 'role'=>'cashier'];
+            require_once __DIR__ . '/../../app/Services/SalesWorkflowService.php';
+            require_once __DIR__ . '/../../includes/functions.php';
+            $sales = new SalesWorkflowService($pdo);
+            $shift = new App\Services\CashierShiftService($pdo);
+            $refunds = new App\Services\CashRefundService($pdo, $shift);
+            $gcash = new App\Services\GCashTransactionService($pdo);
+            $session = $gcash->openSession(4, 1000, 5000, '09171234567');
+            $rounds = (int)$argv[4];
+            for ($i=1; $i<=$rounds; $i++) {
+                $pdo->marker = 'checkout';
+                $sale = $sales->checkout([['product_id'=>1,'qty'=>1]], 4, 'cashier', 'cash', ['cash_received'=>25]);
+                $item = $pdo->query('SELECT sale_item_id FROM sale_items WHERE sale_id=' . (int)$sale['sale_id'])->fetchColumn();
+                $pdo->marker = 'refund';
+                $refunds->refund(4, 'cashier', $sale['sale_id'], [$item=>['quantity'=>1,'disposition'=>'restockable']], 'customer_return');
+                $pdo->marker = 'cash-in';
+                $gcash->recordCashIn(4, ['principal'=>100, 'reference'=>sprintf('987654321%04d', $i),
+                    'confirmed_cash'=>true, 'confirmed_wallet'=>true]);
+            }
+            $balances = $gcash->calculateSessionExpected($session);
+            if ($balances['expected_service_cash'] != 1000 + 110*$rounds || $balances['expected_wallet_balance'] != 5000 - 100*$rounds
+                || $shift->calculateShift(1)['calculated_expected_cash'] != 125
+                || $pdo->query('SELECT quantity_on_hand FROM inventory WHERE product_id=1')->fetchColumn() != 10
+                || $pdo->query('SELECT COUNT(*) FROM sale_receipt_details')->fetchColumn() != 1+$rounds
+                || $pdo->query('SELECT COUNT(*) FROM refund_receipt_details')->fetchColumn() != $rounds) {
+                throw new RuntimeException('Mixed workload reconciliation failed');
+            }
+            break;
+        }
+        $pdo->marker = 'saving';
         require_once __DIR__ . '/../../app/Services/ReceivingService.php';
         $_SESSION = ['user_id'=>3, 'role'=>'inventory_manager'];
         (new ReceivingService($pdo))->receiveStock(['product_id'=>2,'received_qty'=>1,'cost_price'=>'3.00'], 3);
