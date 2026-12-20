@@ -86,8 +86,14 @@ async function measure(browser, origin, screen, mobile, password, publicOnly = f
                 } else {
                     await page.locator('#landing-login-password-toggle').click();
                     assert.equal(await page.locator('#landing-login-password').getAttribute('type'), 'text');
+                    await page.keyboard.press('Space');
+                    assert.equal(await page.locator('#landing-login-password').getAttribute('type'), 'password');
                 }
                 await page.waitForLoadState('load', { timeout: 60000 });
+                if (screen.name === 'stock-overview') {
+                    // Include any chart transfer started before Products opened.
+                    await page.waitForFunction(() => !document.querySelector('script[src*="/chartjs/"]') || window.Chart);
+                }
                 await page.waitForTimeout(300);
                 assert.equal(errors, 0, screen.name + ' must have no browser or server errors');
                 const timing = await page.evaluate(() => {
@@ -108,6 +114,20 @@ async function measure(browser, origin, screen, mobile, password, publicOnly = f
                         chartBytes: bytes(/\/chartjs\//),
                     };
                 });
+                if (screen.name === 'login' && !publicOnly) {
+                    assert.equal(timing.sharedCssBytes, 0, 'Login should not transfer workspace styles');
+                    assert.equal(await page.locator('link[href*="bootstrap-icons"]').count(), 0, 'Login should not transfer the password reset icon set');
+                }
+                if (screen.role) {
+                    await control.press('End');
+                    await control.press('Backspace');
+                    assert.equal(await control.inputValue(), 'Them');
+                    await page.evaluate(() => document.fonts.ready);
+                    assert.equal(await page.evaluate(() => [...document.fonts].some(font =>
+                        font.family === 'bootstrap-icons-common' && font.status === 'loaded')), true, 'Common controls have a working icon font');
+                    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some(
+                        entry => /\/bootstrap-icons\.woff2?($|\?)/.test(entry.name))), false, 'Common controls do not require the full icon font');
+                }
                 results.push({ visit, usableMs, ...timing, serviceWorkerResponses, encoding });
             } catch (error) {
                 results.push({ visit, failure: error.message.split('\n')[0] });
