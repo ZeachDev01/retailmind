@@ -127,13 +127,128 @@ class InventoryService
         return ['', []];
     }
 
-    public function getProductsWithBatchSummaries(?string $todayDate = null): array
+    private static function expiringSoon(array $product, string $today): bool
+    {
+        if (empty($product['next_expiration'])) return false;
+        $lead = (int)($product['warning_lead_time_days'] ?? 30);
+        return $product['next_expiration'] <= (new DateTimeImmutable($today))->modify("$lead days")->format('Y-m-d');
+    }
+
+    public function getStockOverviewPage(array $filters): array
+    {
+        $today = \App\Services\PhilippineTime::today();
+        [$scopeSql, $params] = $this->storeProductScope();
+        $query = trim(is_string($filters['q'] ?? null) ? $filters['q'] : '');
+        $category = is_string($filters['category'] ?? null) ? $filters['category'] : '';
+        $status = $filters['status'] ?? 'all';
+        $sort = (int)($filters['sort'] ?? 0);
+        $size = max(1, min(100, (int)($filters['size'] ?? 15)));
+        $requested = max(1, (int)($filters['page'] ?? 1));
+        $order = 'ORDER BY p.product_name, p.product_id';
+
+        if ($query === '' && $category === '' && $status === 'all' && !$sort) {
+            $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM products p WHERE 1=1{$scopeSql}");
+            $stmt->execute($params);
+            $count = (int)$stmt->fetchColumn();
+            $page = min($requested, max(1, (int)ceil($count / $size)));
+            $offset = ($page - 1) * $size;
+            $stmt = $this->pdo->prepare("SELECT p.product_id FROM products p WHERE 1=1{$scopeSql} {$order} LIMIT {$size} OFFSET {$offset}");
+            $stmt->execute($params);
+            $ids = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        } else {
+            // Keep literal Unicode search and natural ordering independent of database collation.
+            $fields = 'p.product_id, p.product_name, p.brand, p.sku, p.barcode, c.category_name,
+                       p.unit_price, p.cost_price, p.reorder_level, p.safety_stock,
+                       COALESCE(i.quantity_on_hand, 0) AS quantity_on_hand, i.quantity_on_hand <= p.reorder_level AS is_low';
+            $join = '';
+            if (in_array($status, ['expiring', 'expired', 'missing-exp'], true) || in_array($sort, [2, 9, 11], true)) {
+                $fields .= ', p.warning_lead_time_days, b.expired_quantity, b.next_expiration, b.undated';
+                $join = "LEFT JOIN (
+                    SELECT product_id, SUM(CASE WHEN expiration_date < ? THEN remaining_quantity ELSE 0 END) AS expired_quantity,
+                           MIN(CASE WHEN expiration_date >= ? THEN expiration_date END) AS next_expiration,
+                           MAX(expiration_date IS NULL) AS undated
+                    FROM product_batches WHERE remaining_quantity > 0 GROUP BY product_id
+                ) b ON b.product_id = p.product_id";
+                $params = array_merge([$today, $today], $params);
+            }
+            $stmt = $this->pdo->prepare("SELECT {$fields} FROM products p
+                LEFT JOIN inventory i ON i.product_id = p.product_id
+                LEFT JOIN categories c ON c.category_id = p.category_id
+                {$join} WHERE 1=1{$scopeSql} {$order}");
+            $stmt->execute($params);
+            $products = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $products = array_filter($products, static function (array $product) use ($query, $category, $status, $today): bool {
+                $expired = (int)($product['expired_quantity'] ?? 0) > 0;
+                $quantity = (int)($product['quantity_on_hand'] ?? 0);
+                $matchesStatus = match ($status) {
+                    'in-stock' => $quantity > 0,
+                    'out' => $quantity <= 0,
+                    'low' => !empty($product['is_low']),
+                    'expiring' => !$expired && self::expiringSoon($product, $today),
+                    'expired' => $expired,
+                    'missing-exp' => $quantity > 0 && !empty($product['undated']),
+                    default => true,
+                };
+                $productCategory = trim((string)($product['category_name'] ?? ''));
+                return $matchesStatus && ($category === '' || ($productCategory === '' ? 'Uncategorized' : $productCategory) === $category)
+                    && ($query === '' || mb_stripos(implode(' ', [$product['product_name'], $product['brand'] ?? '', $product['sku'] ?? '', $product['barcode'] ?? '']), $query) !== false);
+            });
+            if (in_array($sort, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11], true)) {
+                $sortValue = static fn(array $product): string|float => match ($sort) {
+                    1 => $product['product_name'],
+                    2 => match (true) {
+                        (int)($product['expired_quantity'] ?? 0) > 0 => 'Expired',
+                        self::expiringSoon($product, $today) => 'Expiring soon',
+                        (int)$product['quantity_on_hand'] <= 0 => 'Out of stock',
+                        (int)$product['quantity_on_hand'] <= max((int)$product['reorder_level'], (int)$product['safety_stock']) => 'Low stock',
+                        default => 'Available',
+                    },
+                    3 => ($product['sku'] ?? '') . ' ' . ($product['barcode'] ?? ''),
+                    4 => trim((string)($product['category_name'] ?? '')) ?: 'Uncategorized',
+                    5 => (float)($product['cost_price'] ?? 0),
+                    6 => (float)($product['unit_price'] ?? 0),
+                    7 => (float)($product['cost_price'] ?? 0) - (float)($product['unit_price'] ?? 0),
+                    8 => (float)($product['quantity_on_hand'] ?? 0),
+                    9 => (float)($product['expired_quantity'] ?? 0),
+                    11 => $product['next_expiration'] ?? '',
+                };
+                $direction = ($filters['direction'] ?? null) === '-1' ? -1 : 1;
+                usort($products, static function (array $a, array $b) use ($sort, $sortValue, $direction): int {
+                    $left = $sortValue($a);
+                    $right = $sortValue($b);
+                    if ($sort === 11 && ($left === '' || $right === '')) return ($left === '') <=> ($right === '');
+                    return $direction * (is_float($left) ? $left <=> $right : strnatcasecmp($left, $right));
+                });
+            }
+            $count = count($products);
+            $page = min($requested, max(1, (int)ceil($count / $size)));
+            $ids = array_column(array_slice($products, ($page - 1) * $size, $size), 'product_id');
+        }
+
+        $details = array_column($this->getProductsWithBatchSummaries($today, $ids), null, 'product_id');
+        $products = [];
+        foreach ($ids as $id) {
+            $row = $details[$id];
+            $row['is_expiring'] = self::expiringSoon($row, $today);
+            $products[] = $row;
+        }
+        return compact('products', 'count', 'page');
+    }
+
+    public function getProductsWithBatchSummaries(?string $todayDate = null, ?array $ids = null): array
     {
         $today = $todayDate ?? \App\Services\PhilippineTime::today();
         [$scopeSql, $scopeParams] = $this->storeProductScope();
 
+        if ($ids === []) return [];
+        if ($ids !== null) {
+            $scopeSql .= ' AND p.product_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')';
+            $scopeParams = array_merge($scopeParams, $ids);
+        }
+
         $stmt = $this->pdo->prepare(
-            "SELECT p.*, COALESCE(i.quantity_on_hand, 0) AS quantity_on_hand, c.category_name
+            "SELECT p.*, COALESCE(i.quantity_on_hand, 0) AS quantity_on_hand, c.category_name,
+                    i.quantity_on_hand <= p.reorder_level AS is_low
              FROM products p
              LEFT JOIN inventory i ON p.product_id = i.product_id
              LEFT JOIN categories c ON p.category_id = c.category_id

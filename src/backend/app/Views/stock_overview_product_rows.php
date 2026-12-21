@@ -5,11 +5,11 @@
     $quantity = (int)($product['quantity_on_hand'] ?? 0);
     $threshold = max((int)($product['reorder_level'] ?? 0), (int)($product['safety_stock'] ?? 0));
     $stockState = $quantity <= 0 ? 'out' : ($quantity <= $threshold ? 'low' : 'available');
-    $isLowStock = isset($lowStockProductIds[$productId]);
+    $isLowStock = !empty($product['is_low']);
     $expiredQty = (int)($product['expired_quantity'] ?? 0);
     $undatedQty = (int)($product['undated_quantity'] ?? 0);
-    $isExpired = $expiredQty > 0 || isset($expiredProductIds[$productId]);
-    $isExpiring = !$isExpired && isset($expiringProductIds[$productId]);
+    $isExpired = $expiredQty > 0;
+    $isExpiring = !$isExpired && !empty($product['is_expiring']);
     $hasMissingExp = !empty($product['has_missing_expiration']);
     $hasUnbatched = !empty($product['has_unbatched_stock']);
     $unbatchedQty = (int)($product['unbatched_quantity'] ?? 0);

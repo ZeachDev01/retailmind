@@ -59,6 +59,10 @@ async function run(size) {
             const login = await client.post('/', {form: {username: 'theme_' + role, password, csrf_token: csrf[1]}, maxRedirects: 0});
             assert.match(login.headers().location || '', /components/, role);
         }
+        if (process.argv.includes('--stock')) {
+            await require('./stock_overview_browser_test')(clients, size, fixture);
+            return;
+        }
         let etag;
         async function read(index, page = 1, expected = null) {
             const [role, url] = routes[index];

@@ -20,6 +20,24 @@ $action = $_GET['action'] ?? null;
 if (in_array($action, ['product_page', 'movement', 'movement_detail', 'movement_report'], true)) {
     App\Core\Session::closeWrite();
 }
+if ($action === 'product_page') {
+    // Count, selection and displayed stock must agree even if a sale commits between reads.
+    $pdo->beginTransaction();
+    try {
+        ['products' => $products, 'count' => $count, 'page' => $page] = $inventoryService->getStockOverviewPage($_GET);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    ob_start();
+    include __DIR__ . '/../../../backend/app/Views/stock_overview_product_rows.php';
+    $rows = ob_get_clean();
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(['count' => $count, 'page' => $page, 'rows' => $rows], JSON_THROW_ON_ERROR);
+    exit;
+}
 $products = $inventoryService->getProductsWithBatchSummaries();
 if (in_array($action, ['movement', 'movement_detail', 'movement_report'], true)) {
     $movementPart = $action;
@@ -48,67 +66,6 @@ $expired_batches = $inventoryService->getExpiredBatches();
 $lowStockProductIds = array_fill_keys(array_map('intval', array_column($low_stock, 'product_id')), true);
 $expiringProductIds = array_fill_keys(array_map('intval', array_column($expiring_batches, 'product_id')), true);
 $expiredProductIds = array_fill_keys(array_map('intval', array_column($expired_batches, 'product_id')), true);
-if ($action === 'product_page') {
-    $query = trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : '');
-    $category = is_string($_GET['category'] ?? null) ? $_GET['category'] : '';
-    $status = $_GET['status'] ?? 'all';
-    $products = array_filter($products, static function (array $product) use ($query, $category, $status, $lowStockProductIds, $expiringProductIds, $expiredProductIds): bool {
-        $id = (int)$product['product_id'];
-        $expired = (int)($product['expired_quantity'] ?? 0) > 0 || isset($expiredProductIds[$id]);
-        $quantity = (int)($product['quantity_on_hand'] ?? 0);
-        $matchesStatus = match ($status) {
-            'in-stock' => $quantity > 0,
-            'out' => $quantity <= 0,
-            'low' => isset($lowStockProductIds[$id]),
-            'expiring' => !$expired && isset($expiringProductIds[$id]),
-            'expired' => $expired,
-            'missing-exp' => !empty($product['has_missing_expiration']),
-            default => true,
-        };
-        $productCategory = trim((string)($product['category_name'] ?? ''));
-        return $matchesStatus && ($category === '' || ($productCategory === '' ? 'Uncategorized' : $productCategory) === $category)
-            && ($query === '' || mb_stripos(implode(' ', [$product['product_name'], $product['brand'] ?? '', $product['sku'] ?? '', $product['barcode'] ?? '']), $query) !== false);
-    });
-    $sort = (int)($_GET['sort'] ?? 0);
-    if (in_array($sort, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11], true)) {
-        $sortValue = static fn(array $product): string|float => match ($sort) {
-            1 => $product['product_name'],
-            2 => match (true) {
-                (int)($product['expired_quantity'] ?? 0) > 0 || isset($expiredProductIds[$product['product_id']]) => 'Expired',
-                isset($expiringProductIds[$product['product_id']]) => 'Expiring soon',
-                (int)$product['quantity_on_hand'] <= 0 => 'Out of stock',
-                (int)$product['quantity_on_hand'] <= max((int)$product['reorder_level'], (int)$product['safety_stock']) => 'Low stock',
-                default => 'Available',
-            },
-            3 => ($product['sku'] ?? '') . ' ' . ($product['barcode'] ?? ''),
-            4 => trim((string)($product['category_name'] ?? '')) ?: 'Uncategorized',
-            5 => (float)($product['cost_price'] ?? 0),
-            6 => (float)($product['unit_price'] ?? 0),
-            7 => (float)($product['cost_price'] ?? 0) - (float)($product['unit_price'] ?? 0),
-            8 => (float)($product['quantity_on_hand'] ?? 0),
-            9 => (float)($product['expired_quantity'] ?? 0),
-            11 => $product['next_expiration'] ?? '',
-        };
-        $direction = ($_GET['direction'] ?? null) === '-1' ? -1 : 1;
-        usort($products, static function (array $a, array $b) use ($sort, $sortValue, $direction): int {
-            $left = $sortValue($a);
-            $right = $sortValue($b);
-            if ($sort === 11 && ($left === '' || $right === '')) return ($left === '') <=> ($right === '');
-            return $direction * (is_float($left) ? $left <=> $right : strnatcasecmp($left, $right));
-        });
-    }
-    $count = count($products);
-    $size = max(1, min(100, (int)($_GET['size'] ?? 15)));
-    $page = max(1, min((int)($_GET['page'] ?? 1), (int)ceil($count / $size)));
-    $products = array_slice($products, ($page - 1) * $size, $size);
-    ob_start();
-    include __DIR__ . '/../../../backend/app/Views/stock_overview_product_rows.php';
-    $rows = ob_get_clean();
-    header('Content-Type: application/json; charset=utf-8');
-    header('Cache-Control: no-store');
-    echo json_encode(['count' => $count, 'page' => $page, 'rows' => $rows], JSON_THROW_ON_ERROR);
-    exit;
-}
 $fefo_recommendations = $inventoryService->getFefoRecommendations();
 $total_products = count($products);
 $total_units = 0;
