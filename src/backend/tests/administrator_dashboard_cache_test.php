@@ -112,7 +112,7 @@ try {
     $pdo->exec("INSERT INTO products VALUES (10, 'Coffee Beans', 'SKU-COF', '123456', 1, 1, 100, 50, 5, 10, 'active')");
     $pdo->exec("INSERT INTO inventory VALUES (10, 50)");
     $pdo->exec("INSERT INTO product_batches VALUES (1, 10, 50, 50, '2027-01-01', '2026-10-01')");
-    $pdo->exec("INSERT INTO fiscal_periods VALUES (1, 'October 2026', '2026-10-01', '2026-10-31', 'open')");
+    $pdo->exec("INSERT INTO fiscal_periods VALUES (1, 'Test period', '2020-01-01', '2099-12-31', 'open')");
 
     $initialTime = new DateTimeImmutable('2026-10-16 10:00:00');
     $clock = new MutableTestClock($initialTime);
@@ -127,6 +127,7 @@ try {
     };
     $stockIssueService = new StockIssueService($pdo, $quietNotifications, 'inventory_manager');
 
+    $_SESSION['user_id'] = 1;
     // 1. Initial Load: executes database queries and caches result
     $pdo->queryCount = 0;
     $start = microtime(true);
@@ -427,6 +428,20 @@ try {
     $afterSaleView = $workspace->load('admin', 30);
     $assert($pdo->queryCount > 0, 'Cache invalidation on sale/refund must trigger database reload');
 
+    // A different Administrator must see a fresh queue even before the previous entry expires.
+    $pdo->exec("UPDATE cashier_shifts SET cash_variance = 10000, variance_review_required = 1 WHERE shift_id = {$shiftId}");
+    $_SESSION['user_id'] = 4;
+    $other = $workspace->load('admin');
+    $alerts = array_column($other['attention'], null, 'key');
+    $assert(($alerts['store.cash.variance']['destination'] ?? '') === 'components/report/report_generation.php', 'Administrator change must refresh cash attention');
+    $assert(($other['headline']['sales_cash_exceptions']['value'] ?? 0) === 1, 'Dashboard must show one cash variance');
+    $assert(in_array("components/administrator/shift_report.php?shift_id={$shiftId}", array_column($other['exceptions'], 'destination'), true), 'Variance exception opens the affected shift');
+    $assert($workspace->load('admin') === $other, 'Cached visit keeps attention, counts and destinations');
+    try {
+        $workspace->load('cashier');
+        $assert(false, 'Cashier cannot open a cached Administrator dashboard');
+    } catch (DomainException) {
+    }
 } catch (Throwable $e) {
     $failures[] = 'Administrator dashboard cache integration test threw: ' . $e->getMessage() . "\n" . $e->getTraceAsString();
 }

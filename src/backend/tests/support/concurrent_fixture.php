@@ -94,7 +94,10 @@ switch ($argv[1]) {
         echo json_encode($samples);
         break;
     case 'concurrent_price':
-        $pdo->exec('UPDATE products SET unit_price=26 WHERE product_id=1');
+        require_once __DIR__ . '/../../app/Services/ProductService.php';
+        $_SESSION = ['user_id'=>3, 'role'=>'inventory_manager'];
+        $product = $pdo->query('SELECT product_name, category_id FROM products WHERE product_id=1')->fetch(PDO::FETCH_ASSOC);
+        (new ProductService($pdo))->updateProductCatalogDetails(1, $product + ['selling_price'=>26], 3);
         break;
     case 'concurrent_receiving':
         require_once __DIR__ . '/../../app/Services/ReceivingService.php';
