@@ -1,0 +1,4 @@
+{"size":1,"rounds":20,"php":"8.5.1","database":"10.11.16-MariaDB"}
+{"size":1,"phase":"during-checkout","accounts":2,"workload":"inventory_manager","outcome":"success","n":20,"median":30.1,"p95":48.4,"samplesMs":[25,25.3,16.8,16.8,32.7,35.9,32.2,26.8,20.1,33.4,22.4,30.4,30.9,34.6,48.4,31.6,27.8,26.2,29.8,51.3]}
+{"size":1,"phase":"during-refund","accounts":2,"workload":"inventory_manager","outcome":"success","n":20,"median":30.75,"p95":42.7,"samplesMs":[17.8,23.8,20.1,31.9,31.8,34.2,39.9,25.3,21.8,26.2,21.4,38.7,29.7,45.4,34.1,22.7,42.7,33.5,29,32.7]}
+{"size":1,"phase":"during-cash-in","accounts":2,"workload":"inventory_manager","outcome":"success","n":20,"median":32.95,"p95":45.2,"samplesMs":[19.4,33.5,22.7,29.2,32.9,24.9,19.7,37.8,31.4,20.6,23.3,35.8,45.5,33,35,20.2,33.7,42.7,45.2,39.4]}
