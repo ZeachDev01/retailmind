@@ -156,12 +156,12 @@ $loadCatalogProducts = static function (bool $quickOnly = false) use ($pdo, $cat
     $catalogStmt = $pdo->prepare(
         "SELECT p.product_id, p.sku, p.barcode, p.case_barcode, p.product_name, p.unit_price,
                 p.cost_price, {$costKnown},
-                EXISTS(SELECT 1 FROM product_batches cb
+                CASE WHEN p.cost_price > 0 OR p.unit_price <= 0 THEN 0 ELSE EXISTS(SELECT 1 FROM product_batches cb
                        LEFT JOIN stock_receiving cr ON cr.receiving_id = cb.receiving_id
                        WHERE cb.product_id = p.product_id AND cb.remaining_quantity > 0
                          AND (cb.expiration_date IS NULL OR cb.expiration_date >= ?)
                          AND (cb.cost_price IS NOT NULL OR cr.cost_price IS NOT NULL
-                              OR (cr.total_cost > 0 AND COALESCE(NULLIF(cr.accepted_qty, 0), cr.received_qty) > 0))) AS has_batch_cost,
+                              OR (cr.total_cost > 0 AND COALESCE(NULLIF(cr.accepted_qty, 0), cr.received_qty) > 0))) END AS has_batch_cost,
                 p.pack_barcode, p.pack_size, p.pack_price, p.variant_label, p.category_id, c.category_name,
                 p.product_image, COALESCE(p.quantity_sold, 0) AS quantity_sold,
                 COALESCE((SELECT SUM(pb.sealed_quantity) FROM product_batches pb
@@ -641,6 +641,7 @@ $quickCategoryIcon = static function (string $categoryName): string {
                             <details class="pos-actions">
                                 <summary class="btn btn-small btn-secondary">Actions<i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
                                 <div class="pos-actions-menu">
+                                    <button type="button" class="pos-actions-item btn-quiet" id="refresh-catalog"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh catalog</button>
                                     <?php if ($posShiftOpen): ?>
                                         <form method="post" data-confirm="Lock this register for a break? Your Cashier Shift stays open and your Register stays yours. Nobody else can use it until you unlock it with your password." data-confirm-title="Lock register" data-confirm-button="Lock register">
                                             <?= csrf_field() ?>
@@ -1494,7 +1495,7 @@ async function refreshCatalog() {
                 const items = Array.isArray(data.catalog_fields) ? data.catalog.map(row =>
                     Object.fromEntries(data.catalog_fields.map((field, index) => [field, row[index]]))) : data.catalog;
                 if (!await applyCatalogDelta(items, data.delta !== true, true, etag || '')) {
-                    setCatalogStatus('Cached stock and prices may be outdated. Reload the page to retry.');
+                    setCatalogStatus('Cached stock and prices may be outdated. Choose Refresh catalog in Actions to retry.');
                     showCartMessage('Catalog refresh failed. Cached stock and prices may be outdated.', 'warning');
                     return { success: false };
                 }
@@ -1504,7 +1505,7 @@ async function refreshCatalog() {
             }
         }
 
-        setCatalogStatus('Cached stock and prices may be outdated. Reload the page to retry.');
+        setCatalogStatus('Cached stock and prices may be outdated. Choose Refresh catalog in Actions to retry.');
         return { success: false };
     } catch (err) {
         setCatalogStatus('Offline: cached stock and prices may be outdated. Checkout requires a connection.');
@@ -1542,6 +1543,12 @@ window.addEventListener('focus', () => {
 });
 document.addEventListener('visibilitychange', () => {
     if (posDb && document.visibilityState === 'visible') syncCatalog();
+});
+document.getElementById('refresh-catalog')?.addEventListener('click', async () => {
+    posActions.open = false;
+    posActions.querySelector('summary').focus();
+    const result = await syncCatalog();
+    if (result.success) showCartMessage('Catalog up to date.', 'info');
 });
 window.addEventListener('online', () => syncCatalog());
 window.addEventListener('pageshow', event => {
