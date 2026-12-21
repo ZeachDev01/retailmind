@@ -7,6 +7,7 @@ const net = require('node:net');
 const {randomBytes} = require('node:crypto');
 const {spawn, execFileSync} = require('node:child_process');
 const {chromium} = require('playwright');
+const holdStoreLock = require('./support/hold_store_lock');
 
 if (process.env.RUN_DB_TESTS !== '1') {
     console.log('GCash handover: skipped (RUN_DB_TESTS=1 required)');
@@ -80,6 +81,46 @@ const state = () => JSON.parse(sql(`echo json_encode([
             return response.json();
         };
         const status = async page => (await (await page.request.get(origin + '/components/cashier/gcash_api.php?action=session_status')).json()).session;
+        const busy = 'The Store is busy. Nothing was saved. Try again in a moment.';
+        const refused = async (submit, kind = 'gate') => {
+            const snapshot = state();
+            const release = await holdStoreLock(database, kind, env);
+            try {
+                await submit();
+                const notice = outgoing.locator('.rm-toast').filter({hasText: kind === 'gate' ? busy : /paused while a database backup/});
+                await notice.waitFor();
+                assert.doesNotMatch(await notice.innerText(), /check History/i);
+            } finally {
+                await release();
+            }
+            assert.deepEqual(state(), snapshot, 'No refused action is replayed after release');
+        };
+        const complete = async () => {
+            await outgoing.locator('#gcash-complete-cash-in').click();
+            await outgoing.locator('#gcash-complete-dialog').getByRole('button', {name: 'Complete exchange'}).click();
+        };
+        const opening = await status(outgoing);
+        await outgoing.locator('#gcash-amount').fill('500');
+        await outgoing.locator('#gcash-reference').fill('0000000000210');
+        await outgoing.locator('#gcash-confirm-wallet').check();
+        await outgoing.locator('#gcash-confirm-cash').check();
+        await refused(complete);
+        await refused(complete, 'capture');
+        assert.equal(await outgoing.locator('#gcash-amount').inputValue(), '500');
+        assert.equal(await outgoing.locator('#gcash-reference').inputValue(), '0000000000210');
+        await outgoing.route('**/gcash_api.php', async route => {
+            if (route.request().method() !== 'POST') return route.continue();
+            const saved = await route.fetch();
+            assert.equal(saved.status(), 200);
+            await route.abort();
+        });
+        await complete();
+        await outgoing.locator('.rm-toast').filter({hasText: /could not confirm the save. Check History/}).waitFor();
+        await outgoing.unroute('**/gcash_api.php');
+        const updated = await status(outgoing);
+        assert.equal(updated.expected_service_cash, opening.expected_service_cash + 510);
+        assert.equal(updated.expected_wallet_balance, opening.expected_wallet_balance - 500);
+        assert.deepEqual(state().exchanges.filter(tx => tx.reference_number === '0000000000210').map(tx => tx.responsible_user_id), [4]);
         const cashOut = await post(outgoing, {action: 'record_cash_out', principal: 100, fee_method: 'Fee via GCash',
             outcome: 'Needs checking', confirmed_wallet: true, confirmed_cash: false, reference: '0000000000201',
             customer_name: 'Ben <Santos>', notes: 'Wallet received; cash payout pending'});
@@ -129,12 +170,21 @@ const state = () => JSON.parse(sql(`echo json_encode([
         await outgoing.locator('#gcash-handover-incoming').selectOption('5');
         await outgoing.locator('#gcash-handover-cash').fill(String(initial.expected_service_cash));
         await outgoing.locator('#gcash-handover-wallet').fill(String(initial.expected_wallet_balance));
+        await refused(() => outgoing.locator('#gcash-handover-submit').click());
+        assert.equal(await outgoing.locator('#gcash-handover-incoming').inputValue(), '5');
+        assert.equal(await outgoing.locator('#gcash-handover-cash').inputValue(), String(initial.expected_service_cash));
+        assert.equal(await outgoing.locator('#gcash-handover-wallet').inputValue(), String(initial.expected_wallet_balance));
         const [handoverResponse] = await Promise.all([
             outgoing.waitForResponse(response => response.url().includes('/gcash_api.php') && response.request().method() === 'POST'),
             outgoing.locator('#gcash-handover-submit').click()
         ]);
         assert.equal(handoverResponse.status(), 200, await handoverResponse.text());
         const after = state();
+        assert.equal(after.sessions.length, before.sessions.length + 1);
+        const changed = await post(outgoing, {action: 'record_cash_in', principal: 500, reference: '0000000000211',
+            confirmed_wallet: true, confirmed_cash: true}, 409);
+        assert.match(changed.message, /Another Cashier currently has responsibility/);
+        assert.deepEqual(state(), after, 'The previous Cashier cannot post into the new session');
         const owners = Object.fromEntries(after.exchanges.map(tx => [tx.transaction_id, tx.responsible_user_id]));
         assert.equal(owners[cashOut.id], 5);
         assert.equal(owners[inherited.id], 5, 'An exchange from an older session follows its assigned Cashier');
