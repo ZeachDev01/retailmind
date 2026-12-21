@@ -4,6 +4,7 @@
 const { spawn, spawnSync } = require('node:child_process');
 const net = require('node:net');
 const path = require('node:path');
+const holdStoreLock = require('./support/hold_store_lock');
 
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
 const fixtureScript = path.join(__dirname, 'support', 'scan_workflow_fixture.php');
@@ -506,7 +507,7 @@ async function main() {
         try {
             runFixture('--close-period', '--token', token);
             const response = await context.request.post(receivingPath, { form: gatedForm });
-            check((await response.text()).includes('fiscal period'), 'a closed Fiscal Period blocks direct receiving');
+            check((await response.text()).includes('Fiscal Period is closed'), 'a closed Fiscal Period blocks direct receiving');
         } finally {
             runFixture('--open-period', '--token', token);
         }
@@ -674,6 +675,29 @@ async function main() {
             && await page.inputValue('#product_id_1') === String(fixture.products.bulk_pack.product_id)
             && await page.inputValue('#received_packages_1') === '2',
             'scanning an existing product explains duplicates and preserves both reviewed lines');
+        const reviewedDelivery = async () => {
+            await page.locator('#receiving_next').click();
+            await page.locator('#receiving_review').waitFor({state: 'visible'});
+            return page.locator('#receiving_form').evaluate(form => JSON.stringify(Array.from(new FormData(form))
+                .filter(([name]) => !['csrf_token', 'receiving_nonce'].includes(name))));
+        };
+        const original = await reviewedDelivery();
+        for (const kind of ['receiving', 'posting', 'capture']) {
+            const release = await holdStoreLock(database, kind, testEnv);
+            try {
+                await saveEntry(page);
+                const notice = page.locator('.message.error [role="alert"]');
+                const expected = kind === 'capture' ? /paused.*backup/i : /Store is busy\. Nothing was saved\. Try again/i;
+                check(await notice.isVisible() && expected.test(await notice.innerText()),
+                    kind + ' shows the correct refusal before release');
+            } finally {
+                await release();
+            }
+            await page.waitForFunction(() => !window.RetailMindUI.backupStatus.isPaused());
+            check(await reviewedDelivery() === original, kind + ' keeps every delivery field and operation token');
+            check(JSON.stringify(runFixture('--state', '--token', token)) === JSON.stringify(beforeTrip),
+                kind + ' never replays the save after release');
+        }
         await saveEntry(page, true);
         const tripState = runFixture('--state', '--token', token);
         const tripReceipts = tripState.receipts.filter(item => item.invoice_number === 'SHOP-' + token);
@@ -914,16 +938,21 @@ async function main() {
                 context.request.post(receivingPath, { form: firstTrip }),
                 concurrentContext.request.post(receivingPath, { form: reverseTrip })
             ]);
-            check((await responses[0].text()).includes('Receiving entry saved')
-                && (await responses[1].text()).includes('Receiving entry saved'),
-                'simultaneous overlapping receipts in different product orders both save');
+            const receipts = await Promise.all(responses.map(response => response.text()));
+            const busy = receipts.findIndex(body => body.includes('The Store is busy. Nothing was saved.'));
+            check(busy >= 0 && receipts[1 - busy].includes('Receiving entry saved'),
+                'one overlapping receipt is refused while the other saves');
+            if (busy >= 0) {
+                const retry = await [context, concurrentContext][busy].request.post(receivingPath, {form: [firstTrip, reverseTrip][busy]});
+                check((await retry.text()).includes('Receiving entry saved'), 'manual retry saves the refused receipt');
+            }
         } finally {
             runFixture('--allow-purchase', '--token', token);
         }
         const concurrentState = runFixture('--state', '--token', token);
         check(Number(concurrentState.products.find(item => item.sku === fixture.products.bulk_units.sku).quantity_on_hand) === 18
             && Number(concurrentState.products.find(item => item.sku === fixture.products.bulk_pack.sku).quantity_on_hand) === 65,
-            'both simultaneous receipts contribute to current stock without overwriting quantities');
+            'the original save and manual retry each contribute to current stock once');
         await context.request.post(receivingPath, { form: firstTrip });
         check(JSON.stringify(runFixture('--state', '--token', token)) === JSON.stringify(concurrentState),
             'replaying a multi-line shopping entry records no additional lines');
@@ -970,6 +999,12 @@ async function main() {
             await page.evaluate(() => window.scrollTo({top:0, left:0, behavior:'instant'}));
             await page.screenshot({animations:'disabled', path: path.join(repoRoot, '.impeccable', 'review', 'selection-' + name + '.png'), fullPage:true});
         }
+
+        await reviewedDelivery();
+        await page.route('**/stock_receiving.php', route => route.abort(), {times: 1});
+        await page.locator('.btn-submit').click();
+        await page.getByRole('alert').filter({hasText: 'Check Receiving History before trying again'}).waitFor();
+        check(await page.locator('.btn-submit').isDisabled(), 'an interrupted save never invites an unverified retry');
 
         console.log('Received goods through the shared Cashier checkout boundary');
         runFixture('--checkout-setup', '--token', token);

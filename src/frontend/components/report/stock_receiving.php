@@ -26,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['receiving_batches'])) {
 
 $message = '';
 $error = '';
+$unconfirmedDelivery = 'We could not confirm whether this delivery was saved. Check Receiving History before trying again.';
 $canReceive = has_capability(\App\Authorization\RoleCapabilityPolicy::MUTATE_INVENTORY);
 $formValues = [];
 $prefillProductId = isset($_GET['product_id']) ? (int)$_GET['product_id'] : 0;
@@ -185,7 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($formValues['lines']) && is_array($formValues['lines'])) {
             $formValues['lines'] = array_values($formValues['lines']);
         }
-        $error = \App\Support\OperatorAlert::message($e, 'The receiving record could not be saved. Check your connection and try again. Tell your Administrator if this keeps happening.');
+        $error = \App\Support\OperatorAlert::message($e, $unconfirmedDelivery);
     }
 }
 
@@ -2272,7 +2273,16 @@ if (linesToRestore.length > 0) {
 }
 
 let saving = false;
+form.addEventListener('retailmind:submiterror', event => {
+    event.preventDefault();
+    document.querySelector('.message.error')?.remove();
+    form.querySelector('.btn-submit').textContent = 'Save unconfirmed';
+    const status = document.getElementById('entry_status');
+    status.textContent = <?= json_encode($unconfirmedDelivery) ?>;
+    status.focus();
+});
 form.addEventListener('submit', event => {
+    if (event.defaultPrevented) return;
     if (saving) { event.preventDefault(); return; }
     if (!canReceive) { event.preventDefault(); return; }
     if (step !== 3) { event.preventDefault(); document.getElementById('receiving_next').click(); return; }
