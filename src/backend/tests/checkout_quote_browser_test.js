@@ -178,13 +178,13 @@ if (!fs.existsSync(chromium.executablePath())) {
         await page.waitForFunction(() => document.getElementById('message').textContent.includes('no longer eligible'));
         assert.equal(await promotions.inputValue(), '', 'Deactivation at payment clears selection');
         assert.equal(submissions, 0, 'Invalid promotion never records payment');
-        await page.click('#checkout-button'); await page.waitForSelector('#review-cash');
+        await page.click('#checkout-button'); await page.waitForSelector('#checkout-modal.open #review-cash');
         assert.match(await page.locator('#checkout-summary').textContent(), /Total due: ₱100.00/, 'Cashier explicitly reviews total after invalidation');
         await page.evaluate(() => closeCheckoutConfirm());
         eligible = true;
         await page.evaluate(() => checkoutQuote.refreshPromotions());
         await promotions.selectOption('1');
-        await page.click('#checkout-button'); await page.waitForSelector('#review-cash');
+        await page.click('#checkout-button'); await page.waitForSelector('#checkout-modal.open #review-cash');
         quoteTotal = 70;
         await page.click('#confirm-checkout-button');
         await page.waitForFunction(() => document.getElementById('message').textContent.includes('Prices, stock or promotions changed'));

@@ -490,6 +490,19 @@ class DemandHistoryService
         return $results;
     }
 
+    /** @return array<int, string> Earliest recorded or imported sale date by Product. */
+    public function firstHistoryDates(PDO $pdo, string $throughDate): array
+    {
+        $stmt = $pdo->prepare('SELECT product_id, MIN(sale_date) AS first_date FROM (
+            SELECT si.product_id, DATE(s.sale_date) AS sale_date
+            FROM sale_items si JOIN sales s ON s.sale_id = si.sale_id WHERE s.sale_date <= ?
+            UNION ALL
+            SELECT product_id, sale_date FROM forecast_sales_imports WHERE sale_date <= ?
+            ) history GROUP BY product_id ORDER BY product_id');
+        $stmt->execute([$throughDate . ' 23:59:59', $throughDate]);
+        return $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
     /** Versioned daily evidence makes corrections available only to later forecast origins. */
     public function getObservedHistory(PDO $pdo, string $throughDate): array
     {
@@ -525,32 +538,25 @@ class DemandHistoryService
             }
         } catch (Throwable) {
         }
-        $stmt = $pdo->prepare('SELECT product_id, MIN(sale_date) AS first_date FROM (
-            SELECT si.product_id, DATE(s.sale_date) AS sale_date
-            FROM sale_items si JOIN sales s ON s.sale_id = si.sale_id WHERE s.sale_date <= ?
-            UNION ALL
-            SELECT product_id, sale_date FROM forecast_sales_imports WHERE sale_date <= ?
-            ) history GROUP BY product_id ORDER BY product_id');
-        $stmt->execute([$throughDate . ' 23:59:59', $throughDate]);
         $history = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $product) {
-            $day = new DateTime($product['first_date'], $this->timezone);
+        foreach ($this->firstHistoryDates($pdo, $throughDate) as $productId => $firstDate) {
+            $day = new DateTime($firstDate, $this->timezone);
             $end = new DateTime($throughDate, $this->timezone);
             while ($day <= $end) {
                 $date = $day->format('Y-m-d');
                 $cutoffs = array_unique(array_merge(
                     [$date],
-                    $revisions[$product['product_id']][$date] ?? [],
+                    $revisions[$productId][$date] ?? [],
                     $calendarRevisions[$date] ?? [],
-                    $driverRevisions[(int)$product['product_id']][$date] ?? []
+                    $driverRevisions[$productId][$date] ?? []
                 ));
                 sort($cutoffs);
                 foreach ($cutoffs as $cutoff) {
-                    $evidence = $this->getDailyEvidence($pdo, (int)$product['product_id'], $date, $date, $cutoff . ' 23:59:59')[0];
+                    $evidence = $this->getDailyEvidence($pdo, $productId, $date, $date, $cutoff . ' 23:59:59')[0];
                     $known = in_array($evidence['classification'], ['valid_demand', 'genuine_zero'], true);
                     $history[] = [
                         'date' => $date,
-                        'product_id' => (int)$product['product_id'],
+                        'product_id' => $productId,
                         'units_sold' => $known ? $evidence['valid_sales_units'] : null,
                         'available_date' => $cutoff,
                         'recorded_sales_units' => $evidence['valid_sales_units'],

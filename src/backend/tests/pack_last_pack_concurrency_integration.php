@@ -35,6 +35,8 @@ if (($argv[1] ?? '') === '--worker') {
         try {
             $service->checkout($cart, $cashier, 'cashier', 'cash', $details);
             echo "sold\n";
+        } catch (App\Store\StoreBusyException $e) {
+            echo "busy\n";
         } catch (\StockConflictException $e) {
             $assert($e->getConflicts()[0]['available_stock'] === 0, 'Losing Register sees zero packs');
             echo "conflict\n";
@@ -101,6 +103,17 @@ try {
         $assert(proc_close($process) === 0, 'Last-pack worker failed: ' . $error);
     }
     $workers = [];
+    $loser = array_search('busy', $results, true);
+    if ($loser !== false) {
+        // The losing Cashier reviews again once the winner is finished. Never replay payment.
+        try {
+            (new SalesWorkflowService($pdo))->reviewQuote($cart, $loser + 1, 'cashier');
+            throw new RuntimeException('Sold pack was still offered for checkout');
+        } catch (StockConflictException $e) {
+            $assert($e->getConflicts()[0]['available_stock'] === 0, 'Losing Register sees zero packs on review');
+            $results[$loser] = 'conflict';
+        }
+    }
     sort($results);
     $assert((int)$pdo->query('SELECT COUNT(*) FROM sale_receipt_details')->fetchColumn() === 1, 'One receipt');
     $assert($results === ['conflict', 'sold'], 'Exactly one of two competing checkouts for the final sealed pack succeeds (' . implode(',', $results) . ')');
