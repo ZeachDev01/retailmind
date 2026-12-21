@@ -17,7 +17,7 @@ class BatchAllocationEngine
 {
     private PDO $pdo;
 
-    public function __construct(PDO $pdo)
+    public function __construct(PDO $pdo, private bool $lock = true)
     {
         $this->pdo = $pdo;
     }
@@ -160,7 +160,7 @@ class BatchAllocationEngine
             $selectCols[] = 'NULL AS receiving_received_qty';
         }
 
-        $rowLock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $rowLock = $this->lock && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
         $sql = "SELECT " . implode(', ', $selectCols) . "
                 FROM product_batches pb ";
         if ($hasSrJoin) {

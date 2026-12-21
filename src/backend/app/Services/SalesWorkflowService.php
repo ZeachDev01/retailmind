@@ -227,18 +227,24 @@ class SalesWorkflowService
         }
     }
 
-    /** The quote is read under the same locks as checkout and makes no sale. */
+    /** Preview one committed snapshot. Checkout repeats these checks under write locks. */
     public function reviewQuote(array $cart, int $userId, string $actorRole, array $details = [], bool $promotionsOnly = false): array
     {
         $this->requireCashierWorkspace($actorRole);
         $cart = $this->sanitizeCart($cart);
         if (!$cart) throw new DomainException('Your cart is empty or invalid.');
-        StoreWriteGate::begin($this->pdo);
+        if (App\Backup\RecoveryStore::isPaused()) {
+            throw new App\Store\StoreWritePausedException('Database recovery is in progress. Store access is paused.');
+        }
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+            $this->pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+        }
+        $this->pdo->beginTransaction();
         try {
-            $this->assertCheckoutFiscalPeriodsOpen();
-            $shiftId = $this->resolveSaleAttribution($userId);
-            $this->resolveResumedHeldSale($userId, $shiftId, $details);
-            return $this->buildQuote($cart, $userId, $shiftId, $details, $promotionsOnly);
+            $this->assertCheckoutFiscalPeriodsOpen(lock: false);
+            $shiftId = $this->resolveSaleAttribution($userId, lock: false);
+            $this->resolveResumedHeldSale($userId, $shiftId, $details, lock: false);
+            return $this->buildQuote($cart, $userId, $shiftId, $details, $promotionsOnly, lock: false);
         } finally {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
         }
@@ -256,11 +262,11 @@ class SalesWorkflowService
         return (int)$selected;
     }
 
-    private function buildQuote(array $cart, int $userId, int $shiftId, array $details, bool $promotionsOnly = false): array
+    private function buildQuote(array $cart, int $userId, int $shiftId, array $details, bool $promotionsOnly = false, bool $lock = true): array
     {
-        $sale = $this->buildSalePayload($cart);
+        $sale = $this->buildSalePayload($cart, $lock);
         $selected = $this->selectedPromotionId($details);
-        $discount = $this->resolvePromotion($sale['items'], $sale['total'], $selected);
+        $discount = $this->resolvePromotion($sale['items'], $sale['total'], $selected, $lock);
         $total = round(max(0, $sale['total'] - $discount['discount_amount']), 2);
         // Listing promotions must work for below-cost carts, but never authorizes payment.
         if ($promotionsOnly) return ['eligible_promotions' => $discount['eligible_promotions']];
@@ -386,13 +392,13 @@ class SalesWorkflowService
         return array_values($quantities);
     }
 
-    private function assertCheckoutFiscalPeriodsOpen(): void
+    private function assertCheckoutFiscalPeriodsOpen(bool $lock = true): void
     {
-        $this->fiscalPeriodGuard->assertOpenNow('sales', 'sale');
-        $this->fiscalPeriodGuard->assertOpenNow('stock_movements', 'stock movement');
+        $this->fiscalPeriodGuard->assertOpenNow('sales', 'sale', $lock);
+        $this->fiscalPeriodGuard->assertOpenNow('stock_movements', 'stock movement', $lock);
     }
 
-    private function buildSalePayload(array $cleanCart): array
+    private function buildSalePayload(array $cleanCart, bool $lock): array
     {
         $total = 0;
         $items = [];
@@ -407,7 +413,7 @@ class SalesWorkflowService
         $productContext = [];
 
         foreach ($itemsByProduct as $productId => $productItems) {
-            $product = $this->lockProductForCheckout($productId);
+            $product = $this->productForCheckout($productId, $lock);
             if (!$product) {
                 foreach ($productItems as $item) {
                     $conflicts[] = [
@@ -459,7 +465,7 @@ class SalesWorkflowService
             ];
         }
 
-        $cartPlan = (new BatchAllocationEngine($this->pdo))->planCartDemands($productDemands);
+        $cartPlan = (new BatchAllocationEngine($this->pdo, $lock))->planCartDemands($productDemands);
         if (!empty($cartPlan['conflicts'])) {
             foreach ($cartPlan['conflicts'] as $c) {
                 $conflicts[] = $c;
@@ -561,7 +567,7 @@ class SalesWorkflowService
         return BatchAllocationEngine::resolveBatchCost($batch, $productCost);
     }
 
-    private function lockProductForCheckout(int $productId): ?array
+    private function productForCheckout(int $productId, bool $lock): ?array
     {
         $prodCols = self::getTableColumns($this->pdo, 'products');
         $costSelect = isset($prodCols['cost_price']) ? ', p.cost_price' : '';
@@ -570,7 +576,7 @@ class SalesWorkflowService
         $stmt = $this->pdo->prepare(
             "SELECT p.unit_price, p.category_id, p.status, p.product_name, i.quantity_on_hand{$costSelect}{$packSelect}
              FROM products p JOIN inventory i ON p.product_id = i.product_id
-             WHERE p.product_id = ? AND p.status = 'active'" . $this->rowLock()
+             WHERE p.product_id = ? AND p.status = 'active'" . $this->rowLock($lock)
         );
         $stmt->execute([$productId]);
         $product = $stmt->fetch();
@@ -603,19 +609,19 @@ class SalesWorkflowService
      * not returned: it is determinable by joining the sale to this shift, so
      * there is no second copy to drift and no value a client could supply.
      *
-     * The row is locked for the rest of the transaction, so a Cashier Shift that
+     * At checkout the row is locked for the transaction, so a Cashier Shift that
      * is closed or replaced by a competing request cannot slip between
      * attribution and commit. The lock state is read from that same locked row
      * rather than from a separate guard query: a Register locked between a
      * check and the sale would otherwise let one transaction through.
      */
-    private function resolveSaleAttribution(int $userId): int
+    private function resolveSaleAttribution(int $userId, bool $lock = true): int
     {
         $stmt = $this->pdo->prepare(
             "SELECT cs.shift_id, cs.locked_at
              FROM cashier_shifts cs
              WHERE cs.cashier_id = ? AND cs.status = 'open'
-             ORDER BY cs.opened_at DESC LIMIT 1" . $this->rowLock()
+             ORDER BY cs.opened_at DESC LIMIT 1" . $this->rowLock($lock)
         );
         $stmt->execute([$userId]);
         $shift = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -640,20 +646,20 @@ class SalesWorkflowService
      * $paymentDetails may carry `held_sale_id` when the Cashier resumed a held
      * sale and is now paying for it (#91). The id comes from the request, so it
      * is settled against two things that are not: the authenticated Cashier, and
-     * the Cashier Shift that has already been locked as this sale's attribution.
+     * the Cashier Shift resolved for this sale.
      * A checkout that names no held sale completes none, which is the normal
      * case.
      *
-     * @return array|null The locked held sale row, or null for an ordinary sale.
+     * @return array|null The held sale row, or null for an ordinary sale.
      */
-    private function resolveResumedHeldSale(int $userId, int $shiftId, array $paymentDetails): ?array
+    private function resolveResumedHeldSale(int $userId, int $shiftId, array $paymentDetails, bool $lock = true): ?array
     {
         $heldSaleId = (int)($paymentDetails['held_sale_id'] ?? 0);
         if ($heldSaleId <= 0) {
             return null;
         }
 
-        return $this->heldSales->assertCompletable($userId, $heldSaleId, $shiftId);
+        return $this->heldSales->assertCompletable($userId, $heldSaleId, $shiftId, $lock);
     }
 
     /**
@@ -665,12 +671,12 @@ class SalesWorkflowService
      * omitted there rather than failing the query — the same dialect split
      * StoreWriteGate makes for the Store write gate.
      */
-    private function rowLock(): string
+    private function rowLock(bool $lock = true): string
     {
-        return $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        return $lock && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
     }
 
-    private function resolvePromotion(array $items, float $grossTotal, int $selected): array
+    private function resolvePromotion(array $items, float $grossTotal, int $selected, bool $lock): array
     {
         $default = [
             'discount_type' => 'none', 'discount_value' => 0.0, 'discount_amount' => 0.0,
@@ -681,7 +687,7 @@ class SalesWorkflowService
         ];
         try {
             $promotions = $this->pdo->query(
-                "SELECT * FROM promotions WHERE status='active' AND starts_at<=NOW() AND ends_at>=NOW() ORDER BY promotion_id" . $this->rowLock()
+                "SELECT * FROM promotions WHERE status='active' AND starts_at<=NOW() AND ends_at>=NOW() ORDER BY promotion_id" . $this->rowLock($lock)
             )->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             // Older isolated schemas predate promotions. A query/connection

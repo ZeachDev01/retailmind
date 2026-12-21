@@ -46,9 +46,27 @@ try {
     ]]];
     $prices = [100.0, 200.0, 4.17, 29.17, 12.51];
     $cartonEntry = ['operation_token' => str_repeat('c', 48)];
+    $other = new PDO("mysql:host={$config['host']};port={$config['port']};dbname={$database};charset=utf8mb4",
+        $config['username'], $config['password']);
+    $lock = "CONCAT('receiving:', LEFT(SHA2(DATABASE(), 256), 48))";
+    $assert((int)$other->query("SELECT GET_LOCK($lock, 0)")->fetchColumn() === 1, 'Competing receiving lock required');
+    try {
+        $receiving->receiveShoppingTrip($deliveryWithCartons, $cartonEntry, 3);
+        throw new LogicException('Concurrent receipt must be refused');
+    } catch (App\Store\StoreBusyException $e) {
+        $assert(!$pdo->inTransaction(), 'Refused receipt leaves no open transaction');
+    } finally {
+        $other->query("SELECT RELEASE_LOCK($lock)");
+    }
+    $assert($receiving->countGroupedReceivingHistory(3) === 0, 'Releasing the receiving lock never submits the delivery');
     $saved = $receiving->receiveShoppingTrip($deliveryWithCartons, $cartonEntry, 3);
+    $assert($receiving->countGroupedReceivingHistory(3) === 1, 'Deliberate retry records one delivery');
     $assert(json_encode($receiving->receiveShoppingTrip($deliveryWithCartons, $cartonEntry, 3)) === json_encode($saved),
         'Retry replays the exact purchase records');
+    $batches = $pdo->query("SELECT remaining_quantity, cost_price FROM product_batches WHERE product_id={$packageProduct} ORDER BY batch_id")->fetchAll(PDO::FETCH_ASSOC);
+    $assert(array_map('intval', array_column($batches, 'remaining_quantity')) === [24, 48, 1, 7, 3]
+        && array_map('floatval', array_column($batches, 'cost_price')) === [4.17, 4.17, 4.17, 4.17, 4.17],
+        'Each accepted quantity and recorded unit cost appears once after refusal and manual retry');
     $assert(array_column($saved, 'total_cost') === $prices, 'One final cent rounding per batch preserves cartons, partial packages and Sales Packs');
     $history = $receiving->getGroupedReceivingHistory(3)[0];
     $assert($history['total_cost'] === 345.85 && array_column($history['lines'], 'total_cost') === $prices
