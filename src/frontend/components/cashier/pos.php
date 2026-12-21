@@ -7,6 +7,8 @@ require_once __DIR__ . '/../../../backend/app/Services/SalesWorkflowService.php'
 require_once __DIR__ . '/../../../backend/app/Services/CashierShiftService.php';
 
 use App\Services\CashierShiftService;
+use App\Store\StoreBusyException;
+use App\Store\StoreWritePausedException;
 
 // Issue #86: the active Cashier workspace is the authoritative POS context.
 // An Administrator who also holds the Cashier role must switch workspaces;
@@ -49,6 +51,7 @@ if (($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['recover_checkout']))
 }
 
 $checkout_error = '';
+$refusedAttempt = null;
 $checkout_notice = '';
 $lock_error = '';
 
@@ -482,12 +485,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
         header('Location: ' . $receiptUrl);
         exit;
     } catch (StockConflictException $e) {
-        http_response_code(409);
         $conflicts = $e->getConflicts();
         $isJson = (($_POST['action'] ?? '') === 'review_quote')
             || (stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false)
             || (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest');
         if ($isJson) {
+            http_response_code(409);
             header('Content-Type: application/json');
             header('Cache-Control: no-store');
             echo json_encode([
@@ -498,8 +501,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
             ], JSON_THROW_ON_ERROR);
             exit;
         }
+        $refusedAttempt = $attemptToken;
         $checkout_error = $e->getMessage();
     } catch (Throwable $e) {
+        if ($e instanceof StoreBusyException || $e instanceof StoreWritePausedException || $e instanceof CheckoutReviewRequired) {
+            $refusedAttempt = $attemptToken;
+        }
         $checkout_error = \App\Support\OperatorAlert::message($e, 'The sale could not finish. Please try again. Tell your Administrator if this keeps happening.');
         $isJson = (($_POST['action'] ?? '') === 'review_quote')
             || (stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false)
@@ -2438,7 +2445,7 @@ function restoreState() {
     if (typeof syncAllCatalogStock === 'function') syncAllCatalogStock();
     renderCart();
     loadHeldSales();
-    if (Object.keys(cart).length && performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+    if (!checkoutAttempt.options.refusedAttempt && Object.keys(cart).length && performance.getEntriesByType('navigation')[0]?.type === 'reload') {
         showCartMessage('Sale restored. Check stock and prices before checkout.', 'info');
     }
 }
@@ -2680,6 +2687,7 @@ function showPaymentRecovery(text) {
     document.getElementById('checkout-recovery').hidden = false;
 }
 const checkoutAttempt = new CheckoutAttempt(checkoutForm, <?= json_encode((string)$cashierId) ?>, {
+    refusedAttempt: <?= json_encode($refusedAttempt, JSON_HEX_TAG) ?>,
     recoverUrl: <?= json_encode(app_url('components/cashier/pos.php')) ?>,
     restore(savedCart) { cart = savedCart; resumedHeldSaleId = Number(resumedHeldSaleInput.value) || null; renderCart(); },
     message: showPaymentRecovery,
