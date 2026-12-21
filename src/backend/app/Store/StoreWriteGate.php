@@ -6,6 +6,8 @@ use PDO;
 use PDOException;
 use Throwable;
 
+require_once __DIR__ . '/StoreBusyException.php';
+
 /**
  * Database-backed write coordination for Database Backup capture (#69).
  *
@@ -80,6 +82,9 @@ final class StoreWriteGate
             self::applyLockWait($pdo, $previousWait);
             if (self::captureInProgress($pdo)) {
                 throw new StoreWritePausedException(StoreWritePausedException::USER_MESSAGE, 0, $exception);
+            }
+            if ($exception instanceof PDOException && in_array((int)($exception->errorInfo[1] ?? 0), [1205, 1213, 3572], true)) {
+                throw new StoreBusyException($exception);
             }
             throw $exception;
         }

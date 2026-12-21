@@ -153,6 +153,9 @@ try {
         throw new DomainException('Method not allowed.', 405);
     }
     echo json_encode(['success' => true] + $result, JSON_THROW_ON_ERROR);
+} catch (\App\Store\StoreWritePausedException $e) {
+    http_response_code(409);
+    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
 } catch (DomainException | FiscalPeriodPostingBlockedException $e) {
     http_response_code(in_array($e->getCode(), [403, 404, 405, 409], true) ? $e->getCode() : 422);
     echo json_encode(['success' => false, 'message' => $e->getMessage()]);

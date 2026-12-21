@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../bootstrap/app.php';
 
 use App\Forecasting\DemandHistoryService;
+use App\Forecasting\ForecastSetupStatus;
 use App\Forecasting\StoreTrainingEligibilityService;
 
 $failures = [];
@@ -453,6 +454,34 @@ try {
         "Data readiness no longer describes a preferred history target");
     $assert(str_contains((string)$readinessByPid[1]['forecast_reason'], 'Forecast Readiness'),
         "Data readiness distinguishes eligibility from Forecast Readiness bands");
+
+    $pdo->exec("INSERT INTO products (product_id, status) VALUES
+        (8, 'active'), (9, 'active'), (10, 'active'), (11, 'inactive');
+        INSERT INTO sales (sale_id, sale_date) VALUES
+            (1, '2024-07-25 23:59:59'), (2, '2024-07-29 00:00:00');
+        INSERT INTO sale_items (sale_id, product_id, quantity) VALUES (1, 8, 2), (2, 9, 1)");
+    $insertImport->execute([8, '2024-07-26', 3]);
+    $insertImport->execute([9, '2024-07-29', 1]);
+    $batch = $service->evaluateAllProducts($pdo, $cutoff);
+    $assert(array_slice($batch, 0, 7) === [$res1, $res2, $res3, $res4, $res5, $res6, $res7],
+        'Batch eligibility matches individual training examples in Product order');
+    $assert($batch[7]['calendar_span_days'] === 4 && $batch[7]['days_with_sales'] === 2,
+        'History starts with the earlier recorded sale and includes the later import');
+    $assert($service->evaluateAllProducts($pdo, '2024-07-25')[7]['calendar_span_days'] === 1,
+        'Recorded sales through the final second of the cutoff date count');
+    foreach ([9, 10] as $id) {
+        $assert($batch[$id - 1] === $service->evaluateProductEligibility($pdo, $id, $cutoff)
+            && $batch[$id - 1]['calendar_span_days'] === 0, "P$id has no history through the cutoff");
+    }
+    $setup = ForecastSetupStatus::snapshot($pdo, $cutoff);
+    $assert($setup['state'] === 'ready' && $setup['ready_products'] === 3
+        && $setup['total_products'] === 10 && $setup['best_usable_days'] === 149,
+        'Unapproved Store counts eligible and active Products, including those without history');
+    $pdo->exec("INSERT INTO platform_settings VALUES ('ml_approved_model_version', 'store-approved')");
+    ForecastSetupStatus::forget($pdo);
+    $approved = ForecastSetupStatus::snapshot($pdo, $cutoff);
+    $assert($approved['state'] === 'active' && $approved['total_products'] === 0,
+        'Approved Store skips the eligibility scan');
 
     echo "\nAll StoreTrainingEligibilityService PHP tests passed!\n";
 } catch (Throwable $e) {

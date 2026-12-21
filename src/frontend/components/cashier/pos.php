@@ -7,6 +7,8 @@ require_once __DIR__ . '/../../../backend/app/Services/SalesWorkflowService.php'
 require_once __DIR__ . '/../../../backend/app/Services/CashierShiftService.php';
 
 use App\Services\CashierShiftService;
+use App\Store\StoreBusyException;
+use App\Store\StoreWritePausedException;
 
 // Issue #86: the active Cashier workspace is the authoritative POS context.
 // An Administrator who also holds the Cashier role must switch workspaces;
@@ -49,6 +51,7 @@ if (($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['recover_checkout']))
 }
 
 $checkout_error = '';
+$refusedAttempt = null;
 $checkout_notice = '';
 $lock_error = '';
 
@@ -153,12 +156,12 @@ $loadCatalogProducts = static function (bool $quickOnly = false) use ($pdo, $cat
     $catalogStmt = $pdo->prepare(
         "SELECT p.product_id, p.sku, p.barcode, p.case_barcode, p.product_name, p.unit_price,
                 p.cost_price, {$costKnown},
-                EXISTS(SELECT 1 FROM product_batches cb
+                CASE WHEN p.cost_price > 0 OR p.unit_price <= 0 THEN 0 ELSE EXISTS(SELECT 1 FROM product_batches cb
                        LEFT JOIN stock_receiving cr ON cr.receiving_id = cb.receiving_id
                        WHERE cb.product_id = p.product_id AND cb.remaining_quantity > 0
                          AND (cb.expiration_date IS NULL OR cb.expiration_date >= ?)
                          AND (cb.cost_price IS NOT NULL OR cr.cost_price IS NOT NULL
-                              OR (cr.total_cost > 0 AND COALESCE(NULLIF(cr.accepted_qty, 0), cr.received_qty) > 0))) AS has_batch_cost,
+                              OR (cr.total_cost > 0 AND COALESCE(NULLIF(cr.accepted_qty, 0), cr.received_qty) > 0))) END AS has_batch_cost,
                 p.pack_barcode, p.pack_size, p.pack_price, p.variant_label, p.category_id, c.category_name,
                 p.product_image, COALESCE(p.quantity_sold, 0) AS quantity_sold,
                 COALESCE((SELECT SUM(pb.sealed_quantity) FROM product_batches pb
@@ -482,12 +485,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
         header('Location: ' . $receiptUrl);
         exit;
     } catch (StockConflictException $e) {
-        http_response_code(409);
         $conflicts = $e->getConflicts();
         $isJson = (($_POST['action'] ?? '') === 'review_quote')
             || (stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false)
             || (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest');
         if ($isJson) {
+            http_response_code(409);
             header('Content-Type: application/json');
             header('Cache-Control: no-store');
             echo json_encode([
@@ -498,8 +501,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
             ], JSON_THROW_ON_ERROR);
             exit;
         }
+        $refusedAttempt = $attemptToken;
         $checkout_error = $e->getMessage();
     } catch (Throwable $e) {
+        if ($e instanceof StoreBusyException || $e instanceof StoreWritePausedException || $e instanceof CheckoutReviewRequired) {
+            $refusedAttempt = $attemptToken;
+        }
         $checkout_error = \App\Support\OperatorAlert::message($e, 'The sale could not finish. Please try again. Tell your Administrator if this keeps happening.');
         $isJson = (($_POST['action'] ?? '') === 'review_quote')
             || (stripos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false)
@@ -634,6 +641,7 @@ $quickCategoryIcon = static function (string $categoryName): string {
                             <details class="pos-actions">
                                 <summary class="btn btn-small btn-secondary">Actions<i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
                                 <div class="pos-actions-menu">
+                                    <button type="button" class="pos-actions-item btn-quiet" id="refresh-catalog"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Refresh catalog</button>
                                     <?php if ($posShiftOpen): ?>
                                         <form method="post" data-confirm="Lock this register for a break? Your Cashier Shift stays open and your Register stays yours. Nobody else can use it until you unlock it with your password." data-confirm-title="Lock register" data-confirm-button="Lock register">
                                             <?= csrf_field() ?>
@@ -702,8 +710,9 @@ $quickCategoryIcon = static function (string $categoryName): string {
 
                 <div id="checkout-recovery" class="pos-alert" data-rm-alert-processed="1" hidden role="status">
                     <div>
-                        <p>No saved receipt yet. Retry the same checkout without collecting payment again, or cancel it after settling any payment with the customer.</p>
-                        <button type="button" class="btn btn-small btn-secondary" id="cancel-checkout-btn">Cancel unsuccessful checkout</button>
+                        <p id="checkout-recovery-message"></p>
+                        <a class="btn btn-small" id="recover-checkout-btn" href="<?= htmlspecialchars(app_url('components/cashier/pos.php')) ?>">Check payment</a>
+                        <button type="button" class="btn btn-small btn-secondary" id="cancel-checkout-btn">Cancel checkout</button>
                     </div>
                 </div>
 
@@ -1486,7 +1495,7 @@ async function refreshCatalog() {
                 const items = Array.isArray(data.catalog_fields) ? data.catalog.map(row =>
                     Object.fromEntries(data.catalog_fields.map((field, index) => [field, row[index]]))) : data.catalog;
                 if (!await applyCatalogDelta(items, data.delta !== true, true, etag || '')) {
-                    setCatalogStatus('Cached stock and prices may be outdated. Reload the page to retry.');
+                    setCatalogStatus('Cached stock and prices may be outdated. Choose Refresh catalog in Actions to retry.');
                     showCartMessage('Catalog refresh failed. Cached stock and prices may be outdated.', 'warning');
                     return { success: false };
                 }
@@ -1496,7 +1505,7 @@ async function refreshCatalog() {
             }
         }
 
-        setCatalogStatus('Cached stock and prices may be outdated. Reload the page to retry.');
+        setCatalogStatus('Cached stock and prices may be outdated. Choose Refresh catalog in Actions to retry.');
         return { success: false };
     } catch (err) {
         setCatalogStatus('Offline: cached stock and prices may be outdated. Checkout requires a connection.');
@@ -1534,6 +1543,12 @@ window.addEventListener('focus', () => {
 });
 document.addEventListener('visibilitychange', () => {
     if (posDb && document.visibilityState === 'visible') syncCatalog();
+});
+document.getElementById('refresh-catalog')?.addEventListener('click', async () => {
+    posActions.open = false;
+    posActions.querySelector('summary').focus();
+    const result = await syncCatalog();
+    if (result.success) showCartMessage('Catalog up to date.', 'info');
 });
 window.addEventListener('online', () => syncCatalog());
 window.addEventListener('pageshow', event => {
@@ -1678,7 +1693,7 @@ async function addScannedCode(code) {
 
 function cartChangesAllowed() {
     if (!posShiftOpen || cartWorkspace.context.locked || cartWorkspace.busy || checkoutSubmitting || (typeof checkoutAttempt !== 'undefined' && checkoutAttempt.pending)) {
-        showCartMessage('Retry or cancel the unsuccessful checkout before changing the cart. Unlock your Register if it is locked.', 'error'); return false;
+        showCartMessage('Check the payment before changing the cart. Unlock your Register if it is locked.', 'error'); return false;
     }
     return true;
 }
@@ -1928,7 +1943,7 @@ function renderCart() {
     setTextIfPresent('snapshot-total', money(net));
     document.getElementById('summary-subtotal').textContent = money(gross);
     document.getElementById('summary-discount').textContent = money(discount);
-    checkoutButton.disabled = !hasItems || !posShiftOpen;
+    checkoutButton.disabled = !hasItems || !posShiftOpen || (typeof checkoutAttempt !== 'undefined' && !!checkoutAttempt.pending);
     holdSaleButton.disabled = !hasItems || !posShiftOpen;
     voidSaleButton.disabled = !hasItems;
     clearCartButton.disabled = !hasItems;
@@ -2437,7 +2452,7 @@ function restoreState() {
     if (typeof syncAllCatalogStock === 'function') syncAllCatalogStock();
     renderCart();
     loadHeldSales();
-    if (Object.keys(cart).length && performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+    if (!checkoutAttempt.options.refusedAttempt && Object.keys(cart).length && performance.getEntriesByType('navigation')[0]?.type === 'reload') {
         showCartMessage('Sale restored. Check stock and prices before checkout.', 'info');
     }
 }
@@ -2665,7 +2680,6 @@ document.addEventListener('keydown', event => {
 });
 
 renderQuickProducts();
-restoreState();
 initPosCatalogDb().then(db => {
     if (db && posShiftOpen && !cartWorkspace.context?.locked) syncCatalog();
     startCatalogSyncLoop();
@@ -2674,19 +2688,33 @@ if (cashierClock) {
     updateClock();
     setInterval(updateClock, 30000);
 }
+function showPaymentRecovery(text) {
+    checkoutButton.disabled = true;
+    document.getElementById('checkout-recovery-message').textContent = text;
+    document.getElementById('checkout-recovery').hidden = false;
+}
 const checkoutAttempt = new CheckoutAttempt(checkoutForm, <?= json_encode((string)$cashierId) ?>, {
+    refusedAttempt: <?= json_encode($refusedAttempt, JSON_HEX_TAG) ?>,
     recoverUrl: <?= json_encode(app_url('components/cashier/pos.php')) ?>,
     restore(savedCart) { cart = savedCart; resumedHeldSaleId = Number(resumedHeldSaleInput.value) || null; renderCart(); },
-    message(text, type) {
-        document.getElementById('checkout-recovery').hidden = !checkoutAttempt.pending;
-        showCartMessage(text, type);
-    },
+    message: showPaymentRecovery,
     cancelled() {
         document.getElementById('checkout-recovery').hidden = true;
         checkoutQuote.reviewed = null;
-        updatePaymentFields();
+        renderCart();
         showCartMessage('Unsuccessful checkout cancelled. You can edit or clear the cart.', 'info');
     }
+});
+restoreState();
+checkoutForm.addEventListener('retailmind:submiterror', event => {
+    if (!checkoutAttempt.pending) return;
+    event.preventDefault();
+    checkoutSubmitting = false;
+    closeCheckoutConfirm();
+    confirmCheckoutButton.disabled = false;
+    confirmCheckoutButton.textContent = 'Confirm payment';
+    showPaymentRecovery('Payment could not be confirmed. Do not collect payment again.');
+    document.getElementById('recover-checkout-btn').focus();
 });
 document.getElementById('cancel-checkout-btn').addEventListener('click', async event => {
     if (cartWorkspace.busy || checkoutSubmitting) return;

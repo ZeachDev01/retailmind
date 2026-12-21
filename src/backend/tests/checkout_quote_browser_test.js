@@ -48,7 +48,9 @@ if (!fs.existsSync(chromium.executablePath())) {
             let body = '';
             request.on('data', chunk => { body += chunk; });
             request.on('end', () => {
-                if (body.includes('review_quote')) {
+                if (body.includes('cancel_checkout')) {
+                    response.end(JSON.stringify({cancelled: true}));
+                } else if (body.includes('review_quote')) {
                     quotedCart = JSON.parse(body.match(/name="cart"\r\n\r\n([^\r]+)/)[1]);
                     if (unavailable) { response.end('<p>Sign in again.</p>'); return; }
                     response.setHeader('Content-Type', 'application/json');
@@ -147,7 +149,7 @@ if (!fs.existsSync(chromium.executablePath())) {
         assert.equal(await page.locator('#promotion-status').textContent(), '', 'No promotions leaves the optional status empty');
         unavailable = true;
         await page.evaluate(() => checkoutQuote.refreshPromotions().catch(() => {}));
-        assert.match(await page.locator('#promotion-status').textContent(), /Promotions unavailable/, 'Failure is distinguished from empty eligibility');
+        assert.match(await page.locator('#promotion-status').textContent(), /final quote is unavailable/, 'Failure is distinguished from empty eligibility');
         unavailable = false; eligible = true;
         await page.evaluate(() => checkoutQuote.refreshPromotions());
         delayQuote = 150;
@@ -176,13 +178,13 @@ if (!fs.existsSync(chromium.executablePath())) {
         await page.waitForFunction(() => document.getElementById('message').textContent.includes('no longer eligible'));
         assert.equal(await promotions.inputValue(), '', 'Deactivation at payment clears selection');
         assert.equal(submissions, 0, 'Invalid promotion never records payment');
-        await page.click('#checkout-button'); await page.waitForSelector('#review-cash');
+        await page.click('#checkout-button'); await page.waitForSelector('#checkout-modal.open #review-cash');
         assert.match(await page.locator('#checkout-summary').textContent(), /Total due: ₱100.00/, 'Cashier explicitly reviews total after invalidation');
         await page.evaluate(() => closeCheckoutConfirm());
         eligible = true;
         await page.evaluate(() => checkoutQuote.refreshPromotions());
         await promotions.selectOption('1');
-        await page.click('#checkout-button'); await page.waitForSelector('#review-cash');
+        await page.click('#checkout-button'); await page.waitForSelector('#checkout-modal.open #review-cash');
         quoteTotal = 70;
         await page.click('#confirm-checkout-button');
         await page.waitForFunction(() => document.getElementById('message').textContent.includes('Prices, stock or promotions changed'));
@@ -276,7 +278,11 @@ if (!fs.existsSync(chromium.executablePath())) {
         productName = 'Baby Diapers Size 4 20 Pack Extra Long Product Name';
         await page.goto(origin + '/pos'); await page.evaluate(() => loaded);
         assert.match(await page.locator('#message').textContent(), /Do not collect payment again/);
+        await page.click('#checkout-button');
+        assert.equal(await page.locator('#review-cash').count(), 0, 'An unresolved payment blocks a second review');
+        assert.equal(await page.evaluate(() => checkoutAttempt.cancel()), true);
         await page.click('#checkout-button'); await page.waitForSelector('#review-cash');
+        await page.fill('#review-cash', '100');
         assert.match(await page.locator('#checkout-summary').textContent(), /Total due: ₱70.00/);
         await page.setViewportSize({width: 320, height: 740});
         assert(await page.getByRole('table', {name: 'Items in this sale'}).evaluate(table => table.scrollWidth <= table.clientWidth), 'Long item names wrap without pushing quantity or amount off screen');
@@ -292,7 +298,7 @@ if (!fs.existsSync(chromium.executablePath())) {
         await page.goto(origin + '/pos');
         await page.waitForURL(origin + '/receipt');
         assert.match(await page.textContent('body'), /Saved Receipt #42/);
-        assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('retailmind.checkout.1')).id), firstAttempt, 'Quote review and lost outcome keep the retry identity');
+        assert.notEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('retailmind.checkout.1')).id), firstAttempt, 'A resolved cancellation permits a fresh identity');
         assert.equal(submissions, 2, 'Recovery never submits or collects payment a third time');
         const controls = await browser.newPage();
         const actionBindings = pos.slice(pos.indexOf("clearCartButton.addEventListener('click'"), pos.indexOf("paymentMethod.addEventListener('change'"));

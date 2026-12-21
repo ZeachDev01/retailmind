@@ -109,6 +109,32 @@ try {
     $quote = $review();
     $assert($quote['total'] === 100.0 && count($quote['eligible_promotions']) === 1, 'Eligible promotions never apply automatically');
     $selected = ['promotion_id' => 1];
+    $held = $selected + ['held_sale_id' => 1];
+    $quote = $review($held);
+    $before = $snapshot();
+    $writer = $connect($database);
+    App\Store\StoreWriteGate::begin($writer);
+    try {
+        $writer->exec('UPDATE products SET unit_price=30 WHERE product_id=1');
+        foreach (['fiscal_periods', 'cashier_shifts', 'held_sales', 'inventory', 'product_batches', 'promotions'] as $table) {
+            $writer->query("SELECT * FROM {$table} FOR UPDATE")->fetchAll();
+        }
+        $pdo->exec('SET SESSION innodb_lock_wait_timeout=1');
+        $assert($review($held) === $quote && $quote['total'] === 80.0, 'Review reads committed prices and promotions while all checkout rows are locked');
+        $assert(!$pdo->inTransaction() && $snapshot() === $before, 'Review releases its snapshot without reserving stock or recording payment');
+    } finally {
+        $writer->rollBack();
+        $pdo->exec('SET SESSION innodb_lock_wait_timeout=DEFAULT');
+    }
+    $pdo->exec('UPDATE cashier_shifts SET locked_at=NOW() WHERE shift_id=1');
+    $refuse(static fn() => $save($quote, $held), 'Register is locked');
+    $pdo->exec('UPDATE cashier_shifts SET locked_at=NULL WHERE shift_id=1');
+    $pdo->exec("UPDATE held_sales SET status='held' WHERE held_sale_id=1");
+    $refuse(static fn() => $save($quote, $held), 'Held sale not found');
+    $pdo->exec("UPDATE held_sales SET status='resumed' WHERE held_sale_id=1");
+    $pdo->exec("UPDATE fiscal_periods SET status='closed'");
+    $refuse(static fn() => $save($quote, $held), 'Fiscal Period is closed');
+    $pdo->exec("UPDATE fiscal_periods SET status='open'");
     $pdo->exec('UPDATE products SET cost_price=0, cost_known=0 WHERE product_id=1');
     $pdo->exec('UPDATE product_batches SET cost_price=NULL, cost_known=0 WHERE batch_id=1');
     $refuse(static fn() => $review(), 'no confirmed purchase cost');
@@ -274,7 +300,7 @@ try {
     $result = $save($quote, $retry);
     $pdo->exec('UPDATE products SET unit_price=27');
     $assert($service->checkout($cart, 1, 'cashier', 'cash', $retry + ['reviewed_quote' => $quote['state_hash']]) === $result, 'Lost response recovers original saved outcome despite later quote changes');
-    $pdo->exec("INSERT INTO products (product_id, sku, product_name, unit_price, cost_price, cost_known) VALUES (3, 'NO-BATCH', 'Legacy unbatched item', 10, 5, 1)");
+    $pdo->exec("INSERT INTO products (product_id, sku, barcode, product_name, unit_price, cost_price, cost_known) VALUES (3, 'NO-BATCH', 'NO-BATCH', 'Legacy unbatched item', 10, 5, 1)");
     $pdo->exec('INSERT INTO inventory (product_id, quantity_on_hand) VALUES (3, 10)');
     $unbatchedCart = [['product_id' => 3, 'qty' => 1]];
     $unbatched = $service->checkout($unbatchedCart, 1, 'cashier', 'cash', $details);

@@ -12,6 +12,7 @@ set_exception_handler(static function (Throwable $exception): void {
 });
 
 use App\Services\GCashTransactionService;
+use App\Store\StoreBusyException;
 use App\Store\StoreWriteGate;
 
 $database = $argv[1] ?? '';
@@ -19,28 +20,10 @@ if (!preg_match('/\Aretailmind_theme_test_[a-f0-9]{12}\z/', $database)) {
     throw new RuntimeException('Disposable database required.');
 }
 
-class ObservedCustodyConnection extends PDO
-{
-    public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
-    {
-        try {
-            return parent::query($query, $fetchMode, ...$fetchModeArgs);
-        } catch (PDOException $exception) {
-            if ((int)($exception->errorInfo[1] ?? 0) === 1205 && str_contains($query, 'FROM store_write_gate')) {
-                echo "contended\n";
-                flush();
-            }
-            throw $exception;
-        }
-    }
-}
-
 $config = require __DIR__ . '/../config/database.php';
 $dsn = "mysql:host={$config['host']};port={$config['port']};dbname={$database};charset=utf8mb4";
 $worker = $argv[2] ?? null;
-$pdo = $worker === null
-    ? new PDO($dsn, $config['username'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION])
-    : new ObservedCustodyConnection($dsn, $config['username'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$pdo = new PDO($dsn, $config['username'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $service = new GCashTransactionService($pdo, ['min_length' => 13, 'max_length' => 13]);
 $handover = static fn() => $service->handoverSession(4, 5, 1000, 5000, 'Observed custody race');
 $post = static function (string $kind, string $reference) use ($service): int {
@@ -56,6 +39,16 @@ $post = static function (string $kind, string $reference) use ($service): int {
 };
 
 if ($worker !== null) {
+    try {
+        $worker === 'handover' ? $handover() : $post($worker, $argv[3]);
+        throw new RuntimeException('The competing action was not refused.');
+    } catch (StoreBusyException $exception) {
+        if ($pdo->inTransaction()) throw new RuntimeException('Refused action left a transaction open.');
+        echo "busy\n";
+        flush();
+    }
+    if (trim((string)fgets(STDIN)) !== 'retry') exit(1);
+
     try {
         $worker === 'handover' ? $handover() : $post($worker, $argv[3]);
         echo "accepted\n";
@@ -82,38 +75,45 @@ foreach (['cash-in', 'funding'] as $index => $kind) {
         $reference = '987654321000' . ($index * 2 + (int)$postingWins);
         StoreWriteGate::begin($pdo);
         $proc = proc_open([PHP_BINARY, __FILE__, $database, $postingWins ? 'handover' : $kind, $reference],
-            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($proc)) {
             throw new RuntimeException('Could not start custody race worker.');
         }
         try {
-            if (trim((string)fgets($pipes[1])) !== 'contended') {
+            if (trim((string)fgets($pipes[1])) !== 'busy') {
                 throw new RuntimeException('The second connection did not contend for the Store write gate.');
             }
             $postingWins ? $post($kind, $reference) : $handover();
+            fwrite($pipes[0], "retry\n");
         } finally {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
+            fclose($pipes[0]);
             $outcome = trim((string)stream_get_contents($pipes[1]));
             $error = trim((string)stream_get_contents($pipes[2]));
             fclose($pipes[1]);
             fclose($pipes[2]);
             $exit = proc_close($proc);
         }
-        if ($exit !== 0 || !str_ends_with($outcome, $postingWins ? 'accepted' : 'custody-transferred')) {
+        if ($exit !== 0 || $outcome !== ($postingWins ? 'accepted' : 'custody-transferred')) {
             throw new RuntimeException("Wrong result for {$kind} versus handover: {$outcome} {$error}");
         }
         $outgoing = $service->getSession($outgoingId);
         $incoming = $service->getCurrentSession();
         $table = $kind === 'cash-in' ? 'gcash_transactions' : 'gcash_funding_movements';
-        $rows = $pdo->prepare("SELECT session_id FROM {$table} WHERE session_id IN (?, ?) ORDER BY session_id");
+        $actor = $kind === 'cash-in' ? 'responsible_user_id' : 'recorded_by';
+        $rows = $pdo->prepare("SELECT session_id, {$actor} FROM {$table} WHERE session_id IN (?, ?)");
         $rows->execute([$outgoingId, $incoming['session_id']]);
-        if (array_map('intval', $rows->fetchAll(PDO::FETCH_COLUMN)) !== ($postingWins ? [$outgoingId] : [])) {
+        if ($rows->fetchAll(PDO::FETCH_NUM) !== ($postingWins ? [[$outgoingId, 4]] : [])) {
             throw new RuntimeException('Accepted postings must belong to the outgoing session only.');
         }
         $expected = $service->calculateSessionExpected($outgoingId);
-        if ((float)$outgoing['expected_service_cash'] !== $expected['expected_service_cash']
+        if ($expected['expected_service_cash'] !== ($postingWins ? ($kind === 'cash-in' ? 1110.0 : 1050.0) : 1000.0)
+            || $expected['expected_wallet_balance'] !== ($postingWins && $kind === 'cash-in' ? 4900.0 : 5000.0)
+            || (float)$outgoing['expected_wallet_balance'] !== $expected['expected_wallet_balance']
+            || (float)$incoming['opening_wallet_balance'] !== 5000.0
+            || (float)$outgoing['expected_service_cash'] !== $expected['expected_service_cash']
             || (float)$outgoing['closing_service_cash'] !== 1000.0
             || (float)$outgoing['cash_variance'] !== 1000.0 - $expected['expected_service_cash']
             || ($postingWins && (float)$outgoing['cash_variance'] >= 0)
@@ -123,5 +123,34 @@ foreach (['cash-in', 'funding'] as $index => $kind) {
         $service->closeSession(5, 1000, 5000, 'Finish custody race case');
     }
 }
+
+$sessionId = $service->openSession(4, 1000, 100, '09171234567');
+$second = new GCashTransactionService(new PDO($dsn, $config['username'], $config['password']));
+$retry = static fn() => $second->recordCashIn(4, [
+    'principal' => 100, 'reference' => '9876543210005', 'confirmed_cash' => true, 'confirmed_wallet' => true,
+]);
+StoreWriteGate::begin($pdo);
+try {
+    $retry();
+    throw new RuntimeException('A concurrent Cash-In must be refused.');
+} catch (StoreBusyException) {
+    $post('cash-in', '9876543210004');
+}
+try {
+    $retry();
+    throw new RuntimeException('Retry must check the remaining wallet balance.');
+} catch (DomainException $exception) {
+    if (!str_contains($exception->getMessage(), 'Insufficient Store GCash wallet balance')) throw $exception;
+}
+$balances = $service->calculateSessionExpected($sessionId);
+$activity = $pdo->prepare("SELECT COUNT(*) FROM gcash_transactions t JOIN activity_log a
+    ON a.record_id=t.transaction_id AND a.action='GCash Cash-In completed' AND a.user_id=t.cashier_id
+    WHERE t.session_id=? AND t.reference_number='9876543210004' AND t.responsible_user_id=4");
+$activity->execute([$sessionId]);
+if ($balances['expected_wallet_balance'] !== 0.0 || $balances['expected_service_cash'] !== 1110.0
+    || (int)$activity->fetchColumn() !== 1) {
+    throw new RuntimeException('Only the accepted Cash-In should affect balances and activity.');
+}
+$service->closeSession(4, 1110, 0, 'Finish wallet race case');
 
 echo "GCash custody races: passed\n";

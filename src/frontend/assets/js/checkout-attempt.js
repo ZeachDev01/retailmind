@@ -41,11 +41,15 @@ class CheckoutAttempt {
                     input.value = value;
                 }
             }
-            this.options.restore(this.pending.cart);
-            this.options.message('Previous checkout recovered for retry. No saved receipt yet. Do not collect payment again; retry the same checkout.', 'warning');
-            this.ready = true;
+            const cart = this.pending.cart;
+            if (this.pending.id && this.pending.id === this.options.refusedAttempt) {
+                await navigator.locks.request(this.key, () => this.clearPending());
+            }
+            this.options.restore(cart);
+            // An empty lookup alone can race a delayed checkout.
+            if (this.pending) this.options.message('Payment is still unconfirmed. Do not collect payment again.', 'warning');
         } catch (error) {
-            this.options.message('Unable to recover the previous checkout. Reload to retry recovery before collecting another payment.', 'error');
+            this.options.message('Unable to check the previous payment. Do not collect payment again.', 'error');
         }
     }
 
@@ -77,15 +81,22 @@ class CheckoutAttempt {
         });
     }
 
-    clearCancelled() {
+    clearPending() {
         const shared = JSON.parse(localStorage.getItem(this.key) || 'null');
-        if (shared && shared.id !== this.pending.id) throw new Error('Another tab changed the checkout. Reload to recover it.');
-        if (shared) localStorage.removeItem(this.key);
+        if (shared?.id !== this.pending.id) throw new Error('Another tab changed the checkout. Reload to recover it.');
+        localStorage.removeItem(this.key);
         this.pending = null;
-        for (const name of ['checkout_attempt', 'checkout_attempt_id', 'cash_received', 'payment_reference', 'payment_verified', 'quote_token']) {
+        for (const name of ['checkout_attempt', 'checkout_attempt_id', 'payment_verified', 'quote_token']) {
             if (this.form.elements[name]) this.form.elements[name].value = '';
         }
         this.ready = true;
+    }
+
+    clearCancelled() {
+        this.clearPending();
+        for (const name of ['cash_received', 'payment_reference']) {
+            if (this.form.elements[name]) this.form.elements[name].value = '';
+        }
         this.options.cancelled?.();
     }
 
@@ -93,12 +104,12 @@ class CheckoutAttempt {
         if (typeof navigator !== 'undefined' && 'onLine' in navigator && !navigator.onLine) {
             throw new Error('Checkout requires an active internet connection. Please check your network and try again.');
         }
-        if (!this.ready) throw new Error('Recovery required');
         if (!navigator.locks) throw new Error('Checkout requires a secure browser context with Web Locks');
         return navigator.locks.request(this.key, () => this.persist(cart));
     }
 
     persist(cart) {
+        if (!this.ready) throw new Error('Recovery required. Check the previous payment first.');
         // Tabs opened before a lost response must see the first tab's identity.
         // Serialize the read/write pair so simultaneous tabs cannot both invent
         // identities. A stale tab must recover before confirming another payment.
@@ -117,5 +128,6 @@ class CheckoutAttempt {
         }
         this.pending = {id, cart, fields};
         localStorage.setItem(this.key, JSON.stringify(this.pending));
+        this.ready = false;
     }
 }

@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
+const holdStoreLock = require('./support/hold_store_lock');
 
 (async () => {
     if (process.argv[2] !== '--browser') {
@@ -13,7 +14,7 @@ const { chromium } = require('playwright');
         });
         return;
     }
-    const [, , , origin, saleIdArg, widthArg] = process.argv;
+    const [, , , origin, saleIdArg, widthArg, , database] = process.argv;
     const saleId = Number(saleIdArg);
     const width = Number(widthArg);
     const output = path.join(os.tmpdir(), 'retailmind-refund-completion');
@@ -57,6 +58,20 @@ const { chromium } = require('playwright');
             await form.locator('select[name^="disposition"]').first().selectOption('damaged');
             await form.locator('#reason').selectOption('customer_return');
             await form.locator('#note').fill('INTERNAL-NOTE-269');
+            if (sale === saleId) {
+                for (const [kind, notice] of [['gate', 'The Store is busy. Nothing was saved.'], ['capture', 'paused while a database backup']]) {
+                    const release = await holdStoreLock(database, kind);
+                    try {
+                        await form.getByRole('button', {name: 'Record refund'}).click();
+                        await page.locator('#refund-confirm').getByRole('button', {name: 'Record refund'}).click();
+                        await page.locator('.message.error').filter({hasText: notice}).waitFor({timeout: 5000});
+                        assert.equal(await form.locator('input[name^="quantity"]').first().inputValue(), '1');
+                        assert.equal(await form.locator('select[name^="disposition"]').first().inputValue(), 'damaged');
+                        assert.equal(await form.locator('#reason').inputValue(), 'customer_return');
+                        assert.equal(await form.locator('#note').inputValue(), 'INTERNAL-NOTE-269');
+                    } finally { await release(); }
+                }
+            }
             await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
             assert.ok(await page.evaluate(() => window.scrollY) > 0, 'refund form is scrolled before submit');
             await form.getByRole('button', { name: 'Record refund', exact: true }).click();
@@ -164,7 +179,7 @@ const { chromium } = require('playwright');
             await page.reload();
             assert.equal(await page.locator('#receiptModal[open]').count(), 0, 'refresh keeps a dismissed receipt closed');
         }
-        // A completed refund remains available in history when a page script fails.
+        // A completed refund remains available in history after a lost response or failed script.
         const failedSaleId = Number(process.argv[6]);
         await page.goto(`${origin}/components/cashier/refunds.php?sale_id=${failedSaleId}`);
         await page.locator('.main-content').waitFor();
@@ -172,17 +187,30 @@ const { chromium } = require('playwright');
         await failedForm.locator('input[name^="quantity"]').first().fill('1');
         await failedForm.locator('select[name^="disposition"]').first().selectOption('damaged');
         await failedForm.locator('#reason').selectOption('customer_return');
-        await page.route('**/assets/js/sale-receipt.js*', route => route.abort());
+        let failedRefundId;
+        if (width === 80) {
+            await page.route('**/refunds.php?*', async route => {
+                const response = await route.fetch({maxRedirects: 0});
+                failedRefundId = new URL(response.headers().location, origin).searchParams.get('refund_id');
+                await route.abort();
+            }, {times: 1});
+        } else await page.route('**/assets/js/sale-receipt.js*', route => route.abort());
         await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
         assert.ok(await page.evaluate(() => window.scrollY) > 0, 'refund form is scrolled before submit');
         await failedForm.getByRole('button', { name: 'Record refund', exact: true }).click();
         await page.getByRole('dialog', {name: 'Record refund'}).getByRole('button', {name: 'Record refund'}).click();
-        await page.waitForURL('**/refunds.php?refund_id=*');
-        await page.locator('[data-navigation-status][role="alert"]').waitFor();
-        assert.equal(await page.evaluate(() => window.scrollY), 0, 'committed receipt is revealed when a page script fails');
-        const failedRefundId = new URL(page.url()).searchParams.get('refund_id');
+        if (width === 80) {
+            await page.getByRole('alert').filter({hasText: 'could not confirm'}).waitFor({timeout: 5000});
+            assert.ok(await failedForm.getByRole('button', {name: 'Record refund'}).isDisabled());
+            await page.getByRole('link', {name: 'Check My refunds'}).click();
+        } else {
+            await page.waitForURL('**/refunds.php?refund_id=*');
+            await page.locator('[data-navigation-status][role="alert"]').waitFor();
+            assert.equal(await page.evaluate(() => window.scrollY), 0, 'committed receipt is revealed when a page script fails');
+            failedRefundId = new URL(page.url()).searchParams.get('refund_id');
+        }
         const savedReceipt = page.getByRole('link', {name: `Preview Refund Receipt #${failedRefundId}`, exact: true});
-        assert.equal(await savedReceipt.isVisible(), true, 'saved receipt is available from history');
+        await savedReceipt.waitFor();
         await page.unroute('**/assets/js/sale-receipt.js*');
         await savedReceipt.click();
         await receipt.waitFor();
@@ -200,7 +228,7 @@ const { chromium } = require('playwright');
             assert.equal(await receipt.locator('.receipt-print-area').innerText(), receipts[index]);
             assert.equal(await page.evaluate(() => window.printCalls), 0, 'history never auto-prints');
         }
-        assert.equal(posts.length, 4, 'printing, cancellation, refresh and history submit no extra refunds');
+        assert.equal(posts.length, 6, 'two refusals and four deliberate saves, with no replay');
         // Submit an exhausted sale directly to exercise server validation beyond browser limits.
         const failed = await page.request.post(`${origin}/components/cashier/refunds.php`, {
             form: { csrf_token: 'fixture-csrf', sale_id: saleId, [`quantity[${saleId}]`]: 1,

@@ -41,11 +41,29 @@ const fixture = `<?php
     }
     $productCategories = ['Food'];
     $topCategories = ['Food' => 30];
+    $chartScriptUrl = '/assets/vendor/chartjs/chart.umd.min.js';
+    $statusTotals = ['In stock' => 3];
     $chartDataJson = '{"status":{"labels":["In stock"],"values":[3],"keys":["in-stock"]},"categories":{"labels":["Food"],"values":[30]}}';
     $_SESSION['display_name'] = 'Inventory Reviewer <test>';
     $movementPeriod = \\App\\Inventory\\StockMovementReader::period('2026-11-12');
     $pdo = new PDO('sqlite::memory:');
     createStockMovementSchema($pdo);
+    require_once ${JSON.stringify(path.resolve(__dirname, '../app/Services/InventoryService.php').replaceAll('\\', '/'))};
+    $inventoryService = new InventoryService($pdo);
+    $pdo->exec("CREATE TABLE products (product_id INTEGER, product_name TEXT, sku TEXT, barcode TEXT, brand TEXT,
+        category_id INTEGER DEFAULT 1, reorder_level INTEGER DEFAULT 5, safety_stock INTEGER DEFAULT 0,
+        warning_lead_time_days INTEGER, unit_price REAL DEFAULT 30, cost_price REAL DEFAULT 20, product_image TEXT);
+        CREATE TABLE categories (category_id INTEGER, category_name TEXT);
+        INSERT INTO categories VALUES (1, 'Food');
+        CREATE TABLE inventory (product_id INTEGER, quantity_on_hand INTEGER);
+        CREATE TABLE product_batches (batch_id INTEGER, product_id INTEGER, batch_number TEXT, quantity INTEGER,
+            remaining_quantity INTEGER, sealed_quantity INTEGER, loose_quantity INTEGER, expiration_date TEXT, date_received TEXT, supplier TEXT);
+        INSERT INTO product_batches (product_id, remaining_quantity) VALUES (2, 2)");
+    foreach ($products as $p) {
+        $pdo->prepare('INSERT INTO products (product_id,product_name,sku,barcode,brand,product_image) VALUES (?,?,?,?,?,?)')
+            ->execute([$p['product_id'],$p['product_name'],$p['sku'],$p['barcode'],$p['brand'],$p['product_image']]);
+        $pdo->prepare('INSERT INTO inventory VALUES (?,?)')->execute([$p['product_id'],$p['quantity_on_hand']]);
+    }
     $sale = $pdo->prepare('INSERT INTO sales (sale_date) VALUES (?)');
     $saleItem = $pdo->prepare("INSERT INTO sale_items VALUES (?, ?, ?, 'piece', NULL)");
     $stockMovement = $pdo->prepare("INSERT INTO stock_movements (product_id, change_qty, reason, moved_at) VALUES (?, ?, ?, ?)");
@@ -74,8 +92,8 @@ const fixture = `<?php
     $riskRows = \\App\\Inventory\\StockMovementReader::read($pdo, $movementProducts, $movementPeriod);
 ?>`;
 const html = execFileSync(php, [], {encoding: 'utf8', input: fixture + template});
-const productPage = source.slice(source.indexOf("if ($action === 'product_page') {\n    $query"),
-    source.indexOf('$fefo_recommendations = $inventoryService->getFefoRecommendations();'))
+const productPage = source.slice(source.indexOf("if ($action === 'product_page') {"),
+    source.indexOf('$products = $inventoryService->getProductsWithBatchSummaries();'))
     .replace("__DIR__ . '/../../../backend/app/Views/stock_overview_product_rows.php'",
         JSON.stringify(path.resolve(__dirname, '../app/Views/stock_overview_product_rows.php').replaceAll('\\', '/')));
 const navigationScript = fs.readFileSync(path.join(frontend, 'assets/js/page-navigation.js'), 'utf8');
@@ -140,6 +158,7 @@ const movementResponse = (action, id) => {
             await page.route('**/product_image.php?file=*', route => new URL(route.request().url()).searchParams.get('file') === 'rice.png'
                 ? route.fulfill({contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')})
                 : route.fulfill({status: 404, body: ''}));
+            await page.route('**/chart.umd.min.js', route => route.abort());
             let refreshRequests = 0;
             await page.route(url => url.pathname.endsWith('/inventory_overview.php'), route => {
                 const request = new URL(route.request().url());
@@ -186,7 +205,7 @@ const movementResponse = (action, id) => {
             assert.equal(await page.locator('#overview-panel-movements tbody tr:visible').first().locator('td').nth(1).innerText(), '+1,200', 'Grouped quantities still sort numerically');
             assert.equal(await page.locator('#movement-pagination').getByRole('status').innerText(), 'Page 1 of 1', 'Sorting resets the accessible page status');
             assert.equal(await page.locator('[data-movement-sort="1"]').evaluate(button => button.closest('th').getAttribute('aria-sort')), 'descending');
-            const categoryTotals = page.locator('.overview-category-totals');
+            const categoryTotals = page.locator('.overview-chart-totals').filter({hasText: 'View Category Totals'});
             await categoryTotals.locator('summary').press('Enter');
             assert.equal(await categoryTotals.locator('dt').innerText(), 'Food');
             assert.equal(await categoryTotals.locator('dd').innerText(), '30 units');
@@ -606,27 +625,36 @@ const movementResponse = (action, id) => {
         await direct.addInitScript({content: paginationHelpers});
         const styles = ['style.css', 'inventory.css', 'stock-risk.css']
             .map(file => '<link rel="stylesheet" href="/assets/css/' + file + '">').join('');
-        const directHtml = '<!doctype html><html><head>' + styles
-            + '<script defer src="/assets/vendor/chartjs/chart.umd.min.js"></script></head>'
+        const directHtml = '<!doctype html><html><head>' + styles + '</head>'
             + html.replace('<script>', '<script src="/assets/js/stock-risk.js"></script><script>');
         await direct.route('https://retailmind.test/**', route => {
             const {pathname, searchParams} = new URL(route.request().url());
             if (pathname === '/overview' && searchParams.get('action') === 'movement') {
                 return route.fulfill(movementResponse('movement'));
             }
+            if (pathname === '/overview' && searchParams.get('action') === 'product_page') {
+                return route.fulfill({json: {rows: '', count: 0, page: 1}});
+            }
             if (pathname === '/overview') return route.fulfill({body:directHtml, contentType:'text/html; charset=utf-8'});
             if (pathname.startsWith('/assets/')) return route.fulfill({path:path.join(frontend, pathname)});
             return route.abort();
         });
+        await direct.goto('https://retailmind.test/overview?tab=products');
+        assert.equal(await direct.locator('#overview-product-search').isVisible(), true);
+        assert.equal(await direct.evaluate(() => typeof window.Chart), 'undefined');
+        await direct.locator('#overview-products-tab').press('ArrowLeft');
+        await direct.waitForFunction(() => window.Chart?.getChart('overviewStatusChart'), null, {timeout: 3000});
         await direct.goto('https://retailmind.test/overview?tab=movement');
         assert.deepEqual(directErrors, []);
         assert.equal(await direct.getByRole('tab', {name:'Stock Movement', exact:true}).getAttribute('aria-selected'), 'true');
         await direct.locator('#movement-chart-weekly').waitFor();
+        await direct.waitForFunction(() => window.Chart?.getChart('movement-chart-weekly'));
         assert.ok(await drawnCanvasPixels(direct, '#movement-chart-weekly') > 0,
             'A direct link renders the page chart after the deferred local chart bundle loads');
         for (const width of [320, 1440]) {
             await direct.setViewportSize({width, height: 1000});
             await direct.goto('https://retailmind.test/overview');
+            await direct.waitForFunction(() => window.Chart?.getChart('overviewCategoryChart'));
             for (const selector of ['#overviewStatusChart', '#overviewCategoryChart']) {
                 assert.ok(await drawnCanvasPixels(direct, selector) > 0, `${selector} draws at ${width}px`);
             }
@@ -636,6 +664,11 @@ const movementResponse = (action, id) => {
         }
         await direct.route('**/assets/vendor/chartjs/chart.umd.min.js', route => route.abort());
         await direct.goto('https://retailmind.test/overview');
+        await direct.locator('.overview-chart-fallback').first().waitFor();
+        await direct.getByText('View Stock Status Totals').press('Enter');
+        await direct.getByText('View Category Totals').click();
+        assert.equal(await direct.getByText('3 products', {exact: true}).isVisible(), true);
+        assert.equal(await direct.getByText('30 units', {exact: true}).isVisible(), true);
         const fallbacks = await direct.locator('.overview-chart-fallback:visible').all();
         assert.equal(fallbacks.length, 2);
         for (const fallback of fallbacks) {

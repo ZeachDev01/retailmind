@@ -18,6 +18,7 @@ require_once __DIR__ . '/HeldSaleService.php';
 require_once __DIR__ . '/BatchInventoryLedger.php';
 require_once __DIR__ . '/../Receipts/ReceiptEngine.php';
 require_once __DIR__ . '/StockConflictException.php';
+require_once __DIR__ . '/CheckoutReviewRequired.php';
 require_once __DIR__ . '/../Dashboard/StoreOperationsDashboardWorkspace.php';
 
 use App\Authorization\RoleCapabilityPolicy;
@@ -81,22 +82,6 @@ class SalesWorkflowService
      */
     public function checkout(array $cart, int $userId, string $actorRole, string $paymentMethod, array $paymentDetails = []): array
     {
-        // A competing Store writer may fail fast at the write gate. Retry that
-        // race with the same identity; a backup pause remains an explicit refusal.
-        for ($retry = 0; ; $retry++) {
-            try {
-                return $this->checkoutOnce($cart, $userId, $actorRole, $paymentMethod, $paymentDetails);
-            } catch (PDOException $e) {
-                if ($retry >= 20 || !in_array((int)($e->errorInfo[1] ?? 0), [1062, 1205, 1213], true)) {
-                    throw $e;
-                }
-                usleep(100000);
-            }
-        }
-    }
-
-    private function checkoutOnce(array $cart, int $userId, string $actorRole, string $paymentMethod, array $paymentDetails): array
-    {
         $cleanCart = $this->sanitizeCart($cart);
         if (!$cleanCart) {
             throw new RuntimeException('Your cart is empty or invalid.');
@@ -115,8 +100,22 @@ class SalesWorkflowService
             return $saved;
         }
 
-        StoreWriteGate::begin($this->pdo);
+        // Only an identical in-flight attempt can wait, and only to read its outcome.
+        $lock = null;
+        $duplicate = false;
+        if ($attempt !== null && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+            $lock = "SHA2(CONCAT(DATABASE(), ':checkout:{$userId}:{$attempt}'), 256)";
+            $duplicate = (int)$this->pdo->query("SELECT GET_LOCK({$lock}, 0)")->fetchColumn() !== 1;
+            if ($duplicate && (int)$this->pdo->query("SELECT GET_LOCK({$lock}, 1)")->fetchColumn() !== 1) {
+                $lock = null;
+            }
+        }
         try {
+            if ($duplicate) {
+                return $this->recoverAttempt($attempt, $userId, $actorRole, $fingerprint)
+                    ?? throw new DomainException('Payment is still unconfirmed. Check the payment before trying again.');
+            }
+            StoreWriteGate::begin($this->pdo);
             $saved = $attempt === null ? null : $this->recoverAttempt($attempt, $userId, $actorRole, $fingerprint);
             if ($saved !== null) {
                 $this->pdo->commit();
@@ -137,7 +136,7 @@ class SalesWorkflowService
             // internal callers keep their interface, while reviewed callers fail closed.
             if (($attempt !== null || array_key_exists('reviewed_quote', $paymentDetails))
                 && !hash_equals($quote['state_hash'], (string)($paymentDetails['reviewed_quote'] ?? ''))) {
-                throw new DomainException(self::QUOTE_CHANGED);
+                throw new CheckoutReviewRequired(self::QUOTE_CHANGED);
             }
             $sale = $quote['sale'];
             $discount = $quote['discount'];
@@ -168,6 +167,8 @@ class SalesWorkflowService
                 $this->pdo->rollBack();
             }
             throw $e;
+        } finally {
+            if ($lock !== null) $this->pdo->query("SELECT RELEASE_LOCK({$lock})")->closeCursor();
         }
         foreach (['checkAndNotifyLowStock', 'checkAndNotifyExpiringStock'] as $notification) {
             try {
@@ -226,18 +227,24 @@ class SalesWorkflowService
         }
     }
 
-    /** The quote is read under the same locks as checkout and makes no sale. */
+    /** Preview one committed snapshot. Checkout repeats these checks under write locks. */
     public function reviewQuote(array $cart, int $userId, string $actorRole, array $details = [], bool $promotionsOnly = false): array
     {
         $this->requireCashierWorkspace($actorRole);
         $cart = $this->sanitizeCart($cart);
         if (!$cart) throw new DomainException('Your cart is empty or invalid.');
-        StoreWriteGate::begin($this->pdo);
+        if (App\Backup\RecoveryStore::isPaused()) {
+            throw new App\Store\StoreWritePausedException('Database recovery is in progress. Store access is paused.');
+        }
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+            $this->pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+        }
+        $this->pdo->beginTransaction();
         try {
-            $this->assertCheckoutFiscalPeriodsOpen();
-            $shiftId = $this->resolveSaleAttribution($userId);
-            $this->resolveResumedHeldSale($userId, $shiftId, $details);
-            return $this->buildQuote($cart, $userId, $shiftId, $details, $promotionsOnly);
+            $this->assertCheckoutFiscalPeriodsOpen(lock: false);
+            $shiftId = $this->resolveSaleAttribution($userId, lock: false);
+            $this->resolveResumedHeldSale($userId, $shiftId, $details, lock: false);
+            return $this->buildQuote($cart, $userId, $shiftId, $details, $promotionsOnly, lock: false);
         } finally {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
         }
@@ -255,11 +262,11 @@ class SalesWorkflowService
         return (int)$selected;
     }
 
-    private function buildQuote(array $cart, int $userId, int $shiftId, array $details, bool $promotionsOnly = false): array
+    private function buildQuote(array $cart, int $userId, int $shiftId, array $details, bool $promotionsOnly = false, bool $lock = true): array
     {
-        $sale = $this->buildSalePayload($cart);
+        $sale = $this->buildSalePayload($cart, $lock);
         $selected = $this->selectedPromotionId($details);
-        $discount = $this->resolvePromotion($sale['items'], $sale['total'], $selected);
+        $discount = $this->resolvePromotion($sale['items'], $sale['total'], $selected, $lock);
         $total = round(max(0, $sale['total'] - $discount['discount_amount']), 2);
         // Listing promotions must work for below-cost carts, but never authorizes payment.
         if ($promotionsOnly) return ['eligible_promotions' => $discount['eligible_promotions']];
@@ -267,13 +274,13 @@ class SalesWorkflowService
             $itemDiscount = $discount['item_discounts'][$index] ?? 0.0;
             $payableCents = (int)round(($item['subtotal'] - $itemDiscount) * 100);
             if ($payableCents < $item['quantity']) {
-                throw new DomainException('The promotion makes ' . $item['product_name'] . ' free. Choose another promotion or No promotion.');
+                throw new CheckoutReviewRequired('The promotion makes ' . $item['product_name'] . ' free. Choose another promotion or No promotion.');
             }
             if ($itemDiscount <= 0 && (int)round($item['unit_price'] * 100) < (int)round($item['cost_floor'] * 100)) {
-                throw new DomainException($item['product_name'] . ' is priced below purchase cost. Ask the Inventory Manager to correct pricing or select an eligible Administrator promotion.');
+                throw new CheckoutReviewRequired($item['product_name'] . ' is priced below purchase cost. Ask the Inventory Manager to correct pricing or select an eligible Administrator promotion.');
             }
         }
-        if ($total <= 0) throw new DomainException('The sale total must be greater than zero. Choose another promotion or No promotion.');
+        if ($total <= 0) throw new CheckoutReviewRequired('The sale total must be greater than zero. Choose another promotion or No promotion.');
         $inputs = [
             'payment_method' => (string)($details['payment_method'] ?? ''),
             'promotion_id' => $details['promotion_id'] ?? '',
@@ -385,13 +392,13 @@ class SalesWorkflowService
         return array_values($quantities);
     }
 
-    private function assertCheckoutFiscalPeriodsOpen(): void
+    private function assertCheckoutFiscalPeriodsOpen(bool $lock = true): void
     {
-        $this->fiscalPeriodGuard->assertOpenNow('sales', 'sale');
-        $this->fiscalPeriodGuard->assertOpenNow('stock_movements', 'stock movement');
+        $this->fiscalPeriodGuard->assertOpenNow('sales', 'sale', $lock);
+        $this->fiscalPeriodGuard->assertOpenNow('stock_movements', 'stock movement', $lock);
     }
 
-    private function buildSalePayload(array $cleanCart): array
+    private function buildSalePayload(array $cleanCart, bool $lock): array
     {
         $total = 0;
         $items = [];
@@ -406,7 +413,7 @@ class SalesWorkflowService
         $productContext = [];
 
         foreach ($itemsByProduct as $productId => $productItems) {
-            $product = $this->lockProductForCheckout($productId);
+            $product = $this->productForCheckout($productId, $lock);
             if (!$product) {
                 foreach ($productItems as $item) {
                     $conflicts[] = [
@@ -434,7 +441,7 @@ class SalesWorkflowService
             }
 
             if ((float)$product['unit_price'] < 0.01 || ($packDemand > 0 && ($packPrice ?? 0) < 0.01)) {
-                throw new DomainException($product['product_name'] . ' needs a positive selling price. Ask the Inventory Manager to complete pricing.');
+                throw new CheckoutReviewRequired($product['product_name'] . ' needs a positive selling price. Ask the Inventory Manager to complete pricing.');
             }
             $productCost = ProductCost::known($product) ? (float)$product['cost_price'] : null;
 
@@ -458,7 +465,7 @@ class SalesWorkflowService
             ];
         }
 
-        $cartPlan = (new BatchAllocationEngine($this->pdo))->planCartDemands($productDemands);
+        $cartPlan = (new BatchAllocationEngine($this->pdo, $lock))->planCartDemands($productDemands);
         if (!empty($cartPlan['conflicts'])) {
             foreach ($cartPlan['conflicts'] as $c) {
                 $conflicts[] = $c;
@@ -506,7 +513,7 @@ class SalesWorkflowService
                 if (!$batchPlan) $costs[] = $productCost;
                 foreach ($costs as $cost) {
                     if ($cost === null || !is_finite((float)$cost) || $cost < 0) {
-                        throw new DomainException($product['product_name'] . ' has no confirmed purchase cost. Ask the Inventory Manager to complete pricing.');
+                        throw new CheckoutReviewRequired($product['product_name'] . ' has no confirmed purchase cost. Ask the Inventory Manager to complete pricing.');
                     }
                 }
 
@@ -560,7 +567,7 @@ class SalesWorkflowService
         return BatchAllocationEngine::resolveBatchCost($batch, $productCost);
     }
 
-    private function lockProductForCheckout(int $productId): ?array
+    private function productForCheckout(int $productId, bool $lock): ?array
     {
         $prodCols = self::getTableColumns($this->pdo, 'products');
         $costSelect = isset($prodCols['cost_price']) ? ', p.cost_price' : '';
@@ -569,7 +576,7 @@ class SalesWorkflowService
         $stmt = $this->pdo->prepare(
             "SELECT p.unit_price, p.category_id, p.status, p.product_name, i.quantity_on_hand{$costSelect}{$packSelect}
              FROM products p JOIN inventory i ON p.product_id = i.product_id
-             WHERE p.product_id = ? AND p.status = 'active'" . $this->rowLock()
+             WHERE p.product_id = ? AND p.status = 'active'" . $this->rowLock($lock)
         );
         $stmt->execute([$productId]);
         $product = $stmt->fetch();
@@ -602,19 +609,19 @@ class SalesWorkflowService
      * not returned: it is determinable by joining the sale to this shift, so
      * there is no second copy to drift and no value a client could supply.
      *
-     * The row is locked for the rest of the transaction, so a Cashier Shift that
+     * At checkout the row is locked for the transaction, so a Cashier Shift that
      * is closed or replaced by a competing request cannot slip between
      * attribution and commit. The lock state is read from that same locked row
      * rather than from a separate guard query: a Register locked between a
      * check and the sale would otherwise let one transaction through.
      */
-    private function resolveSaleAttribution(int $userId): int
+    private function resolveSaleAttribution(int $userId, bool $lock = true): int
     {
         $stmt = $this->pdo->prepare(
             "SELECT cs.shift_id, cs.locked_at
              FROM cashier_shifts cs
              WHERE cs.cashier_id = ? AND cs.status = 'open'
-             ORDER BY cs.opened_at DESC LIMIT 1" . $this->rowLock()
+             ORDER BY cs.opened_at DESC LIMIT 1" . $this->rowLock($lock)
         );
         $stmt->execute([$userId]);
         $shift = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -639,20 +646,20 @@ class SalesWorkflowService
      * $paymentDetails may carry `held_sale_id` when the Cashier resumed a held
      * sale and is now paying for it (#91). The id comes from the request, so it
      * is settled against two things that are not: the authenticated Cashier, and
-     * the Cashier Shift that has already been locked as this sale's attribution.
+     * the Cashier Shift resolved for this sale.
      * A checkout that names no held sale completes none, which is the normal
      * case.
      *
-     * @return array|null The locked held sale row, or null for an ordinary sale.
+     * @return array|null The held sale row, or null for an ordinary sale.
      */
-    private function resolveResumedHeldSale(int $userId, int $shiftId, array $paymentDetails): ?array
+    private function resolveResumedHeldSale(int $userId, int $shiftId, array $paymentDetails, bool $lock = true): ?array
     {
         $heldSaleId = (int)($paymentDetails['held_sale_id'] ?? 0);
         if ($heldSaleId <= 0) {
             return null;
         }
 
-        return $this->heldSales->assertCompletable($userId, $heldSaleId, $shiftId);
+        return $this->heldSales->assertCompletable($userId, $heldSaleId, $shiftId, $lock);
     }
 
     /**
@@ -664,12 +671,12 @@ class SalesWorkflowService
      * omitted there rather than failing the query — the same dialect split
      * StoreWriteGate makes for the Store write gate.
      */
-    private function rowLock(): string
+    private function rowLock(bool $lock = true): string
     {
-        return $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        return $lock && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
     }
 
-    private function resolvePromotion(array $items, float $grossTotal, int $selected): array
+    private function resolvePromotion(array $items, float $grossTotal, int $selected, bool $lock): array
     {
         $default = [
             'discount_type' => 'none', 'discount_value' => 0.0, 'discount_amount' => 0.0,
@@ -680,13 +687,13 @@ class SalesWorkflowService
         ];
         try {
             $promotions = $this->pdo->query(
-                "SELECT * FROM promotions WHERE status='active' AND starts_at<=NOW() AND ends_at>=NOW() ORDER BY promotion_id" . $this->rowLock()
+                "SELECT * FROM promotions WHERE status='active' AND starts_at<=NOW() AND ends_at>=NOW() ORDER BY promotion_id" . $this->rowLock($lock)
             )->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             // Older isolated schemas predate promotions. A query/connection
             // failure must never silently remove a discount from a reviewed sale.
             if ((int)($e->errorInfo[1] ?? 0) !== 1146 && !str_contains($e->getMessage(), 'no such table: promotions')) throw $e;
-            if ($selected) throw new DomainException('The selected promotion is no longer eligible. Select another promotion or No promotion and review the updated total.');
+            if ($selected) throw new CheckoutReviewRequired('The selected promotion is no longer eligible. Select another promotion or No promotion and review the updated total.');
             return $default;
         }
         $selection = $default;
@@ -739,7 +746,7 @@ class SalesWorkflowService
                 ];
             }
         }
-        if ($selected && $selection['promotion_id'] === null) throw new DomainException('The selected promotion is no longer eligible. Select another promotion or No promotion and review the updated total.');
+        if ($selected && $selection['promotion_id'] === null) throw new CheckoutReviewRequired('The selected promotion is no longer eligible. Select another promotion or No promotion and review the updated total.');
         $selection['eligible_promotions'] = $eligiblePromotions;
         return $selection;
     }

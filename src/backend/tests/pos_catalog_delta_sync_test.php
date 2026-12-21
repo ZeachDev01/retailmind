@@ -8,6 +8,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once dirname(__DIR__, 2) . '/backend/bootstrap/app.php';
+set_exception_handler(static function (Throwable $error): void { fwrite(STDERR, (string)$error); exit(1); });
 
 $assert = static function (bool $condition, string $message): void {
     if (!$condition) {
@@ -46,17 +47,19 @@ try {
     $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
 
     $pdo->exec("
-        INSERT INTO branches (branch_id, branch_name, branch_code) VALUES (1, 'Test Store', 'TEST');
         INSERT INTO roles (role_id, role_name) VALUES (1, 'cashier');
-        INSERT INTO users (user_id, full_name, username, password_hash, role_id, branch_id, must_change_password, status)
-            VALUES (1, 'Cashier User', 'cashier1', 'hash', 1, 1, 0, 'active');
+        INSERT INTO users (user_id, display_name, username, password_hash, role_id, must_change_password, status)
+            VALUES (1, 'Cashier User', 'cashier1', 'hash', 1, 0, 'active');
+        INSERT INTO user_roles (user_id,role_id,is_primary) VALUES (1,1,1);
         INSERT INTO registers (register_id, name) VALUES (1, 'Main Register');
         INSERT INTO cashier_shifts (shift_id, cashier_id, register_id, opening_cash, status, locked_at)
             VALUES (1, 1, 1, 100.00, 'open', NULL);
-        INSERT INTO products (product_id, sku, barcode, product_name, unit_price, cost_price, status, branch_id)
-            VALUES (1, 'MILK-01', '100001', 'Fresh Milk 1L', 12.50, 8.00, 'active', 1);
+        INSERT INTO products (product_id, sku, barcode, product_name, unit_price, cost_price, status)
+            VALUES (1, 'MILK-01', '100001', 'Fresh Milk 1L', 12.50, 8.00, 'active');
         INSERT INTO inventory (product_id, quantity_on_hand) VALUES (1, 50);
     ");
+
+    (new App\Services\CashierLoginService($pdo))->request(1, 1, 'catalog-fixture');
 
     // Create router script for built-in PHP server
     $posPath = var_export(realpath(dirname(__DIR__, 2) . '/frontend/components/cashier/pos.php'), true);
@@ -72,6 +75,7 @@ putenv('APP_DEBUG=true');
 \$_ENV['APP_DEBUG'] = 'true';
 \$GLOBALS['app']['debug'] = true;
 App\Core\Session::start();
+\$_SESSION['_cashier_login_token'] = 'catalog-fixture';
 \$_SESSION['user_id'] = 1;
 \$_SESSION['role'] = 'cashier';
 \$_SESSION['session_version'] = 1;
@@ -160,21 +164,21 @@ PHP;
     $assert(isset($json1['catalog']) && count($json1['catalog']) === 1, 'Initial catalog contains 1 product');
     $assert($json1['catalog'][0]['sku'] === 'MILK-01', 'Catalog product matches SKU');
 
-    // 2. Conditional catalog sync request via If-None-Match header -> 304 Not Modified (<100 bytes)
+    // 2. Conditional catalog sync request via If-None-Match header -> 304 Not Modified (empty)
     $res2 = $httpRequest('/?action=catalog_sync', ['If-None-Match' => $etag1]);
     $assert($res2['status'] === 304, "Conditional sync with matching If-None-Match returned {$res2['status']} (expected 304)");
-    $assert($res2['size'] < 100, "304 body size is {$res2['size']} bytes (must be < 100 bytes)");
+    $assert($res2['size'] === 0, "304 body size is {$res2['size']} bytes (must be 0 bytes)");
     $assert(($res2['headers']['etag'] ?? '') === $etag1, '304 response echoes matching ETag');
 
     // 3. Conditional catalog sync request via if_none_match query parameter -> 304 Not Modified
     $res3 = $httpRequest('/?action=catalog_sync&if_none_match=' . urlencode($etag1));
     $assert($res3['status'] === 304, "Conditional sync with if_none_match query returned {$res3['status']} (expected 304)");
-    $assert($res3['size'] < 100, "Query 304 body size is {$res3['size']} bytes (< 100 bytes)");
+    $assert($res3['size'] === 0, "Query 304 body size is {$res3['size']} bytes (0 bytes)");
 
     // 4. Conditional catalog sync request via etag query parameter -> 304 Not Modified
     $res4 = $httpRequest('/?action=catalog_sync&etag=' . urlencode($etag1));
     $assert($res4['status'] === 304, "Conditional sync with etag query returned {$res4['status']} (expected 304)");
-    $assert($res4['size'] < 100, "Query etag 304 body size is {$res4['size']} bytes (< 100 bytes)");
+    $assert($res4['size'] === 0, "Query etag 304 body size is {$res4['size']} bytes (0 bytes)");
 
     // 5. Mutate catalog (update inventory stock) -> ETag changes
     $pdo->exec('UPDATE inventory SET quantity_on_hand = 75, last_updated = CURRENT_TIMESTAMP WHERE product_id = 1');
@@ -187,28 +191,28 @@ PHP;
     $json5 = json_decode($res5['body'], true);
     $assert($json5['catalog'][0]['quantity_on_hand'] === 75, 'Updated quantity reflected in catalog payload');
 
-    // 6. Request with NEW ETag -> returns 304 Not Modified (<100 bytes)
+    // 6. Request with NEW ETag -> returns 304 Not Modified (empty)
     $res6 = $httpRequest('/?action=catalog_sync', ['If-None-Match' => $etag2]);
     $assert($res6['status'] === 304, "Sync with new ETag returned {$res6['status']} (expected 304)");
-    $assert($res6['size'] < 100, "304 body size is {$res6['size']} bytes (< 100 bytes)");
+    $assert($res6['size'] === 0, "304 body size is {$res6['size']} bytes (0 bytes)");
 
     // 7. Backward compatibility: action=catalog_preload supports ETag / 304
     $res7 = $httpRequest('/?action=catalog_preload', ['If-None-Match' => $etag2]);
     $assert($res7['status'] === 304, "catalog_preload action returned {$res7['status']} on matching ETag (expected 304)");
-    $assert($res7['size'] < 100, "catalog_preload 304 body size is {$res7['size']} bytes (< 100 bytes)");
+    $assert($res7['size'] === 0, "catalog_preload 304 body size is {$res7['size']} bytes (0 bytes)");
 
     // 8. Delta sync with since parameter returns modified products
     $pastTime = date('Y-m-d H:i:s', time() - 3600);
     $pdo->exec("
-        INSERT INTO products (product_id, sku, barcode, product_name, unit_price, cost_price, status, branch_id)
-            VALUES (2, 'BREAD-01', '100002', 'Wheat Bread', 8.00, 5.00, 'active', 1);
+        INSERT INTO products (product_id, sku, barcode, product_name, unit_price, cost_price, status)
+            VALUES (2, 'BREAD-01', '100002', 'Wheat Bread', 8.00, 5.00, 'active');
         INSERT INTO inventory (product_id, quantity_on_hand) VALUES (2, 20);
     ");
     $res8 = $httpRequest('/?action=catalog_sync&since=' . urlencode($pastTime));
     $assert($res8['status'] === 200, "Delta sync returned status {$res8['status']} (expected 200)");
     $json8 = json_decode($res8['body'], true);
     $assert($json8['delta'] === false, 'Changed catalogs return authoritative snapshots, including when since is provided');
-    $assert(count($json8['catalog']) >= 1, 'Delta updates contain updated products');
+    $assert(count($json8['catalog']) === 2, 'Snapshot contains both products');
 
     // Existing products can change price without touching creation/inventory timestamps.
     $pdo->exec("UPDATE products SET created_at = '2020-01-01', unit_price = 19.25 WHERE product_id = 1;
@@ -230,7 +234,7 @@ PHP;
         'Stock decrements must refresh even when the inventory timestamp does not advance');
 
     $pdo->exec("UPDATE products SET pack_size = 6, pack_price = 40.00, pack_barcode = 'PACK-01' WHERE product_id = 1");
-    $packSync = $httpRequest('/?action=catalog_sync', ['If-None-Match' => $swapped['headers']['etag']]);
+    $packSync = $httpRequest('/?action=catalog_sync', ['If-None-Match' => $saleSync['headers']['etag']]);
     $packData = json_decode($packSync['body'], true);
     $assert($packSync['status'] === 200 && $packData['catalog'][0]['pack_price'] === 40,
         'Pack price edits must invalidate cached product cards');

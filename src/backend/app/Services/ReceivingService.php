@@ -6,6 +6,7 @@ require_once __DIR__ . '/NotificationService.php';
 require_once __DIR__ . '/BatchInventoryLedger.php';
 require_once __DIR__ . '/../Store/StoreWriteGate.php';
 use App\Store\StoreWriteGate;
+use App\Store\StoreBusyException;
 require_once __DIR__ . '/FiscalPeriodGuardService.php';
 require_once __DIR__ . '/../../includes/functions.php';
 
@@ -60,11 +61,14 @@ class ReceivingService
             'supplier' => $entry['supplier'] ?? '',
             'invoice_number' => $entry['invoice_number'] ?? '',
         ];
-        $this->fiscalPeriodGuard->assertOpenNow('stock_receiving', 'stock receiving');
-        // Serialize receipts before the fail-fast Store gate; overlapping receipts can both finish.
+        // Never queue a receipt behind another save, including its Fiscal Period lock.
         $lockSql = "CONCAT('receiving:', LEFT(SHA2(DATABASE(), 256), 48))";
-        if ((int)$this->pdo->query("SELECT GET_LOCK({$lockSql}, 10)")->fetchColumn() !== 1) {
-            throw new RuntimeException('Another receiving entry is still saving. Wait a moment, then try again.');
+        $locked = $this->pdo->query("SELECT GET_LOCK({$lockSql}, 0)")->fetchColumn();
+        if ((string)$locked === '0') {
+            throw new StoreBusyException();
+        }
+        if ((int)$locked !== 1) {
+            throw new RuntimeException('Stock Receiving is unavailable. Check with your Administrator.');
         }
         try {
             StoreWriteGate::begin($this->pdo);
@@ -72,6 +76,7 @@ class ReceivingService
                 $this->pdo->rollBack();
                 return $completed;
             }
+            $this->fiscalPeriodGuard->assertOpenNow('stock_receiving', 'stock receiving');
             // Resolve every fallback from the catalog before any delivery line updates it.
             $products = $this->deliveryProducts($productIds, true);
             $groupStmt = $this->pdo->prepare("INSERT INTO stock_receiving_groups (received_by, supplier, invoice_number, notes) VALUES (?, ?, ?, ?)");
@@ -138,6 +143,7 @@ class ReceivingService
             }
             $submission->remember($results);
             $this->pdo->commit();
+            App\Dashboard\StoreOperationsDashboardWorkspace::invalidateCache();
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $e;
