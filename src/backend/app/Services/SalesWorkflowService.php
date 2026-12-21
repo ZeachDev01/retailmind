@@ -18,6 +18,7 @@ require_once __DIR__ . '/HeldSaleService.php';
 require_once __DIR__ . '/BatchInventoryLedger.php';
 require_once __DIR__ . '/../Receipts/ReceiptEngine.php';
 require_once __DIR__ . '/StockConflictException.php';
+require_once __DIR__ . '/CheckoutReviewRequired.php';
 require_once __DIR__ . '/../Dashboard/StoreOperationsDashboardWorkspace.php';
 
 use App\Authorization\RoleCapabilityPolicy;
@@ -135,7 +136,7 @@ class SalesWorkflowService
             // internal callers keep their interface, while reviewed callers fail closed.
             if (($attempt !== null || array_key_exists('reviewed_quote', $paymentDetails))
                 && !hash_equals($quote['state_hash'], (string)($paymentDetails['reviewed_quote'] ?? ''))) {
-                throw new DomainException(self::QUOTE_CHANGED);
+                throw new CheckoutReviewRequired(self::QUOTE_CHANGED);
             }
             $sale = $quote['sale'];
             $discount = $quote['discount'];
@@ -267,13 +268,13 @@ class SalesWorkflowService
             $itemDiscount = $discount['item_discounts'][$index] ?? 0.0;
             $payableCents = (int)round(($item['subtotal'] - $itemDiscount) * 100);
             if ($payableCents < $item['quantity']) {
-                throw new DomainException('The promotion makes ' . $item['product_name'] . ' free. Choose another promotion or No promotion.');
+                throw new CheckoutReviewRequired('The promotion makes ' . $item['product_name'] . ' free. Choose another promotion or No promotion.');
             }
             if ($itemDiscount <= 0 && (int)round($item['unit_price'] * 100) < (int)round($item['cost_floor'] * 100)) {
-                throw new DomainException($item['product_name'] . ' is priced below purchase cost. Ask the Inventory Manager to correct pricing or select an eligible Administrator promotion.');
+                throw new CheckoutReviewRequired($item['product_name'] . ' is priced below purchase cost. Ask the Inventory Manager to correct pricing or select an eligible Administrator promotion.');
             }
         }
-        if ($total <= 0) throw new DomainException('The sale total must be greater than zero. Choose another promotion or No promotion.');
+        if ($total <= 0) throw new CheckoutReviewRequired('The sale total must be greater than zero. Choose another promotion or No promotion.');
         $inputs = [
             'payment_method' => (string)($details['payment_method'] ?? ''),
             'promotion_id' => $details['promotion_id'] ?? '',
@@ -434,7 +435,7 @@ class SalesWorkflowService
             }
 
             if ((float)$product['unit_price'] < 0.01 || ($packDemand > 0 && ($packPrice ?? 0) < 0.01)) {
-                throw new DomainException($product['product_name'] . ' needs a positive selling price. Ask the Inventory Manager to complete pricing.');
+                throw new CheckoutReviewRequired($product['product_name'] . ' needs a positive selling price. Ask the Inventory Manager to complete pricing.');
             }
             $productCost = ProductCost::known($product) ? (float)$product['cost_price'] : null;
 
@@ -506,7 +507,7 @@ class SalesWorkflowService
                 if (!$batchPlan) $costs[] = $productCost;
                 foreach ($costs as $cost) {
                     if ($cost === null || !is_finite((float)$cost) || $cost < 0) {
-                        throw new DomainException($product['product_name'] . ' has no confirmed purchase cost. Ask the Inventory Manager to complete pricing.');
+                        throw new CheckoutReviewRequired($product['product_name'] . ' has no confirmed purchase cost. Ask the Inventory Manager to complete pricing.');
                     }
                 }
 
@@ -686,7 +687,7 @@ class SalesWorkflowService
             // Older isolated schemas predate promotions. A query/connection
             // failure must never silently remove a discount from a reviewed sale.
             if ((int)($e->errorInfo[1] ?? 0) !== 1146 && !str_contains($e->getMessage(), 'no such table: promotions')) throw $e;
-            if ($selected) throw new DomainException('The selected promotion is no longer eligible. Select another promotion or No promotion and review the updated total.');
+            if ($selected) throw new CheckoutReviewRequired('The selected promotion is no longer eligible. Select another promotion or No promotion and review the updated total.');
             return $default;
         }
         $selection = $default;
@@ -739,7 +740,7 @@ class SalesWorkflowService
                 ];
             }
         }
-        if ($selected && $selection['promotion_id'] === null) throw new DomainException('The selected promotion is no longer eligible. Select another promotion or No promotion and review the updated total.');
+        if ($selected && $selection['promotion_id'] === null) throw new CheckoutReviewRequired('The selected promotion is no longer eligible. Select another promotion or No promotion and review the updated total.');
         $selection['eligible_promotions'] = $eligiblePromotions;
         return $selection;
     }

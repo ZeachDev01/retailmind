@@ -6,6 +6,7 @@ const net = require('node:net');
 const { randomBytes } = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { chromium } = require('playwright');
+const holdStoreLock = require('./support/hold_store_lock');
 
 if (process.env.RUN_DB_TESTS !== '1') {
     console.log('POS idempotent checkout: skipped (RUN_DB_TESTS=1 and disposable MySQL required)');
@@ -116,6 +117,38 @@ const queryDb = code => {
         await page.locator('#review-cash').fill('50');
 
         const pos = origin + '/components/cashier/pos.php';
+        const refusePayment = async (kind, notice, expectedSales) => {
+            let release, submissions = 0;
+            const compete = async route => {
+                if (route.request().postData()?.includes('checkout_attempt=') && ++submissions === 1) {
+                    if (kind === 'price') queryDb("$p->exec('UPDATE products SET unit_price=26 WHERE product_id=101');");
+                    else release = await holdStoreLock(database, kind, env);
+                }
+                await route.continue();
+            };
+            await page.route(pos, compete);
+            try {
+                await page.locator('#confirm-checkout-button').click();
+                const alert = page.locator('.rm-toast', {hasText: notice}).first();
+                await alert.waitFor();
+                assert.doesNotMatch(await alert.innerText(), /SQLSTATE|Exception|1205/i);
+                await page.waitForFunction(() => localStorage.getItem('retailmind.checkout.4') === null);
+                assert.equal(await page.locator('#checkout-recovery').isVisible(), false);
+                assert.equal(await page.locator('#cart-item-count').innerText(), '1');
+                assert.equal(await page.locator('#cash-received').inputValue(), '50');
+            } finally {
+                await release?.();
+            }
+            await page.locator('#checkout-button').click();
+            await page.locator('#checkout-modal.open').waitFor();
+            assert.equal(await page.locator('#review-cash').inputValue(), '50');
+            assert.equal(submissions, 1, 'Only the explicit payment POST ran');
+            assert.equal(Number(queryDb("echo $p->query('SELECT COUNT(*) FROM sales')->fetchColumn();")), expectedSales);
+            await page.unroute(pos, compete);
+        };
+        await refusePayment('gate', /Store is busy.*Nothing was saved/, initialSales);
+        await refusePayment('price', /Prices, stock or promotions changed/, initialSales);
+        assert.match(await page.locator('#checkout-summary').innerText(), /26\.00/);
         let postData, saleId;
         const loseResponse = async route => {
             const body = route.request().postData();
@@ -158,7 +191,7 @@ const queryDb = code => {
         assert.equal(retryResponse.status(), 200, 'Retry returns HTTP 200');
         const retryJson = await retryResponse.json();
         assert.equal(retryJson.success, true, 'Retry outcome indicates success');
-        assert.ok(retryJson.sale_id, 'Retry outcome includes committed sale_id');
+        assert.equal(String(retryJson.sale_id), saleId, 'Retry returns the original sale');
 
         // Verify DB unchanged after retry (idempotency preserved)
         const salesCountAfterRetry = Number(queryDb("echo (int)$p->query('SELECT COUNT(*) FROM sales')->fetchColumn();"));
@@ -215,12 +248,29 @@ const queryDb = code => {
         await page.locator('.cashier-payment-toast', {hasText: 'Payment completed'}).waitFor();
 
         // Verify DB: second sale recorded for 2 units, inventory depleted to 0
-        const salesCountFinal = Number(queryDb("echo (int)$p->query('SELECT COUNT(*) FROM sales')->fetchColumn();"));
+        const salesAfterAdjustment = Number(queryDb("echo (int)$p->query('SELECT COUNT(*) FROM sales')->fetchColumn();"));
         const stock102Final = Number(queryDb("echo (int)$p->query('SELECT quantity_on_hand FROM inventory WHERE product_id=102')->fetchColumn();"));
-        assert.equal(salesCountFinal, initialSales + 2, 'Second sale committed after conflict adjustment');
+        assert.equal(salesAfterAdjustment, initialSales + 2, 'Second sale committed after conflict adjustment');
         assert.equal(stock102Final, 0, 'Inventory depleted to 0 (2 - 2 = 0)');
 
-        await page.goto(origin + '/components/cashier/pos.php');
+        await page.goto(pos);
+        await page.locator('[data-resume-held-sale="1"]').click();
+        await page.locator('#checkout-button').click();
+        await page.locator('#review-cash').fill('50');
+        await refusePayment('gate', /Store is busy.*Nothing was saved/, salesAfterAdjustment);
+        await refusePayment('capture', /temporarily paused while a database backup/, salesAfterAdjustment);
+        assert.equal(await page.locator('#held-sale-id-input').inputValue(), '1');
+        assert.equal(queryDb("echo $p->query('SELECT status FROM held_sales WHERE held_sale_id=1')->fetchColumn();"), 'resumed');
+        await page.locator('#confirm-checkout-button').click();
+        await page.locator('.cashier-payment-toast', {hasText: 'Payment completed'}).waitFor();
+        const salesCountFinal = Number(queryDb("echo $p->query('SELECT COUNT(*) FROM sales')->fetchColumn();"));
+        assert.equal(salesCountFinal, initialSales + 3);
+        assert.equal(queryDb(`echo $p->query("SELECT COUNT(*) FROM held_sales h
+            JOIN sales s ON s.sale_id=h.sale_id JOIN sale_receipt_details r ON r.sale_id=s.sale_id
+            WHERE h.held_sale_id=1 AND h.status='completed' AND s.total_amount=25
+              AND s.cash_received=50 AND s.change_due=25")->fetchColumn();`), '1');
+        assert.equal(queryDb("echo $p->query('SELECT quantity_on_hand FROM inventory WHERE product_id=1')->fetchColumn();"), '9');
+        await page.goto(pos);
         await page.locator('#sku-input').fill('CASHIER-103');
         await page.locator('#add-code-btn').click();
         await page.locator('#cart-body td strong.cart-item-name').waitFor();
