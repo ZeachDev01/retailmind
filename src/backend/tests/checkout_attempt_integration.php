@@ -143,6 +143,11 @@ try {
     $assert($notifications->calls === 2, 'Both notification failures are isolated');
     $assert($saved['sale_id'] !== $results[0]['sale_id'], 'A new attempt has a new sale');
     $assert($service->recoverAttempt($atomic['checkout_attempt'], 1, 'cashier') === $saved, 'Post-commit failure still returns and recovers success');
+    $assert($service->checkout($cart, 1, 'cashier', 'cash', $atomic) === $saved && $notifications->calls === 2,
+        'Replay after failed alerts returns the original sale without redelivery');
+    $assert((int)$pdo->query('SELECT COUNT(*) FROM sale_receipt_details')->fetchColumn() === 2, 'One receipt per committed sale');
+    $assert($pdo->query("SELECT change_qty FROM stock_movements WHERE reason='sale'")->fetchAll(PDO::FETCH_COLUMN) === [-2, -2],
+        'One stock deduction per committed sale');
     $receipt = $receipts->fetchSale($saved['sale_id']);
     $assert(isset($receipt['receipt_items']), 'Saved customer receipt remains available');
     $assert($service->cancelAttempt($atomic['checkout_attempt'], 1, 'cashier') === $saved, 'Cancellation recovers an already committed sale instead');

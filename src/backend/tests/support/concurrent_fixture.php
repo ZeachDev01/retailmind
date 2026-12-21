@@ -65,6 +65,8 @@ switch ($argv[1]) {
         break;
     case 'concurrent_notifications':
         require_once __DIR__ . '/../../app/Services/NotificationService.php';
+        $selects = static fn(): int => (int)$pdo->query("SHOW SESSION STATUS LIKE 'Com_select'")->fetchColumn(1);
+        $before = $selects();
         $samples = [];
         for ($i=0; $i<(int)$argv[4]; $i++) {
             $service = new NotificationService($pdo);
@@ -73,6 +75,22 @@ switch ($argv[1]) {
             $service->checkAndNotifyExpiringStock();
             $samples[] = round((hrtime(true)-$start)/1e6, 1);
         }
+        $reads = ($selects() - $before) / count($samples);
+        // A simultaneous restock must not resolve alerts before it commits.
+        $writer = new PDO("mysql:host={$config['host']};port={$config['port']};dbname={$database};charset=utf8mb4",
+            $config['username'], $config['password']);
+        $writer->beginTransaction();
+        try {
+            $writer->exec('UPDATE inventory SET quantity_on_hand=10 WHERE product_id=1');
+            $service->checkAndNotifyLowStock();
+        } finally {
+            $writer->rollBack();
+        }
+        $alerts = $pdo->query("SELECT CONCAT(user_id, ':', workspace) FROM notifications
+            WHERE type='low_stock' AND reference_id=1 AND resolved_at IS NULL AND inapp_enabled=1 ORDER BY user_id, workspace")->fetchAll(PDO::FETCH_COLUMN);
+        $expected = ['3:inventory_manager', '4:cashier', '5:inventory_manager'];
+        if ($alerts !== $expected) throw new RuntimeException('Unexpected post-sale alerts: ' . json_encode($alerts));
+        if ($reads >= 45) throw new RuntimeException("Post-sale SELECTs per pass: $reads");
         echo json_encode($samples);
         break;
     case 'concurrent_price':
