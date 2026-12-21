@@ -374,11 +374,11 @@ class HeldSaleService
      * would only ever let a hand-crafted request mark a cart finished without its
      * contents ever being sold.
      *
-     * @return array The locked held sale row.
+     * @return array The held sale row, locked except during quote review.
      */
-    public function assertCompletable(int $cashierId, int $heldSaleId, int $shiftId): array
+    public function assertCompletable(int $cashierId, int $heldSaleId, int $shiftId, bool $lock = true): array
     {
-        $heldSale = $this->requireOwnUnresolved($cashierId, $heldSaleId, true, [self::RESUMED_STATUS]);
+        $heldSale = $this->requireOwnUnresolved($cashierId, $heldSaleId, $lock, [self::RESUMED_STATUS]);
         if ((int)$heldSale['shift_id'] !== $shiftId) {
             throw new DomainException('That held sale belongs to a different Cashier Shift and cannot be completed here.');
         }
