@@ -142,6 +142,17 @@ switch ($argv[1]) {
         $pdo->exec('UPDATE product_batches SET cost_price=NULL,cost_known=0,expiration_date=CURDATE()-INTERVAL 1 DAY WHERE product_id=1 AND receiving_id IS NOT NULL');
         $pdo->exec('UPDATE products SET cost_price=0,cost_known=0 WHERE product_id=1');
         break;
+    case 'concurrent_expiries':
+        $pdo->exec("INSERT INTO categories (category_name) VALUES ('Tea')");
+        $pdo->exec("UPDATE products SET category_id=LAST_INSERT_ID(),brand='Café',warning_lead_time_days=5 WHERE product_id IN (2,3)");
+        $pdo->exec("UPDATE product_batches SET remaining_quantity=6, loose_quantity=6 WHERE product_id=2");
+        $pdo->exec("INSERT INTO product_batches (product_id,batch_number,quantity,remaining_quantity,loose_quantity,expiration_date)
+            VALUES (2,'DATED',4,4,4,CURDATE()+INTERVAL 5 DAY)");
+        $pdo->exec("UPDATE product_batches SET expiration_date=CURDATE()+INTERVAL 2 DAY WHERE product_id=3");
+        $pdo->exec("UPDATE products SET warning_lead_time_days=1 WHERE product_id=3");
+        $pdo->exec('UPDATE inventory SET quantity_on_hand=product_id-4 WHERE product_id IN (4,5)');
+        $pdo->exec('UPDATE product_batches SET remaining_quantity=product_id-4,loose_quantity=product_id-4 WHERE product_id IN (4,5)');
+        break;
     case 'concurrent_approved':
         $pdo->exec("INSERT INTO platform_settings (setting_key,setting_value) VALUES ('ml_approved_model_version','model-v1')
             ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)");
