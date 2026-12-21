@@ -64,6 +64,7 @@ async function run(size) {
             return;
         }
         let etag;
+        let valuationStock = 10;
         async function read(index, page = 1, expected = null) {
             const [role, url] = routes[index];
             const start = performance.now();
@@ -96,9 +97,13 @@ async function run(size) {
                 assert.doesNotMatch(body, /dashboard-state-error/);
             }
             if (index === 3) {
-                assert.match(body, /Total Recorded Value/);
-                assert.match(body, /Theme Test Item/);
-                assert.doesNotMatch(body, />Test Item 2<\/td>/);
+                const cells = Array.from(body.matchAll(/<td>([^<]*)<\/td>/g), match => match[1]);
+                const value = valuationStock === 10 ? '30.00' : '6.00';
+                assert.equal(cells.length, 12);
+                assert.equal(cells[1], 'Theme Test Item');
+                assert.equal(cells[3], String(valuationStock));
+                assert.deepEqual(cells.slice(7, 10), [value, '0.00', '0']);
+                assert.equal(body.match(/Total Recorded Value<\/dt>\s*<dd>([^<]+)/)?.[1], value);
             }
             if (index === 4) {
                 assert.match(body, /<h1>Platform Control Center/);
@@ -160,6 +165,7 @@ async function run(size) {
         const all = [[0], [1], [2], [3], [4], [0,1], five];
         await measure('initial', all);
         fixture('concurrent_sale');
+        valuationStock = 2;
         await read(0, 1, [2,25]);
         report(size, 'sale', 1, 'notification-pass', 'success', JSON.parse(fixture('concurrent_notifications')));
         await measure('sale', [five]);
@@ -167,6 +173,7 @@ async function run(size) {
         await read(0, 1, [2,26]);
         await measure('price', [five]);
         fixture('concurrent_receiving');
+        valuationStock = 10;
         await read(0, 1, [10,26]);
         await measure('receiving', all);
         if (size > 1) {
