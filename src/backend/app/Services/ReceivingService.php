@@ -143,6 +143,7 @@ class ReceivingService
             }
             $submission->remember($results);
             $this->pdo->commit();
+            App\Dashboard\StoreOperationsDashboardWorkspace::invalidateCache();
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $e;
