@@ -41,6 +41,8 @@ const fixture = `<?php
     }
     $productCategories = ['Food'];
     $topCategories = ['Food' => 30];
+    $chartScriptUrl = '/assets/vendor/chartjs/chart.umd.min.js';
+    $statusTotals = ['In stock' => 3];
     $chartDataJson = '{"status":{"labels":["In stock"],"values":[3],"keys":["in-stock"]},"categories":{"labels":["Food"],"values":[30]}}';
     $_SESSION['display_name'] = 'Inventory Reviewer <test>';
     $movementPeriod = \\App\\Inventory\\StockMovementReader::period('2026-11-12');
@@ -186,7 +188,7 @@ const movementResponse = (action, id) => {
             assert.equal(await page.locator('#overview-panel-movements tbody tr:visible').first().locator('td').nth(1).innerText(), '+1,200', 'Grouped quantities still sort numerically');
             assert.equal(await page.locator('#movement-pagination').getByRole('status').innerText(), 'Page 1 of 1', 'Sorting resets the accessible page status');
             assert.equal(await page.locator('[data-movement-sort="1"]').evaluate(button => button.closest('th').getAttribute('aria-sort')), 'descending');
-            const categoryTotals = page.locator('.overview-category-totals');
+            const categoryTotals = page.locator('.overview-chart-totals').filter({hasText: 'View Category Totals'});
             await categoryTotals.locator('summary').press('Enter');
             assert.equal(await categoryTotals.locator('dt').innerText(), 'Food');
             assert.equal(await categoryTotals.locator('dd').innerText(), '30 units');
@@ -606,27 +608,36 @@ const movementResponse = (action, id) => {
         await direct.addInitScript({content: paginationHelpers});
         const styles = ['style.css', 'inventory.css', 'stock-risk.css']
             .map(file => '<link rel="stylesheet" href="/assets/css/' + file + '">').join('');
-        const directHtml = '<!doctype html><html><head>' + styles
-            + '<script defer src="/assets/vendor/chartjs/chart.umd.min.js"></script></head>'
+        const directHtml = '<!doctype html><html><head>' + styles + '</head>'
             + html.replace('<script>', '<script src="/assets/js/stock-risk.js"></script><script>');
         await direct.route('https://retailmind.test/**', route => {
             const {pathname, searchParams} = new URL(route.request().url());
             if (pathname === '/overview' && searchParams.get('action') === 'movement') {
                 return route.fulfill(movementResponse('movement'));
             }
+            if (pathname === '/overview' && searchParams.get('action') === 'product_page') {
+                return route.fulfill({json: {rows: '', count: 0, page: 1}});
+            }
             if (pathname === '/overview') return route.fulfill({body:directHtml, contentType:'text/html; charset=utf-8'});
             if (pathname.startsWith('/assets/')) return route.fulfill({path:path.join(frontend, pathname)});
             return route.abort();
         });
+        await direct.goto('https://retailmind.test/overview?tab=products');
+        assert.equal(await direct.locator('#overview-product-search').isVisible(), true);
+        assert.equal(await direct.evaluate(() => typeof window.Chart), 'undefined');
+        await direct.locator('#overview-products-tab').press('ArrowLeft');
+        await direct.waitForFunction(() => window.Chart?.getChart('overviewStatusChart'), null, {timeout: 3000});
         await direct.goto('https://retailmind.test/overview?tab=movement');
         assert.deepEqual(directErrors, []);
         assert.equal(await direct.getByRole('tab', {name:'Stock Movement', exact:true}).getAttribute('aria-selected'), 'true');
         await direct.locator('#movement-chart-weekly').waitFor();
+        await direct.waitForFunction(() => window.Chart?.getChart('movement-chart-weekly'));
         assert.ok(await drawnCanvasPixels(direct, '#movement-chart-weekly') > 0,
             'A direct link renders the page chart after the deferred local chart bundle loads');
         for (const width of [320, 1440]) {
             await direct.setViewportSize({width, height: 1000});
             await direct.goto('https://retailmind.test/overview');
+            await direct.waitForFunction(() => window.Chart?.getChart('overviewCategoryChart'));
             for (const selector of ['#overviewStatusChart', '#overviewCategoryChart']) {
                 assert.ok(await drawnCanvasPixels(direct, selector) > 0, `${selector} draws at ${width}px`);
             }
@@ -636,6 +647,11 @@ const movementResponse = (action, id) => {
         }
         await direct.route('**/assets/vendor/chartjs/chart.umd.min.js', route => route.abort());
         await direct.goto('https://retailmind.test/overview');
+        await direct.locator('.overview-chart-fallback').first().waitFor();
+        await direct.getByText('View Stock Status Totals').press('Enter');
+        await direct.getByText('View Category Totals').click();
+        assert.equal(await direct.getByText('3 products', {exact: true}).isVisible(), true);
+        assert.equal(await direct.getByText('30 units', {exact: true}).isVisible(), true);
         const fallbacks = await direct.locator('.overview-chart-fallback:visible').all();
         assert.equal(fallbacks.length, 2);
         for (const fallback of fallbacks) {
