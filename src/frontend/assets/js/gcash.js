@@ -206,13 +206,19 @@
     async function request(params, body, signal) {
         const url = new URL(workspace.dataset.api, location.href);
         for (const [key, value] of Object.entries(params || {})) url.searchParams.set(key, value);
-        const response = await fetch(url, {
-            credentials: 'same-origin', cache: 'no-store', signal,
-            ...(body ? {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': workspace.dataset.csrf}, body: JSON.stringify(body)} : {})
-        });
-        let data;
-        try { data = await response.json(); }
-        catch (_) { throw new Error('Reload GCash. Sign in again if prompted.'); }
+        const unknown = 'GCash could not confirm the save. Check History and the current session before retrying.';
+        let response, data;
+        try {
+            response = await fetch(url, {
+                credentials: 'same-origin', cache: 'no-store', signal,
+                ...(body ? {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': workspace.dataset.csrf}, body: JSON.stringify(body)} : {})
+            });
+            data = await response.json();
+        } catch (error) {
+            if (error.name === 'AbortError' && !body) throw error;
+            throw new Error(body ? unknown : 'Reload GCash. Sign in again if prompted.');
+        }
+        if (body && (response.status >= 500 || typeof data?.success !== 'boolean')) throw new Error(unknown);
         if (!response.ok || !data.success) throw new Error(data.message || 'GCash request failed. Try again.');
         return data;
     }
@@ -532,7 +538,7 @@
         } catch (error) {
             fundsIssue = /^Insufficient (Store GCash wallet|service cash) balance\. Available: PHP (-?\d+\.\d{2}), required: PHP (\d+\.\d{2})\.$/.exec(error.message);
             if (!fundsIssue) {
-                notify(error.message + ' If the connection dropped, check History before retrying.', 'error');
+                notify(error.message, 'error');
             }
         } finally {
             saving = false;
@@ -540,7 +546,6 @@
                 for (const input of tillForm.elements) input.disabled = false;
             }
             updateSave();
-            updatePreview();
             if (completed) el('amount').focus({preventScroll: true});
         }
         if (fundsIssue) {
@@ -657,7 +662,7 @@
                 await loadHistory();
                 await loadSessionStatus();
             } catch (error) {
-                notify(error.message + ' Check History before retrying.', 'error');
+                notify(error.message, 'error');
                 await loadHistory();
                 await loadSessionStatus();
             } finally {
@@ -692,7 +697,7 @@
             await loadHistory();
             await loadSessionStatus();
         } catch (error) {
-            notify(error.message + ' If the connection dropped, check History before retrying.', 'error');
+            notify(error.message, 'error');
         } finally {
             saving = false;
             if (!currentSession || currentSession.is_controlling_cashier) {
@@ -1084,7 +1089,7 @@
             notify('Transaction marked ' + status + '.', 'success');
             await loadHistory();
             await loadSessionStatus();
-        } catch (error) { notify(error.message + ' Check History before retrying.', 'error'); }
+        } catch (error) { notify(error.message, 'error'); }
         finally { reviewing = false; for (const input of el('review-form').elements) input.disabled = false; }
     }
     el('review-form').addEventListener('submit', event => { event.preventDefault(); review('Verified'); });
