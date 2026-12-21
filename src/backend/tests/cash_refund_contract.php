@@ -113,6 +113,8 @@ try {
         product_name TEXT NOT NULL,
         category_id INTEGER NULL,
         unit_price REAL NOT NULL DEFAULT 0,
+        cost_price REAL NOT NULL DEFAULT 3,
+        cost_known INTEGER NOT NULL DEFAULT 1,
         status TEXT NOT NULL DEFAULT 'active',
         quantity_purchased INTEGER NOT NULL DEFAULT 0,
         quantity_sold INTEGER NOT NULL DEFAULT 0,
@@ -166,7 +168,7 @@ try {
         unit_price REAL NOT NULL,
         subtotal REAL NOT NULL
     )");
-    $pdo->exec('CREATE TABLE sale_item_batches (sale_item_batch_id INTEGER PRIMARY KEY AUTOINCREMENT, sale_item_id INTEGER NOT NULL, batch_id INTEGER NOT NULL, quantity INTEGER NOT NULL)');
+    $pdo->exec('CREATE TABLE sale_item_batches (sale_item_batch_id INTEGER PRIMARY KEY AUTOINCREMENT, sale_item_id INTEGER NOT NULL, batch_id INTEGER NULL, quantity INTEGER NOT NULL, cost_provenance TEXT NULL)');
     $pdo->exec('CREATE TABLE sale_receipt_details (sale_id INTEGER PRIMARY KEY, details_json TEXT NOT NULL)');
     $pdo->exec('CREATE TABLE refund_receipt_details (refund_id INTEGER PRIMARY KEY, details_json TEXT NOT NULL)');
     // The append-only refund ledger, mirroring the migration and schema.sql.
@@ -967,13 +969,12 @@ try {
 
     // A steep discount can allocate zero cents to a returned unit. It still
     // consumes quantity and can be restocked after all cash has been repaid.
-    $pdo->exec("INSERT INTO promotions (promotion_name, scope, discount_type, discount_value, starts_at, ends_at) VALUES ('Tiny remainder', 'all', 'fixed', 74.99, '2000-01-01', '2099-01-01')");
-    $tinyPromotionId = (int)$pdo->lastInsertId();
-    $tiny = $sales->checkout([['product_id' => 1, 'qty' => 3]], $casey, 'cashier', 'cash',
-        ['cash_received' => 100, 'promotion_id' => $tinyPromotionId]);
-    $pdo->exec("UPDATE promotions SET status = 'inactive' WHERE promotion_id = {$tinyPromotionId}");
-    $tinyId = (int)$tiny['sale_id'];
-    $tinyItem = $lineIdOf($tinyId, 1);
+    // Current checkout rejects free units. Preserve the historical refund case.
+    $pdo->prepare("INSERT INTO sales (cashier_id,total_amount,gross_amount,discount_amount) VALUES (?,0.01,75,74.99)")->execute([$casey]);
+    $tinyId = (int)$pdo->lastInsertId();
+    $pdo->exec("INSERT INTO sale_items (sale_id,product_id,quantity,unit_price,subtotal) VALUES ($tinyId,1,3,25,75)");
+    $tinyItem = (int)$pdo->lastInsertId();
+    $pdo->exec("INSERT INTO sale_item_batches (sale_item_id,batch_id,quantity) VALUES ($tinyItem,1,3)");
     foreach ([0.0, 0.01, 0.0] as $expectedAmount) {
         $tinyRefund = $refunds->refund($casey, 'cashier', $tinyId, $returnOf($tinyItem, 1), 'customer_return');
         $assert((float)$refundRow($pdo, $tinyRefund)['refund_amount'] === $expectedAmount,
