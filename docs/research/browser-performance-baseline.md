@@ -12,7 +12,7 @@ Windows loopback on 2026-12-20, PHP 8.5.1 development server, MariaDB 10.11.16, 
 
 ## Loopback results
 
-[Raw samples](../verification/evidence/page-load-519.json) cover the first three completed rounds of the 20-round run. Metrics below are medians of successful visits. With fewer than 20 successful visits per group, p95 is withheld. A failed first visit has no repeat. No payments or changes to stock were attempted.
+The table shows medians from the [original three rounds](../verification/evidence/page-load-519-initial.json). The [full comparison](../verification/concurrent-use-516.md) uses a separate [20-round baseline](../verification/evidence/page-load-519.json) measured on 2026-12-21. With fewer than 20 successful visits per group, p95 is withheld. A failed first visit has no repeat. No payments or changes to stock were attempted.
 
 | Environment | Profile | Page | Visit | Passed | Failed | Request ms | Usable ms | Transfer B | Requests |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|
