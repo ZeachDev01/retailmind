@@ -21,8 +21,6 @@ final class ForecastSetupStatus
     /** @return array{state:string, approved_model:string, ready_products:int, total_products:int, required_days:int, best_usable_days:int} */
     public static function snapshot(\PDO $pdo, ?string $throughDate = null): array
     {
-        // shortcut: eligibility is evaluated per Product on every request; add a
-        // persisted snapshot if a Store reaches hundreds of Products.
         self::$cache ??= new \WeakMap();
         $throughDate ??= date('Y-m-d', strtotime('-1 day'));
         $cached = self::$cache[$pdo] ?? [];

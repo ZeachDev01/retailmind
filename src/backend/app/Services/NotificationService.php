@@ -35,16 +35,17 @@ class NotificationService
 
     public function checkAndNotifyLowStock(): void
     {
+        $stock = ['products' => array_column($this->getLowStockProducts(), null, 'product_id')];
         foreach (['inventory_manager', 'admin', 'cashier'] as $role) {
             foreach ($this->recipients($role) as $user) {
-                $this->reconcileStockAlerts((int)$user['user_id'], $role);
+                $this->reconcileRecipient((int)$user['user_id'], $role, $stock);
                 $scope = match ($role) {
                     'admin' => 'oversight',
                     'cashier' => 'cashier',
                     default => 'inventory',
                 };
                 $items = [];
-                foreach ($this->getLowStockProducts() as $product) {
+                foreach ($stock['products'] as $product) {
                     $out = (int)$product['quantity_on_hand'] <= 0;
                     if ($role === 'admin' && !$out) continue;
                     $target = (int)$product['reorder_level'];
@@ -72,6 +73,13 @@ class NotificationService
     /** Refresh existing stock updates on normal renders, without delivering new updates. */
     public function reconcileStockAlerts(int $userId, string $workspace): void
     {
+        $stock = [];
+        $this->reconcileRecipient($userId, $workspace, $stock);
+    }
+
+    // Share only stock rows within this pass. Recipient state and delivery stay independent.
+    private function reconcileRecipient(int $userId, string $workspace, array &$stock): void
+    {
         if (!in_array($workspace, ['inventory_manager', 'admin', 'cashier'], true) || !$this->inWorkspace($userId, $workspace)) return;
         $stmt = $this->pdo->prepare("SELECT n.notification_id, n.attention_key, n.type, n.reference_id, s.is_active
             FROM notifications n
@@ -84,9 +92,9 @@ class NotificationService
         $alerts = $stmt->fetchAll(PDO::FETCH_ASSOC);
         if (!$alerts) return;
         $lowStock = array_filter($alerts, static fn(array $alert): bool => $alert['type'] === 'low_stock')
-            ? array_column($this->getLowStockProducts(), null, 'product_id') : [];
+            ? ($stock['products'] ??= array_column($this->getLowStockProducts(), null, 'product_id')) : [];
         $eligibleBatches = array_filter($alerts, static fn(array $alert): bool => $alert['type'] !== 'low_stock')
-            ? array_column($this->getEligibleExpiryReminders(), null, 'batch_id') : [];
+            ? ($stock['batches'] ??= array_column($this->getEligibleExpiryReminders(), null, 'batch_id')) : [];
         $resolve = $this->pdo->prepare('UPDATE notifications SET resolved_at = ?, email_pending = 0 WHERE notification_id = ? AND user_id = ? AND resolved_at IS NULL');
         $resolveState = $this->pdo->prepare('UPDATE attention_states SET is_active = 0, resolved_at = ? WHERE user_id = ? AND attention_key = ? AND is_active = 1');
         $refreshStock = $this->pdo->prepare('UPDATE notifications SET title = ?, message = ?, attention_severity = ? WHERE notification_id = ? AND user_id = ? AND resolved_at IS NULL');
@@ -133,9 +141,11 @@ class NotificationService
     public function checkAndNotifyExpiringStock(int $days = 30): void
     {
         $reminders = $this->getEligibleExpiryReminders($days);
+        // Reconciliation always uses the default window, even on a custom delivery run.
+        $stock = $days === 30 ? ['batches' => array_column($reminders, null, 'batch_id')] : [];
         foreach (['inventory_manager', 'admin'] as $role) {
             foreach ($this->recipients($role) as $user) {
-                $this->reconcileStockAlerts((int)$user['user_id'], $role);
+                $this->reconcileRecipient((int)$user['user_id'], $role, $stock);
                 $items = [];
                 foreach ($reminders as $reminder) {
                     if ($role === 'admin' && !$this->expiryOverdue($reminder['expiration_date'])) continue;

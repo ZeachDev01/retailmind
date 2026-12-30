@@ -19,8 +19,6 @@ final class StoreOperationsDashboardWorkspace
     public const REFRESH_SECONDS = 300;
     public const RANGES = [7, 30, 90];
 
-    private static array $memoryCache = [];
-
     private const ACTIONS = [
         ['label' => 'Store Staff', 'description' => 'Manage Cashiers and Inventory Managers', 'icon' => 'bi-people', 'destination' => 'components/user_manager/user_manager.php', 'capability' => RoleCapabilityPolicy::MANAGE_USERS],
         ['label' => 'Stock Issue Oversight', 'description' => 'Inspect Stock Issue history read-only', 'icon' => 'bi-check2-square', 'destination' => 'components/administrator/stock_issues.php', 'capability' => RoleCapabilityPolicy::STORE_OPERATIONS],
@@ -41,7 +39,6 @@ final class StoreOperationsDashboardWorkspace
     {
         \App\Forecasting\ForecastSetupStatus::forget();
         if ($role !== null && $days !== null) {
-            unset(self::$memoryCache["{$role}_{$days}"]);
             $file = self::cacheFilePath($role, $days);
             if (is_file($file)) {
                 @unlink($file);
@@ -51,7 +48,6 @@ final class StoreOperationsDashboardWorkspace
 
         if ($role !== null) {
             foreach (self::RANGES as $r) {
-                unset(self::$memoryCache["{$role}_{$r}"]);
                 $file = self::cacheFilePath($role, $r);
                 if (is_file($file)) {
                     @unlink($file);
@@ -60,7 +56,6 @@ final class StoreOperationsDashboardWorkspace
             return;
         }
 
-        self::$memoryCache = [];
         $prefix = substr(md5(__DIR__), 0, 8);
         $files = glob(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'retailmind_' . $prefix . '_dashboard_*.json');
         if ($files) {
@@ -78,6 +73,9 @@ final class StoreOperationsDashboardWorkspace
 
     private static function isCacheValid(array $entry, int $nowTs, string $todayDatePh, \DateTimeZone $tz, string $role = 'admin'): bool
     {
+        if (($entry['user_id'] ?? null) !== (int)($_SESSION['user_id'] ?? 0)) {
+            return false;
+        }
         if (($nowTs - (int)($entry['timestamp'] ?? 0)) >= self::REFRESH_SECONDS) {
             return false;
         }
@@ -100,25 +98,16 @@ final class StoreOperationsDashboardWorkspace
 
     private static function getCached(string $role, int $days, DateTimeImmutable $now): ?array
     {
-        $key = "{$role}_{$days}";
         $nowTs = $now->getTimestamp();
         $tz = new \DateTimeZone('Asia/Manila');
         $todayDatePh = $now->setTimezone($tz)->format('Y-m-d');
 
-        if (isset(self::$memoryCache[$key]) && self::isCacheValid(self::$memoryCache[$key], $nowTs, $todayDatePh, $tz, $role)) {
-            $cached = self::$memoryCache[$key]['data'];
-            if ($role !== 'admin' && isset($cached['gross_profit'])) {
-                unset($cached['gross_profit']);
-            }
-            return $cached;
-        }
         $file = self::cacheFilePath($role, $days);
         if (is_file($file)) {
             $content = @file_get_contents($file);
             if ($content !== false) {
                 $entry = json_decode($content, true);
                 if (is_array($entry) && self::isCacheValid($entry, $nowTs, $todayDatePh, $tz, $role)) {
-                    self::$memoryCache[$key] = $entry;
                     $cached = $entry['data'];
                     if ($role !== 'admin' && isset($cached['gross_profit'])) {
                         unset($cached['gross_profit']);
@@ -135,13 +124,12 @@ final class StoreOperationsDashboardWorkspace
         if ($role !== 'admin') {
             unset($data['gross_profit']);
         }
-        $key = "{$role}_{$days}";
         $entry = [
+            'user_id' => (int)($_SESSION['user_id'] ?? 0),
             'timestamp' => $now->getTimestamp(),
             'data' => $data,
         ];
-        self::$memoryCache[$key] = $entry;
-        @file_put_contents(self::cacheFilePath($role, $days), json_encode($entry), LOCK_EX);
+        @file_put_contents(self::cacheFilePath($role, $days), json_encode($entry, JSON_PRESERVE_ZERO_FRACTION), LOCK_EX);
     }
 
     public function load(string $actorRole, int $days = 30): array
@@ -163,11 +151,12 @@ final class StoreOperationsDashboardWorkspace
             $thresholds = $settings->thresholdsFor($actorRole);
             $attentionCenter = new AttentionCenter($this->pdo, $this->clock);
             $actorUserId = (int)($_SESSION['user_id'] ?? 0);
+            $items = $attentionCenter->getAttention($actorUserId, $actorRole);
             $attention = array_values(array_filter(
-                $attentionCenter->getAttention($actorUserId, $actorRole),
+                $items,
                 fn($item): bool => $this->destinationIsPermitted($actorRole, $item->destination)
             ));
-            $exceptions = $this->exceptions($now, $days, $thresholds);
+            $exceptions = $this->exceptions($now, $thresholds, $items);
             $gcashAttention = $this->gcashAttention();
             $headline = $this->headline($now, $days, $thresholds);
             $netSales = $this->netSales($now);
@@ -520,7 +509,7 @@ final class StoreOperationsDashboardWorkspace
         ];
     }
 
-    private function exceptions(DateTimeImmutable $now, int $days, array $thresholds): array
+    private function exceptions(DateTimeImmutable $now, array $thresholds, array $attention): array
     {
         $items = [];
         $cashVarianceSql = $this->hasVarianceReviewRequiredColumn()
@@ -556,8 +545,7 @@ final class StoreOperationsDashboardWorkspace
         }
 
         try {
-            $attentionCenter = new AttentionCenter($this->pdo, $this->clock);
-            foreach ($attentionCenter->getAttention(0, 'admin') as $attentionItem) {
+            foreach ($attention as $attentionItem) {
                 if ($attentionItem->key === 'store.forecasting.failure') {
                     $items[] = $this->exception(
                         'critical',

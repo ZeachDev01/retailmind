@@ -483,16 +483,18 @@ function run_report(PDO $pdo, string $report, array $filters): array
 
             $batchesByProduct = [];
             try {
-                $batchStmt = $pdo->query(
+                $productJoin = $productWhere ? 'JOIN products p ON p.product_id = pb.product_id' : '';
+                $batchStmt = $pdo->prepare(
                     "SELECT pb.batch_id, pb.product_id, pb.remaining_quantity, pb.cost_price AS batch_cost,
                             sr.cost_price AS sr_cost, sr.total_cost, sr.accepted_qty, {$knownBatchSelect}
                      FROM product_batches pb
+                     {$productJoin}
                      LEFT JOIN stock_receiving sr ON sr.receiving_id = pb.receiving_id
-                     WHERE pb.remaining_quantity > 0
+                     WHERE pb.remaining_quantity > 0 {$productSql}
                      ORDER BY pb.batch_id ASC"
                 );
-                if ($batchStmt) {
-                    foreach ($batchStmt->fetchAll() as $b) {
+                if ($batchStmt->execute($productParams)) {
+                    foreach ($batchStmt as $b) {
                         $batchesByProduct[(int)$b['product_id']][] = $b;
                     }
                 }

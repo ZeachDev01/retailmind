@@ -139,18 +139,8 @@ $assertMatches(
     "schema.sql records the original payment method on a Cash Refund, and defaults it to cash"
 );
 
-// Expected drawer cash has to see the cash refunds a shift issued, and only the
-// cash ones: a card or e-wallet refund never entered a drawer.
-$shiftService = (string)@file_get_contents($root . '/src/backend/app/Services/CashierShiftService.php');
-$assert($shiftService !== '', 'the Cashier Shift service source must be readable');
-$assert(
-    preg_match("/FROM cash_refunds cr\s+WHERE cr\.shift_id = \? AND cr\.payment_method = 'cash'/", $shiftService) === 1,
-    'the reconciling summary subtracts the cash refunds the shift issued, and only the cash ones'
-);
-$assert(
-    preg_match("/cr\.shift_id = \? AND cr\.payment_method = 'cash'/", $shiftService) === 1,
-    'a refund is charged to the drawer that issued it, not to the drawer the original sale ran under'
-);
+// cash_refund_contract.php checks cash-only deductions and issuing drawer
+// attribution through calculateShift() against actual refund records.
 
 // The dump is ordered alphabetically, so the refund ledger is written before
 // some of the tables it references. That is safe only because the dump replays

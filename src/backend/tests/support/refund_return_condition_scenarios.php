@@ -1,7 +1,7 @@
 <?php
 // Canonical MySQL tables and the production signed-in handler, disposable Store only.
 $conditionService = new App\Services\RefundReturnConditionService($pdo);
-$pdo->exec("INSERT INTO products(product_id,sku,product_name,unit_price,cost_price) VALUES (100,'RETURN-100','Barnats',10,3)");
+$pdo->exec("INSERT INTO products(product_id,sku,barcode,product_name,unit_price,cost_price) VALUES (100,'RETURN-100','RETURN-100','Barnats',10,3)");
 $pdo->exec('INSERT INTO inventory(product_id,quantity_on_hand) VALUES(100,9)');
 $pdo->exec("INSERT INTO product_batches(batch_id,product_id,batch_number,quantity,remaining_quantity,loose_quantity,sealed_quantity,cost_price) VALUES(100,100,'original-return',10,9,9,0,3)");
 $pdo->exec("INSERT INTO sales(sale_id,cashier_id,total_amount,payment_method) VALUES(100,1,20,'card')");

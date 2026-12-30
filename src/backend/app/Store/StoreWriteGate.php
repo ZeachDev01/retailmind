@@ -81,6 +81,9 @@ final class StoreWriteGate
             if (self::captureInProgress($pdo)) {
                 throw new StoreWritePausedException(StoreWritePausedException::USER_MESSAGE, 0, $exception);
             }
+            if ($exception instanceof PDOException && in_array((int)($exception->errorInfo[1] ?? 0), [1205, 1213, 3572], true)) {
+                throw new StoreBusyException($exception);
+            }
             throw $exception;
         }
         self::applyLockWait($pdo, $previousWait);

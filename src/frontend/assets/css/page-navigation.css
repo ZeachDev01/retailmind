@@ -1,3 +1,13 @@
+/* Common POS and stock glyphs from Bootstrap Icons 1.11.3. Other icons use the full font. */
+@font-face {
+    font-family: bootstrap-icons-common;
+    src: url("../vendor/bootstrap-icons/fonts/bootstrap-icons-common.woff") format("woff");
+    font-display: swap;
+}
+:is(.cashier-pos-page, .inventory-overview-page) .bi::before {
+    font-family: bootstrap-icons-common, bootstrap-icons !important;
+}
+
 /* Shared workspace loading feedback and page transitions. */
 #rm-nav-progress {
     position: fixed;

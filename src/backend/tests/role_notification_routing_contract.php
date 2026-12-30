@@ -244,7 +244,7 @@ $assert($rowsFor($cashierId, 'oversight.stock.') === [], 'A Cashier receives no 
 
 $optedOutRoutine = $rowsFor($managerOptedOutId, 'inventory.stock.1');
 $assert(count($optedOutRoutine) === 1, 'A routine opt-out keeps the condition active for the Inventory Manager');
-$assert((int)$optedOutRoutine[0]['inapp_enabled'] === 0, 'A disabled routine preference suppresses the optional in-app reminder');
+$assert((int)$optedOutRoutine[0]['inapp_enabled'] === 1, 'Store policy overrides the historical personal opt-out');
 
 // Acknowledgement and recovery are independent, including existing alerts before a scheduled run.
 $pdo->exec("UPDATE notifications SET is_read = 1 WHERE user_id = {$managerId} AND attention_key = 'inventory.stock.1'");
@@ -369,9 +369,12 @@ $assert($notifications->requiredWork($managerId, 'cashier') === [], 'An Inventor
 echo "\n--- 5. Optional-delivery preferences ---\n";
 $assert($notifications->inAppEnabled($cashierTwoId) === true, 'A user without a preference row keeps in-app delivery');
 $assert($notifications->inAppEnabled($cashierTwoId, 'notify_low_stock') === true, 'A user without a preference row keeps the default routine preference');
-$assert($notifications->inAppEnabled($adminId) === false, 'An explicitly disabled in-app preference reports disabled');
+$assert($notifications->inAppEnabled($adminId), 'Store delivery overrides historical personal settings');
+$pdo->exec("INSERT INTO store_settings VALUES ('notify_low_stock', '0')");
 $assert($notifications->inAppEnabled($managerOptedOutId) === true, 'A routine opt-out does not disable the in-app channel itself');
 $assert($notifications->inAppEnabled($managerOptedOutId, 'notify_low_stock') === false, 'An explicitly disabled routine preference reports disabled');
+$pdo->exec("INSERT INTO store_settings VALUES ('notify_inapp', '0')");
+$assert(!$notifications->inAppEnabled($adminId), 'Disabled Store in-app delivery reports disabled');
 $unknownPreferenceRefused = false;
 try {
     $notifications->inAppEnabled($managerId, 'notify_anything');

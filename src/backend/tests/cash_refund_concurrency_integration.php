@@ -25,7 +25,7 @@ $items = [1 => ['quantity' => 1, 'disposition' => CashRefundService::RESTOCKABLE
 if (($argv[1] ?? '') === '--worker') {
     try {
         $database = $argv[2] ?? '';
-        if (!preg_match('/^retailmind_refund_test_[a-f0-9]{12}$/', $database)) {
+        if (!preg_match('/^retailmind_theme_test_[a-f0-9]{12}$/', $database)) {
             throw new RuntimeException('Invalid disposable database name.');
         }
         $pdo = $connect($database);
@@ -70,7 +70,7 @@ $assert = static function (bool $condition, string $message): void {
         throw new RuntimeException($message);
     }
 };
-$database = 'retailmind_refund_test_' . bin2hex(random_bytes(6));
+$database = 'retailmind_theme_test_' . bin2hex(random_bytes(6));
 $server = $connect();
 $created = false;
 $workers = [];

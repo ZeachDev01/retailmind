@@ -51,8 +51,7 @@ class StoreTrainingEligibilityService
      */
     public function evaluateProductEligibility(PDO $pdo, int $productId, string $throughDate, ?array $evidenceByDate = null): array
     {
-        $cutoffDate = new DateTimeImmutable($throughDate, $this->timezone);
-
+        $firstDateStr = null;
         if ($evidenceByDate === null) {
             $stmt = $pdo->prepare("SELECT MIN(sale_date) FROM (
                 SELECT DATE(s.sale_date) AS sale_date FROM sale_items si JOIN sales s ON s.sale_id = si.sale_id WHERE si.product_id = ? AND s.sale_date <= ?
@@ -60,8 +59,14 @@ class StoreTrainingEligibilityService
                 SELECT sale_date FROM forecast_sales_imports WHERE product_id = ? AND sale_date <= ?
             ) AS dates");
             $stmt->execute([$productId, $throughDate . ' 23:59:59', $productId, $throughDate]);
-            $firstDateStr = $stmt->fetchColumn();
+            $firstDateStr = $stmt->fetchColumn() ?: null;
+        }
+        return $this->evaluate($pdo, $productId, $throughDate, $firstDateStr, $evidenceByDate);
+    }
 
+    private function evaluate(PDO $pdo, int $productId, string $throughDate, ?string $firstDateStr, ?array $evidenceByDate): array
+    {
+        if ($evidenceByDate === null) {
             if (!$firstDateStr) {
                 return [
                     'product_id' => $productId,
@@ -85,7 +90,7 @@ class StoreTrainingEligibilityService
                 ];
             }
 
-            $dailyEvidence = $this->historyService->getDailyEvidence($pdo, $productId, (string)$firstDateStr, $throughDate, $throughDate . ' 23:59:59');
+            $dailyEvidence = $this->historyService->getDailyEvidence($pdo, $productId, $firstDateStr, $throughDate, $throughDate . ' 23:59:59');
             $evidenceByDate = [];
             foreach ($dailyEvidence as $row) {
                 $evidenceByDate[$row['date']] = $row;
@@ -94,6 +99,7 @@ class StoreTrainingEligibilityService
 
         // Classify every observed date once so usable days stay separate from
         // elapsed calendar span and days with sales.
+        $cutoffDate = new DateTimeImmutable($throughDate, $this->timezone);
         $usableDays = 0;
         $daysWithSales = 0;
         $genuineZeroDays = 0;
@@ -277,7 +283,10 @@ class StoreTrainingEligibilityService
         foreach ($activeProductIds as $id) {
             $pid = (int)$id;
             $evidence = $historyByProduct[$pid] ?? null;
-            $results[] = $this->evaluateProductEligibility($pdo, $pid, $throughDate, $evidence);
+            if ($evidence === null) {
+                $firstDates ??= $this->historyService->firstHistoryDates($pdo, $throughDate);
+            }
+            $results[] = $this->evaluate($pdo, $pid, $throughDate, $firstDates[$pid] ?? null, $evidence);
         }
 
         return $results;

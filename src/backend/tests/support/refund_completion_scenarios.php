@@ -24,8 +24,9 @@ foreach ([80 => 30, 58 => 40] as $width => $saleId) {
     $details->preserveSale($failedSaleId);
     $pdo->commit();
     $before = $snapshot();
+    $cashBefore = $shifts->calculateShift(1)['calculated_expected_cash'];
     $process = proc_open(['node', __DIR__.'/../refund_completion_browser_test.js', '--browser',
-        'http://'.$address, (string)$saleId, (string)$width, (string)$failedSaleId],
+        'http://'.$address, (string)$saleId, (string)$width, (string)$failedSaleId, $database],
         [0 => ['pipe','r'], 1 => ['pipe','w'], 2 => ['pipe','w']], $browserPipes);
     $assert(is_resource($process), 'Refund completion browser starts');
     fclose($browserPipes[0]);
@@ -35,6 +36,8 @@ foreach ([80 => 30, 58 => 40] as $width => $saleId) {
     fclose($browserPipes[2]);
     $assert(proc_close($process) === 0, 'Refund completion browser: '.$output.$error);
     $after = $snapshot();
+    $assert($shifts->calculateShift(1)['calculated_expected_cash'] == $cashBefore - 125,
+        'Only the four recorded refunds reduce drawer cash');
     foreach (['sales','sale_items','sale_receipt_details','stock_movements','inventory','product_batches'] as $table) {
         $assert($after[$table] === $before[$table], 'Completion and reprints preserve '.$table);
     }

@@ -54,10 +54,10 @@ class FiscalPeriodGuardService
         return array_merge($open, $scheduled, $history);
     }
 
-    public function assertOpenForDate(string $date, string $tableName, string $operationLabel = 'transaction'): void
+    public function assertOpenForDate(string $date, string $tableName, string $operationLabel = 'transaction', bool $forUpdate = true): void
     {
         $day = $this->effectiveDay($date);
-        $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $lock = $forUpdate && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
         $stmt = $this->pdo->prepare(
             'SELECT period_id, status FROM fiscal_periods
              WHERE start_date <= ? AND end_date >= ? ORDER BY start_date DESC, period_id DESC LIMIT 1' . $lock
@@ -91,9 +91,9 @@ class FiscalPeriodGuardService
         }
     }
 
-    public function assertOpenNow(string $tableName, string $operationLabel = 'transaction'): void
+    public function assertOpenNow(string $tableName, string $operationLabel = 'transaction', bool $forUpdate = true): void
     {
-        $this->assertOpenForDate(date('Y-m-d'), $tableName, $operationLabel);
+        $this->assertOpenForDate(date('Y-m-d'), $tableName, $operationLabel, $forUpdate);
     }
 
     /**

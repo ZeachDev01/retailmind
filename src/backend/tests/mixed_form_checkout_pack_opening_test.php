@@ -628,7 +628,7 @@ $assert(!str_contains($pieceHtml, 'Selling Form: Piece'), 'Receipt display omits
 // The real serialization this relies on already exists and is exercised by the
 // MySQL integration suites (opt in with RUN_CHECKOUT_DB_TESTS=1 /
 // RUN_REFUND_DB_TESTS=1; they create their own disposable database):
-//   * SalesWorkflowService::lockProductForCheckout() reads inventory FOR UPDATE,
+//   * SalesWorkflowService::productForCheckout() reads inventory FOR UPDATE at checkout,
 //     so two checkouts for one product serialize inside their transactions.
 //   * depleteBatchAllocation() updates with `sealed_quantity >= ?` and
 //     `remaining_quantity >= ?` guards; a loser changes zero rows and throws

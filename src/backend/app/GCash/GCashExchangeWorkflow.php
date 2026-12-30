@@ -187,7 +187,7 @@ final class GCashExchangeWorkflow
         }
 
         try {
-            $this->custody->beginSessionWrite();
+            StoreWriteGate::begin($this->pdo);
             $this->fiscalPeriodGuard()->assertOpenNow('gcash_transactions', 'GCash Cash-In');
             [$shiftId, $sessionId] = $this->lockExchangePostingContext($cashierId);
 
@@ -361,7 +361,7 @@ final class GCashExchangeWorkflow
         }
 
         try {
-            $this->custody->beginSessionWrite();
+            StoreWriteGate::begin($this->pdo);
             $this->fiscalPeriodGuard()->assertOpenNow('gcash_transactions', 'GCash Cash-Out');
             [$shiftId, $sessionId] = $this->lockExchangePostingContext($cashierId);
 
@@ -825,7 +825,7 @@ final class GCashExchangeWorkflow
         }
 
         try {
-            $this->custody->beginSessionWrite();
+            StoreWriteGate::begin($this->pdo);
             $this->fiscalPeriodGuard()->assertOpenNow('gcash_funding_movements', 'GCash funding movement');
             $session = $this->custody->lockCurrentSession();
             if (!$session) {

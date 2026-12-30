@@ -195,9 +195,9 @@ $allResult = run_report($pdo, 'inventory_valuation', [
     'from' => '2026-10-01', 'to' => '2026-10-28',
 ]);
 $metrics = $allResult['metrics'] ?? [];
-$assert(isset($metrics['Total Recorded Value']), 'Metrics have Total Recorded Value');
-$assert(isset($metrics['Total Estimated Value']), 'Metrics have Total Estimated Value');
-$assert(isset($metrics['Cost Missing Qty']), 'Metrics have Cost Missing Qty');
+$assert($metrics['Total Recorded Value'] === '460.04', 'Store includes all remaining recorded costs');
+$assert($metrics['Total Estimated Value'] === '150.00', 'Store includes three estimated units');
+$assert($metrics['Cost Missing Qty'] === '13', 'Store includes eight missing and five unmatched units');
 $assert(isset($metrics['Combined (Partial: Recorded + Estimated)']), 'Metrics label combined total honestly as partial when costs are missing');
 
 // Check screen metrics when all costs are complete (no missing cost or mismatch):
@@ -207,6 +207,31 @@ $completeResult = run_report($pdo, 'inventory_valuation', [
 ]);
 $completeMetrics = $completeResult['metrics'] ?? [];
 $assert(isset($completeMetrics['Combined Total (Recorded + Estimated)']), 'Metrics label combined total honestly as complete when no costs are missing');
+
+// Observe batch costs read by the report, including rows discarded before display.
+$pdo->exec("INSERT INTO categories VALUES (2, 'Drinks')");
+$pdo->exec("UPDATE products SET category_id=2 WHERE product_id IN (1,20)");
+$pdo->exec("INSERT INTO product_batches VALUES (21, 1, NULL, 'Depleted', 0, 99, NULL)");
+$pdo->exec("UPDATE product_batches SET cost_price=NULL WHERE batch_id=2");
+$costReads = [];
+$pdo->sqliteCreateFunction('read_cost', static function ($id, $cost) use (&$costReads) {
+    $costReads[] = $id;
+    return $cost;
+}, 2);
+$pdo->exec('CREATE TEMP VIEW product_batches AS SELECT batch_id, product_id, receiving_id,
+    remaining_quantity, read_cost(batch_id,cost_price) AS cost_price FROM main.product_batches');
+$subset = run_report($pdo, 'inventory_valuation', ['category_id' => 2, 'product_id' => 0] + $cartonFilters);
+$assert($costReads === [1, 2, 20], 'Only selected non-depleted batch costs are read');
+$assert(array_column($subset['rows'], 'SKU') === ['C24', 'P1'], 'Only Drinks are valued');
+$assert($subset['metrics']['Total Recorded Value'] === '100.04'
+    && $subset['metrics']['Total Estimated Value'] === '100.00'
+    && $subset['metrics']['Combined Total (Recorded + Estimated)'] === '200.04',
+    'Carton and mixed-cost batches retain separate recorded and estimated totals');
+$costReads = [];
+$empty = run_report($pdo, 'inventory_valuation', ['category_id' => 1] + $cartonFilters);
+$assert(!$costReads && !$empty['rows'] && $empty['metrics']['Total Recorded Value'] === '0.00',
+    'A Product outside the selected category yields zero totals and no batch costs');
+$pdo->exec('DROP VIEW temp.product_batches');
 
 // --- Test Case 6: Low Stock report headers and labels ---
 $lowResult = run_report($pdo, 'low_stock', [

@@ -68,6 +68,14 @@ function query(code) {
             page.reload(),
         ]);
         assert.equal(unchanged.status(), 304, 'Reload sends the ETag of the IndexedDB snapshot');
+        await page.evaluate(() => window.syncCatalog());
+        await page.route('**/*action=catalog_sync*', route => route.fulfill({status: 503}), {times: 1});
+        assert.equal((await page.evaluate(() => window.syncCatalog())).success, false);
+        const warning = page.locator('#catalog-status');
+        assert.equal(await warning.isVisible(), true);
+        await page.locator('.pos-actions summary').click();
+        await page.getByRole('button', {name: 'Refresh catalog'}).click({timeout: 2000});
+        await warning.waitFor({state: 'hidden', timeout: 3000});
         const staleScope = await page.request.get(origin + '/components/cashier/pos.php?action=catalog_sync', {
             headers: {'X-RetailMind-Catalog-Scope': 'prior-login'},
         });

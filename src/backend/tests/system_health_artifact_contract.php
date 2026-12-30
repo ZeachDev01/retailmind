@@ -16,6 +16,11 @@ mkdir($artifactDir, 0700, true);
 $pdo = class_exists(\Pdo\Sqlite::class) ? new \Pdo\Sqlite('sqlite::memory:') : new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $pdo->exec('CREATE TABLE platform_settings (setting_key TEXT, setting_value TEXT)');
+require_once __DIR__ . '/support/forecast_history_schema.php';
+createForecastHistorySchema($pdo);
+require_once __DIR__ . '/support/stock_movement_schema.php';
+createStockMovementSchema($pdo);
+$pdo->exec("INSERT INTO products (product_id, status) VALUES (1, 'active')");
 if (method_exists($pdo, 'createFunction')) $pdo->createFunction('DATABASE', static fn(): string => 'retailmind');
 else $pdo->sqliteCreateFunction('DATABASE', static fn(): string => 'retailmind');
 $pdo->exec("ATTACH DATABASE ':memory:' AS information_schema");
@@ -49,6 +54,16 @@ $assert($migration['status'] === 'warning' && str_contains($migration['detail'],
 $pdo->exec('CREATE TABLE schema_migrations (migration_key TEXT)');
 $pdo->exec("INSERT INTO information_schema.tables VALUES ('retailmind', 'schema_migrations')");
 $assert($checkByName('Database migrations')['status'] === 'healthy', 'Empty initialized migration ledger with no pending migrations must be healthy');
+
+$insert = $pdo->prepare('INSERT INTO forecast_sales_imports VALUES (1, ?, 2)');
+$today = new DateTimeImmutable('today');
+for ($day = 140; $day > 0; $day--) {
+    $insert->execute([$today->modify("-$day days")->format('Y-m-d')]);
+}
+\App\Forecasting\ForecastSetupStatus::forget($pdo);
+$ready = $artifactCheck();
+$assert($ready['status'] === 'warning' && str_contains($ready['detail'], 'Train and approve'),
+    'Ready history without model approval must prompt the operator to train and approve a model');
 
 $pdo->exec("INSERT INTO platform_settings VALUES ('ml_approved_model_version', 'store-20261109')");
 \App\Forecasting\ForecastSetupStatus::forget($pdo);

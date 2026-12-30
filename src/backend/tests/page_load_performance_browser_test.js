@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
 const { randomBytes } = require('node:crypto');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn, spawnSync, execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '../../..');
@@ -43,10 +43,9 @@ async function measure(browser, origin, screen, mobile, password, publicOnly = f
             assert.ok(login.headers().location?.includes('/components/'), 'Login must enter a workspace');
         }
         const page = await context.newPage();
-        const errors = [];
-        const serverErrors = [];
-        page.on('pageerror', () => errors.push(true));
-        page.on('response', response => { if (response.status() >= 500) serverErrors.push(true); });
+        let errors = 0;
+        page.on('pageerror', () => errors++);
+        page.on('response', response => { if (response.status() >= 500) errors++; });
         const cdp = await context.newCDPSession(page);
         await cdp.send('Network.enable');
         if (mobile) {
@@ -57,46 +56,82 @@ async function measure(browser, origin, screen, mobile, password, publicOnly = f
         }
         const results = [];
         for (const repeat of [false, true]) {
+            errors = 0;
+            const encoding = {};
             let serviceWorkerResponses = 0;
             const cached = ({ response }) => {
-                if (new URL(response.url).origin !== new URL(origin).origin) return;
                 if (response.fromServiceWorker) serviceWorkerResponses++;
+                if (response.fromServiceWorker || response.fromDiskCache || !response.url.startsWith('http')) return;
+                const value = Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'content-encoding')?.[1] || 'none';
+                encoding[value] = (encoding[value] || 0) + 1;
             };
+            const visit = repeat ? 'repeat' : 'first';
             cdp.on('Network.responseReceived', cached);
             try {
                 const response = await page.goto(publicOnly ? origin : origin + screen.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
                 assert.equal(response.status(), 200, screen.name + ' must load');
                 if (!publicOnly) assert.match(response.headers()['cache-control'] || '', /no-store/i, 'Session HTML must not be cached');
+                if (screen.name === 'stock-overview') await page.locator('#overview-products-tab').click();
+                // POS exposes Products directly, with All as the default category.
+                if (screen.name === 'cashier-pos') await page.locator('[data-quick-category="all"]').click();
                 const control = page.locator(screen.control);
-                await control.waitFor({ state: 'visible' });
-                assert.ok(await control.isEnabled(), screen.name + ' control must be enabled');
-                await control.fill('Theme');
-                assert.equal(await control.inputValue(), 'Theme', screen.name + ' control must accept input');
-                await control.fill('');
+                const input = screen.role ? 'no-such-item' : 'theme_cashier';
+                await control.fill(input);
+                assert.equal(await control.inputValue(), input, screen.name + ' control must accept input');
                 const usableMs = Math.round(await page.evaluate(() => performance.now()));
+                if (screen.role) {
+                    await page.locator(screen.empty).waitFor({ state: 'visible' });
+                    await control.fill('Theme');
+                    await page.locator(screen.products).getByText('Theme Test Item', { exact: true }).waitFor({ state: 'visible' });
+                } else {
+                    await page.locator('#landing-login-password-toggle').click();
+                    assert.equal(await page.locator('#landing-login-password').getAttribute('type'), 'text');
+                    await page.keyboard.press('Space');
+                    assert.equal(await page.locator('#landing-login-password').getAttribute('type'), 'password');
+                }
                 await page.waitForLoadState('load', { timeout: 60000 });
+                if (screen.name === 'stock-overview') {
+                    // Include any chart transfer started before Products opened.
+                    await page.waitForFunction(() => !document.querySelector('script[src*="/chartjs/"]') || window.Chart);
+                }
                 await page.waitForTimeout(300);
-                assert.equal(errors.length, 0, screen.name + ' must not throw browser errors');
-                assert.equal(serverErrors.length, 0, screen.name + ' must not return server errors');
+                assert.equal(errors, 0, screen.name + ' must have no browser or server errors');
                 const timing = await page.evaluate(() => {
                     const navigation = performance.getEntriesByType('navigation')[0];
-                    const resources = performance.getEntriesByType('resource');
-                    const safePath = value => { const url = new URL(value); return url.origin + url.pathname; };
+                    const resources = performance.getEntriesByType('resource').filter(entry => entry.name.startsWith('http'));
+                    const bytes = pattern => resources.reduce((sum, entry) =>
+                        sum + (pattern.test(new URL(entry.name).pathname) ? entry.transferSize : 0), 0);
                     return {
+                        requestMs: Math.round(navigation.responseEnd - navigation.requestStart),
                         ttfbMs: Math.round(navigation.responseStart - navigation.requestStart),
                         domReadyMs: Math.round(navigation.domContentLoadedEventStart),
                         loadMs: Math.round(navigation.loadEventEnd),
                         htmlBytes: navigation.encodedBodySize,
-                        resourceTransferBytes: resources.reduce((sum, entry) => sum + entry.transferSize, 0),
-                        resourceCount: resources.length,
-                        slowRequests: resources.slice().sort((a, b) => b.duration - a.duration).slice(0, 5).map(entry => ({
-                            url: safePath(entry.name), durationMs: Math.round(entry.duration), transferBytes: entry.transferSize,
-                        })),
+                        transferBytes: navigation.transferSize + bytes(/./),
+                        requests: resources.length + 1,
+                        sharedCssBytes: bytes(/\/style\.css$/),
+                        iconBytes: bytes(/bootstrap-icons|\/icons\//),
+                        chartBytes: bytes(/\/chartjs\//),
                     };
                 });
-                results.push({ page: screen.name, environment: publicOnly ? 'public-read-only' : 'disposable-fixture-one-product',
-                    device: mobile ? '390x844-150ms-200000Bps-cpu4' : '1440x900-unthrottled',
-                    visit: repeat ? 'repeat' : 'first', usableMs, ...timing, serviceWorkerResponses });
+                if (screen.name === 'login' && !publicOnly) {
+                    assert.equal(timing.sharedCssBytes, 0, 'Login should not transfer workspace styles');
+                    assert.equal(await page.locator('link[href*="bootstrap-icons"]').count(), 0, 'Login should not transfer the password reset icon set');
+                }
+                if (screen.role) {
+                    await control.press('End');
+                    await control.press('Backspace');
+                    assert.equal(await control.inputValue(), 'Them');
+                    await page.evaluate(() => document.fonts.ready);
+                    assert.equal(await page.evaluate(() => [...document.fonts].some(font =>
+                        font.family === 'bootstrap-icons-common' && font.status === 'loaded')), true, 'Common controls have a working icon font');
+                    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some(
+                        entry => /\/bootstrap-icons\.woff2?($|\?)/.test(entry.name))), false, 'Common controls do not require the full icon font');
+                }
+                results.push({ visit, usableMs, ...timing, serviceWorkerResponses, encoding });
+            } catch (error) {
+                results.push({ visit, failure: error.message.split('\n')[0] });
+                break;
             } finally {
                 cdp.off('Network.responseReceived', cached);
             }
@@ -110,7 +145,10 @@ async function measure(browser, origin, screen, mobile, password, publicOnly = f
 (async () => {
     let browser, server;
     try {
-        const account = JSON.parse(fixture('create'));
+        const rounds = Number(process.env.PERFORMANCE_ROUNDS || 1);
+        assert.ok(Number.isSafeInteger(rounds) && rounds > 0, 'Expected positive PERFORMANCE_ROUNDS');
+        const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+        let account = JSON.parse(fixture('page_performance'));
         const listener = net.createServer();
         await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
         const port = listener.address().port;
@@ -127,21 +165,41 @@ async function measure(browser, origin, screen, mobile, password, publicOnly = f
         browser = await chromium.launch({ headless: true });
         const screens = [
             { name: 'login', url: '/?login=1', control: '#landing-login-username' },
-            { name: 'cashier-pos', url: '/components/cashier/pos.php', role: 'cashier', control: '#sku-input' },
-            { name: 'stock-overview', url: '/components/inventory_management/inventory_overview.php', role: 'inventory_manager', control: '#overview-product-search' },
+            { name: 'cashier-pos', url: '/components/cashier/pos.php', role: 'cashier', control: '#sku-input',
+                empty: '.quick-products-empty', products: '#quick-product-grid' },
+            { name: 'stock-overview', url: '/components/inventory_management/inventory_overview.php', role: 'inventory_manager', control: '#overview-product-search',
+                empty: '#overview-product-empty', products: '#overview-product-table-body' },
         ];
         const results = [];
-        for (const mobile of [false, true]) {
-            for (const screen of screens) results.push(...await measure(browser, origin, screen, mobile, account.password));
-            if (process.env.PERFORMANCE_PUBLIC_URL) {
-                const url = new URL(process.env.PERFORMANCE_PUBLIC_URL);
-                assert.ok(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password, 'Public measurement requires an HTTP(S) URL without credentials');
-                results.push(...await measure(browser, url.href, screens[0], mobile, null, true));
-            }
+        if (process.env.PERFORMANCE_PUBLIC_URL) {
+            const url = new URL(process.env.PERFORMANCE_PUBLIC_URL);
+            assert.ok(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password, 'Public measurement requires an HTTP(S) URL without credentials');
+            screens.push({ ...screens[0], publicUrl: url.href });
         }
-        const json = JSON.stringify({ measuredAt: new Date().toISOString(), results }, null, 2) + '\n';
-        if (process.env.PERFORMANCE_OUTPUT) fs.writeFileSync(process.env.PERFORMANCE_OUTPUT, json);
-        else process.stdout.write(json);
+        for (let round = 1; round <= rounds; round++) {
+            for (const mobile of [false, true]) {
+                if (round > 1 || mobile) {
+                    fixture('cleanup');
+                    account = JSON.parse(fixture('page_performance'));
+                }
+                for (const screen of screens) {
+                    const meta = { round, page: screen.name, device: mobile ? 'mobile' : 'desktop',
+                        environment: screen.publicUrl ? 'public-read-only' : 'php-loopback' };
+                    try {
+                        const pair = await measure(browser, screen.publicUrl || origin, screen, mobile, account.password, !!screen.publicUrl);
+                        for (const visit of pair) results.push({ ...meta, ...visit });
+                    } catch (error) {
+                        results.push({ ...meta, visit: 'first', failure: error.message.split('\n')[0] });
+                    }
+                }
+            }
+            const failures = results.filter(row => row.failure);
+            const json = JSON.stringify({ revision, browser: browser.version(), measuredAt: new Date().toISOString(),
+                rounds: round, failures: failures.length, results }) + '\n';
+            if (process.env.PERFORMANCE_OUTPUT) fs.writeFileSync(process.env.PERFORMANCE_OUTPUT, json);
+            else if (round === rounds) process.stdout.write(json);
+            if (failures.length) process.exitCode = 1;
+        }
     } finally {
         await browser?.close();
         if (server) {

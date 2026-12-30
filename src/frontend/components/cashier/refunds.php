@@ -50,6 +50,8 @@ $registerLocked = $shiftService->isRegisterLocked($actorId);
 $canRefund = $openShift !== null && !$registerLocked;
 
 $error = '';
+$retry = [];
+$unconfirmed = false;
 $saleId = (int)($_REQUEST['sale_id'] ?? 0);
 $exceptionToken = trim((string)($_POST['exception_token'] ?? ''));
 
@@ -106,6 +108,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
         }
     } catch (Throwable $e) {
+        if (isset($items) && ($e instanceof \App\Store\StoreBusyException || $e instanceof \App\Store\StoreWritePausedException)) {
+            $retry = $_POST;
+        } elseif (isset($items) && !($e instanceof DomainException || $e instanceof InvalidArgumentException || $e instanceof FiscalPeriodPostingBlockedException)) {
+            $unconfirmed = true;
+            $canRefund = false;
+        }
         // ADR-0002: the operator is told what to do, never a database error.
         $error = \App\Support\OperatorAlert::message(
             $e,
@@ -187,7 +195,11 @@ if ($receiptId > 0 && $receipt === null) {
                     <a class="btn btn-secondary" href="<?= htmlspecialchars(app_url('components/cashier/pos.php')) ?>"><i class="bi bi-arrow-left" aria-hidden="true"></i>Return to POS</a>
                 </div>
             </div>
-            <?php if ($error): ?><div class="message error" role="alert"><?= htmlspecialchars($error) ?></div><?php endif; ?>
+            <?php if ($error && !$unconfirmed): ?><div class="message error" role="alert"><?= htmlspecialchars($error) ?></div><?php endif; ?>
+            <div id="refund-unconfirmed" class="workflow-notice" role="alert" tabindex="-1" <?= $unconfirmed ? '' : 'hidden' ?>>
+                <p>We could not confirm whether this refund was recorded. Do not pay again.</p>
+                <a class="btn" href="<?= htmlspecialchars(app_url('components/cashier/refunds.php')) ?>" data-no-navigation>Check My refunds</a>
+            </div>
             <?php if ($registerLocked): ?>
                 <div class="workflow-notice" role="note" data-rm-alert-processed="1">
                     <div>
@@ -311,6 +323,7 @@ if ($receiptId > 0 && $receipt === null) {
                                     <?php foreach ($sale['items'] as $line): ?>
                                         <?php
                                         $remaining = (int)$line['refundable_quantity'];
+                                        $lineId = (int)$line['sale_item_id'];
                                         $isPack = ($line['selling_form'] ?? 'piece') === 'pack';
                                         $packSize = isset($line['pack_size']) ? (int)$line['pack_size'] : null;
                                         $formLabel = CashRefundService::formatSellingForm($isPack ? 'pack' : 'piece', $packSize);
@@ -328,7 +341,7 @@ if ($receiptId > 0 && $receipt === null) {
                                             <td class="refund-qty-cell"><?= $remaining ?>&nbsp;<?= htmlspecialchars($remUnit) ?></td>
                                             <td>
                                                 <label class="refund-sr-only" for="return-quantity-<?= (int)$line['sale_item_id'] ?>">Returning quantity for <?= htmlspecialchars($line['product_name']) ?> (<?= htmlspecialchars($formLabel) ?>)</label>
-                                                <input id="return-quantity-<?= (int)$line['sale_item_id'] ?>" type="number" name="quantity[<?= (int)$line['sale_item_id'] ?>]" min="0" max="<?= $remaining ?>" step="1" value="0" inputmode="numeric" autocomplete="off" <?= $remaining <= 0 ? 'disabled' : '' ?>>
+                                                <input id="return-quantity-<?= $lineId ?>" type="number" name="quantity[<?= $lineId ?>]" min="0" max="<?= $remaining ?>" step="1" value="<?= (int)($retry['quantity'][$lineId] ?? 0) ?>" inputmode="numeric" autocomplete="off" <?= $remaining <= 0 ? 'disabled' : '' ?>>
                                             </td>
                                             <td>
                                                 <label class="refund-sr-only" for="return-condition-<?= (int)$line['sale_item_id'] ?>">Condition for <?= htmlspecialchars($line['product_name']) ?> (<?= htmlspecialchars($formLabel) ?>)</label>
@@ -336,7 +349,7 @@ if ($receiptId > 0 && $receipt === null) {
                                                     <option value="">Choose condition</option>
                                                     <?php foreach (CashRefundService::DISPOSITIONS as $value => $label): ?>
                                                         <?php $optionLabel = ($isPack && $value === CashRefundService::RESTOCKABLE) ? 'Restockable (whole, sealed, complete pack)' : $label; ?>
-                                                        <option value="<?= htmlspecialchars($value) ?>"><?= htmlspecialchars($optionLabel) ?></option>
+                                                        <option value="<?= htmlspecialchars($value) ?>" <?= ($retry['disposition'][$lineId] ?? '') === $value ? 'selected' : '' ?>><?= htmlspecialchars($optionLabel) ?></option>
                                                     <?php endforeach; ?>
                                                 </select>
                                             </td>
@@ -351,25 +364,25 @@ if ($receiptId > 0 && $receipt === null) {
                                     <select name="reason" id="reason" required>
                                         <option value="">-- Select a reason --</option>
                                         <?php foreach (CashRefundService::REFUND_REASONS as $value => $label): ?>
-                                            <option value="<?= htmlspecialchars($value) ?>"><?= htmlspecialchars($label) ?></option>
+                                            <option value="<?= htmlspecialchars($value) ?>" <?= ($retry['reason'] ?? '') === $value ? 'selected' : '' ?>><?= htmlspecialchars($label) ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </div>
                                 <div>
                                     <label for="note">Note (required for Other)</label>
-                                    <input type="text" name="note" id="note" maxlength="255" placeholder="e.g. Customer changed mind, incorrect item size…" autocomplete="off">
+                                    <input type="text" name="note" id="note" value="<?= htmlspecialchars((string)($retry['note'] ?? '')) ?>" maxlength="255" placeholder="e.g. Customer changed mind, incorrect item size…" autocomplete="off">
                                 </div>
                             </div>
 
                             <?php if ($sale['payment_method'] !== 'cash'): ?>
                             <fieldset><legend>External refund settlement</legend>
-                                <label for="refund-reference">Payment Reference</label><input id="refund-reference" name="payment_reference" maxlength="100" autocomplete="off" spellcheck="false" placeholder="e.g. REF-2026-0891…" required>
-                                <label><input type="checkbox" name="external_completed" value="1" required> I completed and verified this refund outside RetailMind.</label>
+                                <label for="refund-reference">Payment Reference</label><input id="refund-reference" name="payment_reference" value="<?= htmlspecialchars((string)($retry['payment_reference'] ?? '')) ?>" maxlength="100" autocomplete="off" spellcheck="false" placeholder="e.g. REF-2026-0891…" required>
+                                <label><input type="checkbox" name="external_completed" value="1" <?= ($retry['external_completed'] ?? '') === '1' ? 'checked' : '' ?> required> I completed and verified this refund outside RetailMind.</label>
                             </fieldset>
                             <?php endif; ?>
                             <?php if ($exceptionToken !== ''): ?>
                             <fieldset><legend>Administrator refund approval</legend>
-                                <label for="refund-approver">Administrator username or email</label><input id="refund-approver" name="approver_username" autocomplete="off" spellcheck="false" placeholder="e.g. admin@example.com…" required>
+                                <label for="refund-approver">Administrator username or email</label><input id="refund-approver" name="approver_username" value="<?= htmlspecialchars((string)($retry['approver_username'] ?? '')) ?>" autocomplete="off" spellcheck="false" placeholder="e.g. admin@example.com…" required>
                                 <label for="refund-password">Administrator password</label><input id="refund-password" name="approver_password" type="password" autocomplete="current-password" placeholder="Password…" required>
                             </fieldset>
                             <?php endif; ?>
@@ -559,10 +572,21 @@ if ($receiptId > 0 && $receipt === null) {
             const confirmation = document.getElementById('refund-confirm');
             const autoPrint = confirmation.querySelector('input[name="auto_print_receipt"]');
             let isSubmitting = false;
+            refundForm.addEventListener('retailmind:submiterror', event => {
+                event.preventDefault();
+                refundForm.querySelector('button[type="submit"]').disabled = true;
+                const warning = document.getElementById('refund-unconfirmed');
+                warning.hidden = false;
+                warning.focus();
+            });
             confirmation.addEventListener('click', (event) => {
                 if (event.target === confirmation || event.target.closest('[data-refund-confirm-close]')) confirmation.close();
             });
             refundForm.addEventListener('submit', (event) => {
+                if (isSubmitting) {
+                    event.preventDefault();
+                    return;
+                }
                 if (confirmation.open && confirmation.contains(event.submitter)) {
                     isSubmitting = true;
                     confirmation.close();

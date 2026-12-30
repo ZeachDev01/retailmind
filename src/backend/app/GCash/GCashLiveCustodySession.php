@@ -52,25 +52,6 @@ final class GCashLiveCustodySession
         return $session;
     }
 
-    public function beginSessionWrite(): void
-    {
-        // The Store gate fails fast on contention. Retry only before doing any work.
-        for ($retry = 0; ; $retry++) {
-            try {
-                StoreWriteGate::begin($this->pdo);
-                return;
-            } catch (PDOException $exception) {
-                if (!in_array((int)($exception->errorInfo[1] ?? 0), [1205, 1213], true)) {
-                    throw $exception;
-                }
-                if ($retry >= 20) {
-                    throw new DomainException('GCash custody is busy. Refresh the session before trying again.', 409, $exception);
-                }
-                usleep(100000);
-            }
-        }
-    }
-
     public function lockCurrentSession(): ?array
     {
         if (!$this->pdo->inTransaction()) {
@@ -231,7 +212,7 @@ final class GCashLiveCustodySession
             throw new DomainException('Closing balances must be 0 or greater.');
         }
         try {
-            $this->beginSessionWrite();
+            StoreWriteGate::begin($this->pdo);
             // Closing records reconciliation only; new money movements retain their fiscal guards.
             $session = $this->lockCurrentSession();
             if (!$session) {
@@ -345,7 +326,7 @@ final class GCashLiveCustodySession
             throw new DomainException('Handover balances must be 0 or greater.');
         }
         try {
-            $this->beginSessionWrite();
+            StoreWriteGate::begin($this->pdo);
             $this->fiscalPeriodGuard()->assertOpenNow('gcash_service_sessions', 'GCash session handover');
             $session = $this->lockCurrentSession();
             if (!$session) {
@@ -380,7 +361,7 @@ final class GCashLiveCustodySession
             throw new DomainException('Emergency intervention balances must be 0 or greater.');
         }
         try {
-            $this->beginSessionWrite();
+            StoreWriteGate::begin($this->pdo);
             $userStmt = $this->pdo->prepare("SELECT r.role_name FROM users u JOIN roles r ON u.role_id = r.role_id
                 WHERE u.user_id = ? AND u.status = 'active'
                   AND NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles assigned ON assigned.role_id = ur.role_id

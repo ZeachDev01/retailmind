@@ -1419,6 +1419,7 @@ class ProductService
             }
             if ($ownsTransaction) {
                 $this->pdo->commit();
+                App\Dashboard\StoreOperationsDashboardWorkspace::invalidateCache();
                 if ($hasReorderLevel && $reorderLevel !== (int)$existing['reorder_level']) {
                     try {
                         $this->notificationService->checkAndNotifyLowStock();
