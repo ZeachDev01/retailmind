@@ -2,6 +2,7 @@
 // Run with RUN_DB_TESTS=1. Times include synchronous work up to the service response.
 if (PHP_SAPI !== 'cli' || getenv('RUN_DB_TESTS') !== '1') exit("Requires CLI and RUN_DB_TESTS=1\n");
 
+require __DIR__ . '/support/isolated_dashboard_cache.php';
 require_once __DIR__ . '/../bootstrap/app.php';
 require_once __DIR__ . '/../app/Services/SalesWorkflowService.php';
 require_once __DIR__ . '/../app/Services/ReceivingService.php';
@@ -20,7 +21,8 @@ set_exception_handler(static function (Throwable $e): void {
 });
 $database = 'retailmind_theme_test_' . bin2hex(random_bytes(6));
 $fixture = static function (string $action) use ($database): void {
-    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/support/theme_fixture.php')
+    exec(escapeshellarg(PHP_BINARY) . ' -d sys_temp_dir=' . escapeshellarg(sys_get_temp_dir())
+        . ' ' . escapeshellarg(__DIR__ . '/support/theme_fixture.php')
         . ' ' . $action . ' ' . $database, $output, $code);
     if ($code !== 0) throw new RuntimeException(implode("\n", $output));
 };

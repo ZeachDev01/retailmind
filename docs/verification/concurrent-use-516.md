@@ -21,6 +21,10 @@ With one Product, all six five-account medians increased. Catalog requests rose 
 
 **All 20 quote reviews succeeded during unrelated receiving** at 53.45 / 71.7 ms. Before, all 20 failed with HTTP 409 at 27.75 / 32.7 ms. Each delivery increased the unrelated Product by one piece. Both revisions completed 3,120 timed GETs and 40 notification passes with zero refusals, failures or unknowns in those groups.
 
+**After writes.** The additional `http-post` rows cover 720 successful solo and paired GETs and 40 notification passes per revision. With 2,000 Products and two accounts, Stock Overview medians fell from 107.45 to 30.2 ms after a sale and from 71 to 26.6 ms after a price edit. Solo valuation after a price edit rose from 58.1 to 67.3 ms while p95 fell from 88.3 to 77.8 ms. Its median fell after the sale, so the direction varied by phase. A separate correctness run confirmed the first dashboard visit showed ₱225 gross sales before any manual cache reset.
+
+To reproduce these additional rows, use the `4de05c36` HTTP runner in `33db0204` and `4de05c36` with each revision's own fixtures. Omit the initial timed group, pass `all.slice(0, -1)` to both sale and price measurements and return immediately after the price measurement. Both runs shared the machine with browser tests.
+
 After the sale, price edit and receiving, five-account repeat catalog medians remained 35–89% higher, cached dashboard medians 49–91% higher and valuation medians 59–98% higher at 2,000 Products. The catalog reflected two pieces at ₱25, two at ₱26 and ten at ₱26 respectively. Recorded valuation was ₱6, ₱6 and ₱30. Cold Start improvements persisted with imported and recorded history, multiple batches, expiry and missing cost (platform median 646.6 → 139.25). With an approved model, the platform already skipped history work and slowed from 61.35 to 88.2. The separate alert pass rose from 32.9 to 40.8 with one Product and fell from 31.3 to 29.9 with 2,000.
 
 Stock Overview read the last committed quantity in all 60 overlaps per run. During checkout, refund and Cash-In it showed 10, 9 and 10 pieces respectively. Medians increased from 27.6 to 30.1, 26.55 to 30.75 and 28.25 to 32.95. All three tails increased too. The mixed run ended with ten pieces and the same sales, refunds and balances as below.
@@ -57,7 +61,7 @@ At 2,000 Products, median SELECTs per Forecast Cold Start check fell from 2,002 
 ## Correctness checks
 
 - POS and transaction checks passed for a final Sales Pack (one sale, receipt and deduction), duplicate submission, changed quote and Register validation, rollback before commit and recovering a lost response after Shift closure. An unrelated Cashier cannot retrieve that sale.
-- POS, delivery scan, refund receipt and GCash browser checks exercised retained input, no automatic replay and deliberate retry. Batch receiving, concurrent refund limits and GCash custody checks passed. The handover browser test used ₱500. **Open discrepancy** for ₱100–499 transactions — the [browser](../../src/frontend/assets/js/gcash.js) previews a ₱5 fee while [PHP](../../src/backend/app/GCash/GCashPricing.php) calculates ₱10. The Cash-In reconciliation above tests the server amount.
+- POS, delivery scan, refund receipt and GCash browser checks exercised retained input, no automatic replay and deliberate retry. Batch receiving, concurrent refund limits and GCash custody checks passed. The handover browser test used a ₱100 Cash-In. Chromium showed a ₱10 fee and the retry saved exactly one exchange, adding ₱110 to service cash and deducting ₱100 from the wallet.
 - Backup capture produced a separate pause. The migrated 84-table backup check passed. Manual writes resumed after release. Restore protection remains in place.
 - Catalog UI, pricing, ETag and offline lookup checks passed, including the stale refresh warning and explicit refresh control.
 - Stock Overview and valuation checks passed for page selection, expiry and scoped cost totals. Forecast eligibility and dashboard checks passed. Checkout survived notification failure and routing and expiry checks passed.
@@ -66,15 +70,14 @@ At 2,000 Products, median SELECTs per Forecast Cold Start check fell from 2,002 
 
 Use the [HTTP and mixed procedure](../research/concurrent-use-http-baseline.md), [save procedure](../research/concurrent-save-baseline.md) and [browser profiles](../research/browser-performance-baseline.md). The application baseline was `9a8f55c1`. The before database profile used `33db0204`. The 2026-12-30 HTTP run used `4b1a2ae9` (application at `4eca94be`) with other tests on the same MariaDB server in separate disposable databases. Mixed, service and database profiles after used `39a36e2f` before the final POS catalog change. The 20-round Chromium 156 runs compared `0eb49eeb` and `16ddb4e6` with background tests running.
 
-Use `33db0204` for the baseline HTTP and save runners, which contain the fixtures and unchanged application from `9a8f55c1`. Copy only [the profile script](../../src/backend/tests/concurrent_read_profile.php) into each older revision before profiling. From the worktree root, use a disposable local database server and a unique dashboard cache directory per profile. The comparison command reads the retained [evidence](evidence/) with Node 26.
+Use `33db0204` for the baseline HTTP and save runners, which contain the fixtures and unchanged application from `9a8f55c1`. Copy [the profile script](../../src/backend/tests/concurrent_read_profile.php) and [its cache helper](../../src/backend/tests/support/isolated_dashboard_cache.php) to the same paths in each older revision before profiling. Each profile creates a private cache directory. Use a disposable local database server. The comparison command reads the retained [evidence](evidence/) with Node 26.
 
 ```powershell
 $env:DB_HOST = '127.0.0.1'
 $env:DB_PORT = '3307'
 $env:RUN_DB_TESTS = '1'
 $env:PERFORMANCE_ROUNDS = '20'
-$cache = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))
-php -d "sys_temp_dir=$($cache.FullName)" src/backend/tests/concurrent_read_profile.php
+php src/backend/tests/concurrent_read_profile.php
 # From the report revision, regenerate the CSV from the retained samples.
 node docs/verification/evidence/compare.cjs > comparison.csv
 ```

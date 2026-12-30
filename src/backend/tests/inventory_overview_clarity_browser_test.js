@@ -19,6 +19,7 @@ const template = source.slice(source.indexOf('<body'))
 const fixture = `<?php
     require_once ${JSON.stringify(path.resolve(__dirname, '../bootstrap/app.php').replaceAll('\\', '/'))};
     require_once ${JSON.stringify(path.resolve(__dirname, 'support/stock_movement_schema.php').replaceAll('\\', '/'))};
+    require_once ${JSON.stringify(path.resolve(__dirname, 'support/stock_overview_schema.php').replaceAll('\\', '/'))};
     function app_url($path) { return $path; }
     require_once ${JSON.stringify(path.resolve(__dirname, '../includes/product_images.php').replaceAll('\\', '/'))};
     function format_display_datetime($value) { return $value; }
@@ -50,17 +51,11 @@ const fixture = `<?php
     createStockMovementSchema($pdo);
     require_once ${JSON.stringify(path.resolve(__dirname, '../app/Services/InventoryService.php').replaceAll('\\', '/'))};
     $inventoryService = new InventoryService($pdo);
-    $pdo->exec("CREATE TABLE products (product_id INTEGER, product_name TEXT, sku TEXT, barcode TEXT, brand TEXT,
-        category_id INTEGER DEFAULT 1, reorder_level INTEGER DEFAULT 5, safety_stock INTEGER DEFAULT 0,
-        warning_lead_time_days INTEGER, unit_price REAL DEFAULT 30, cost_price REAL DEFAULT 20, product_image TEXT);
-        CREATE TABLE categories (category_id INTEGER, category_name TEXT);
-        INSERT INTO categories VALUES (1, 'Food');
-        CREATE TABLE inventory (product_id INTEGER, quantity_on_hand INTEGER);
-        CREATE TABLE product_batches (batch_id INTEGER, product_id INTEGER, batch_number TEXT, quantity INTEGER,
-            remaining_quantity INTEGER, sealed_quantity INTEGER, loose_quantity INTEGER, expiration_date TEXT, date_received TEXT, supplier TEXT);
-        INSERT INTO product_batches (product_id, remaining_quantity) VALUES (2, 2)");
+    createStockOverviewSchema($pdo);
+    $pdo->exec("INSERT INTO categories VALUES (1, 'Food');
+        INSERT INTO product_batches (product_id, quantity, remaining_quantity, date_received) VALUES (2, 2, 2, '2026-11-01')");
     foreach ($products as $p) {
-        $pdo->prepare('INSERT INTO products (product_id,product_name,sku,barcode,brand,product_image) VALUES (?,?,?,?,?,?)')
+        $pdo->prepare('INSERT INTO products (product_id,product_name,sku,barcode,brand,product_image,unit_price,cost_price,safety_stock) VALUES (?,?,?,?,?,?,30,20,0)')
             ->execute([$p['product_id'],$p['product_name'],$p['sku'],$p['barcode'],$p['brand'],$p['product_image']]);
         $pdo->prepare('INSERT INTO inventory VALUES (?,?)')->execute([$p['product_id'],$p['quantity_on_hand']]);
     }

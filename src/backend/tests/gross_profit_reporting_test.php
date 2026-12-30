@@ -21,6 +21,7 @@ register_shutdown_function(static function (): void {
 });
 
 require_once __DIR__ . '/../bootstrap/app.php';
+require_once __DIR__ . '/support/sale_item_batches_schema.php';
 require_once __DIR__ . '/../app/Services/GrossProfitService.php';
 require_once __DIR__ . '/../app/Services/PhilippineTime.php';
 require_once __DIR__ . '/../app/Services/SalesWorkflowService.php';
@@ -159,17 +160,7 @@ $pdo->exec("CREATE TABLE sale_items (
     subtotal REAL NOT NULL
 )");
 
-$pdo->exec("CREATE TABLE sale_item_batches (
-    sale_item_batch_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    sale_item_id INTEGER NOT NULL,
-    batch_id INTEGER NOT NULL,
-    quantity INTEGER NOT NULL,
-    unit_cost REAL NULL,
-    cost_price REAL NULL,
-    cost_status TEXT NOT NULL DEFAULT 'missing',
-    cost_source TEXT NULL,
-    cost_provenance TEXT NULL
-)");
+createSaleItemBatchesSchema($pdo);
 
 $pdo->exec("CREATE TABLE cash_refunds (
     refund_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -543,8 +534,6 @@ $throws(static fn() => GrossProfitService::enforceAdministratorWorkspace($_SESSI
     DomainException::class, 'Assigned admin role in non-admin active workspace is denied');
 
 // Ordinary reports remain accessible to other roles
-$sqlitePdo = $pdo; // includes/auth.php rebinds $pdo to the configured Store connection.
-require_once __DIR__ . '/../includes/auth.php';
 $policy = new App\Authorization\RoleCapabilityPolicy();
 $assert($policy->allows('inventory_manager', App\Authorization\RoleCapabilityPolicy::VIEW_STORE_REPORTS),
     'Inventory manager can still view store reports');
@@ -555,8 +544,6 @@ $assert($policy->allows('super_admin', App\Authorization\RoleCapabilityPolicy::V
 // Test 9: Partially allocated pack line is flagged as missing cost
 // =========================================================================
 echo "\n--- Test 9: Partially allocated pack line ---\n";
-// Fixtures for this case belong on the disposable SQLite schema, never the Store.
-$pdo = $sqlitePdo;
 $pdo->exec("INSERT INTO products (product_id, branch_id, sku, barcode, product_name, category_id, unit_price, cost_price)
             VALUES (109, 1, 'SKU-PACK-CHEAP', 'BC-PACK-CHEAP', 'Partly Allocated Pack', 1, 100.00, 10.00)");
 $pdo->exec("INSERT INTO product_batches (batch_id, product_id, batch_number, quantity, remaining_quantity, cost_price, date_received)

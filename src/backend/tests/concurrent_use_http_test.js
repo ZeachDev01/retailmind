@@ -94,6 +94,7 @@ async function run(size) {
             }
             if (index === 2) {
                 assert.match(body, /<h1>Store Operations/);
+                if (expected !== null) assert.equal(body.match(/id="gross-sales-card-value">([^<]+)/)?.[1], expected);
                 assert.doesNotMatch(body, /dashboard-state-error/);
             }
             if (index === 3) {
@@ -165,13 +166,14 @@ async function run(size) {
         const all = [[0], [1], [2], [3], [4], [0,1], five];
         await measure('initial', all);
         fixture('concurrent_sale');
+        await read(2, 1, '₱225.00');
         valuationStock = 2;
         await read(0, 1, [2,25]);
         report(size, 'sale', 1, 'notification-pass', 'success', JSON.parse(fixture('concurrent_notifications')));
-        await measure('sale', [five]);
+        await measure('sale', all);
         fixture('concurrent_price');
         await read(0, 1, [2,26]);
-        await measure('price', [five]);
+        await measure('price', all);
         fixture('concurrent_receiving');
         valuationStock = 10;
         await read(0, 1, [10,26]);
