@@ -12,12 +12,12 @@ $assert = static function (bool $condition, string $message) use (&$failures): v
 
 foreach ([
     "require_role(['admin'])", 'StoreOperationsDashboardWorkspace',
-    'Needs attention', 'Store status', 'Cash variances', 'Current Fiscal Period',
+    'Needs attention', 'Store status', 'Cash variances', 'Current fiscal period',
     'data-dashboard-refresh', 'data-stale-after', 'data-dashboard-action', 'aria-live="polite"',
     'name="period"', 'name="range" value="30"', 'method="get"',
     'Gross Sales', 'Net Sales', 'Gross Profit', 'Gross Profit excludes operating expenses',
     'id="net-sales-hourly-chart"', 'id="gross-profit-chart"', 'id="financial-history-chart"',
-    'View detailed breakdown', 'View 30-day breakdown', 'Last 30 Days', 'No comparable percentage',
+    'View detailed breakdown', 'View 30-day breakdown', 'Last 30 days', 'No comparable percentage',
     'chart.umd.min.js',
 ] as $needle) {
     $assert(str_contains($route, $needle), "Administrator dashboard route is missing {$needle}");

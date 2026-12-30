@@ -32,12 +32,12 @@ try {
 
 $escape = static fn(mixed $value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 $backupRecommendation = (new \App\Backup\BackupKeyRecommendation($pdo))->recommendation((int)$_SESSION['user_id'], (string)current_role());
-$formatDate = static function (?string $value): string {
+$formatDate = static function (?string $value, bool $withTime = true): string {
     if ($value === null || $value === '') {
         return 'Not available';
     }
     try {
-        return (new DateTimeImmutable($value))->format('M j, Y g:i A');
+        return (new DateTimeImmutable($value))->format($withTime ? 'M j, Y g:i A' : 'M j, Y');
     } catch (Throwable) {
         return 'Unavailable';
     }
@@ -79,9 +79,9 @@ $formatProfit = static fn(mixed $value, string $status): string => in_array($sta
 $history = $dashboard['financial_history'] ?? null;
 $headlineOrder = [
     'sales_cash_exceptions' => ['Cash variances', 'bi-cash-coin', ['View cash variances' => 'components/administrator/shift_report.php']],
-    'inventory_risks' => ['Pending Stock Issues', 'bi-box-seam', ['View Stock Issues' => 'components/administrator/stock_issues.php']],
+    'inventory_risks' => ['Pending stock issues', 'bi-box-seam', ['View Stock Issues' => 'components/administrator/stock_issues.php']],
     'forecasting' => ['Forecasting', 'bi-graph-up-arrow', ['View Data Readiness' => 'components/report/data_readiness.php']],
-    'fiscal_period' => ['Current Fiscal Period', 'bi-calendar-check', ['View Fiscal Periods' => 'components/system_administrator/fiscal_periods.php']],
+    'fiscal_period' => ['Current fiscal period', 'bi-calendar-check', ['View Fiscal Periods' => 'components/system_administrator/fiscal_periods.php']],
 ];
 $currentUrl = app_url('components/administrator/dashboard.php') . '?range=' . $selectedRange . '&period=' . $selectedPeriod;
 $rangeUrl = $currentUrl;
@@ -106,7 +106,7 @@ $extraAlerts = max(0, count($dashboard['exceptions'] ?? []) - $visibleExceptions
         <main class="main-content" data-dashboard-refresh data-stale-after="<?= $escape($dashboard['freshness']['stale_after'] ?? '') ?>">
             <header class="page-heading control-center-heading">
                 <div class="control-center-heading-copy">
-                    <h1>Store Operations</h1>
+                    <h1>Store operations</h1>
                     <?php if (!empty($dashboard['freshness']['generated_at'])): ?><p class="dashboard-freshness"><i class="bi bi-clock" aria-hidden="true"></i> Updated <?= $escape($formatDate($dashboard['freshness']['generated_at'])) ?> Philippine time</p><?php endif; ?>
                 </div>
             </header>
@@ -205,7 +205,7 @@ $extraAlerts = max(0, count($dashboard['exceptions'] ?? []) - $visibleExceptions
             <section class="dashboard-section net-sales-section <?= !$hasNetSales || !($activePeriodData['has_activity'] ?? false) ? 'is-empty' : '' ?>" id="sales-profit-section" aria-labelledby="financial-title">
                 <div class="section-header">
                     <div class="section-title-row">
-                        <h2 id="financial-title"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> Sales and Profit</h2>
+                        <h2 id="financial-title"><i class="bi bi-bar-chart-line" aria-hidden="true"></i> Sales and profit</h2>
                         <a class="profit-report-link" id="viewProfitReportBtn" href="<?= $escape($profitReportUrl) ?>" data-dashboard-action><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i> Profit report</a>
                     </div>
                     <form method="get" action="<?= $escape(app_url('components/administrator/dashboard.php')) ?>" class="period-controls" role="group" aria-label="Sales and profit period">
@@ -270,7 +270,7 @@ $extraAlerts = max(0, count($dashboard['exceptions'] ?? []) - $visibleExceptions
                     </dl>
                 </details>
                 <?php $periodLabels = ['today' => 'Today', 'week' => 'This Week', 'month' => 'This Month']; ?>
-                <details id="financial-breakdown" class="financial-breakdown"><summary><i class="bi bi-table" aria-hidden="true"></i> View detailed breakdown</summary><div class="breakdown-meta"><div class="breakdown-meta-row"><span class="period-badge ongoing"><?= $escape($periodLabels[$selectedPeriod] ?? 'Period') ?></span><p class="section-description" id="financial-period-dates"><?= $escape($periodFrom ?? 'Unavailable') ?> – <?= $escape($periodTo ?? 'Unavailable') ?> · As of <?= $escape($formatDate($dashboard['net_sales']['as_of'] ?? null)) ?> Philippine time</p></div><div class="breakdown-deductions"><span>Discounts: <strong><?= $escape($formatFinancial($activePeriodData['total_discounts'] ?? null)) ?></strong></span><span>Refunds: <strong><?= $escape($formatFinancial($activePeriodData['refunds_total'] ?? null)) ?></strong></span></div></div>
+                <details id="financial-breakdown" class="financial-breakdown"><summary><i class="bi bi-table" aria-hidden="true"></i> View detailed breakdown</summary><div class="breakdown-meta"><div class="breakdown-meta-row"><span class="period-badge ongoing"><?= $escape($periodLabels[$selectedPeriod] ?? 'Period') ?></span><p class="section-description" id="financial-period-dates"><?= $escape($formatDate($periodFrom, false)) ?> – <?= $escape($formatDate($periodTo, false)) ?> · As of <?= $escape($formatDate($dashboard['net_sales']['as_of'] ?? null)) ?> Philippine time</p></div><div class="breakdown-deductions"><span>Discounts: <strong><?= $escape($formatFinancial($activePeriodData['total_discounts'] ?? null)) ?></strong></span><span>Refunds: <strong><?= $escape($formatFinancial($activePeriodData['refunds_total'] ?? null)) ?></strong></span></div></div>
                     <div class="table-wrap u-table-flat net-sales-table-wrap" role="region" aria-label="Sales and profit breakdown" tabindex="0"><table class="net-sales-table" data-no-smart-table><caption><?= $selectedPeriod === 'today' ? 'Hourly' : 'Daily' ?> amounts in Philippine pesos · Philippine time</caption><thead><tr><th scope="col"><?= $selectedPeriod === 'today' ? 'Hour' : 'Date' ?></th><th scope="col">Gross Sales</th><th scope="col">Discounts</th><th scope="col">Refunds</th><th scope="col">Net Sales</th><th scope="col">Product Cost</th><th scope="col">Gross Profit</th><th scope="col">Cost status</th></tr></thead><tbody>
                     <?php foreach ($activePeriodPoints as $index => $point): $profitPoint = $activeProfitData['points'][$index] ?? []; $pointStatus = $profitPoint['status'] ?? 'unavailable'; $pointCost = $profitPoint['net_cost'] ?? null; $pointProfit = $profitPoint['gross_profit'] ?? null; $pointMuted = in_array($pointStatus, ['incomplete', 'unavailable'], true); $isIdle = (($point['gross_sales'] ?? 0) == 0 && ($point['discounts'] ?? 0) == 0 && ($point['refunds'] ?? 0) == 0 && ($point['net_sales'] ?? 0) == 0); ?>
                         <tr class="<?= $isIdle ? 'is-idle' : '' ?>"><th scope="row"><?= $escape($selectedPeriod === 'today' ? $point['label'] : ($point['date'] ?? $point['label'])) ?></th><?php foreach (['gross_sales', 'discounts', 'refunds', 'net_sales'] as $key): $val = $point[$key] ?? null; ?><td class="<?= $val === null ? 'is-muted' : ($val < 0 ? 'is-negative' : ($val == 0 ? 'is-zero' : ($key === 'net_sales' ? 'is-strong' : ''))) ?>"><?= $escape($formatFinancial($val)) ?></td><?php endforeach; ?><td class="<?= $pointMuted || $pointCost === null ? 'is-muted' : ($pointCost < 0 ? 'is-negative' : ($pointCost == 0 ? 'is-zero' : '')) ?>"><?= $escape($formatProfit($pointCost, $pointStatus)) ?></td><td class="<?= $pointMuted || $pointProfit === null ? 'is-muted' : ($pointProfit < 0 ? 'is-negative' : ($pointProfit > 0 ? 'is-positive' : ($pointProfit == 0 ? 'is-zero' : 'is-strong'))) ?>"><?= $escape($formatProfit($pointProfit, $pointStatus)) ?></td><td><span class="profit-status-badge status-<?= $escape($pointStatus) ?>"><?= $escape(ucfirst($pointStatus)) ?></span></td></tr>
@@ -283,9 +283,9 @@ $extraAlerts = max(0, count($dashboard['exceptions'] ?? []) - $visibleExceptions
             <section class="dashboard-section period-comparison" id="financial-history" aria-labelledby="comparison-title">
                 <div class="section-header">
                     <div class="section-title-row">
-                        <h2 id="comparison-title"><i class="bi bi-calendar-range" aria-hidden="true"></i> Last 30 Days</h2>
+                        <h2 id="comparison-title"><i class="bi bi-calendar-range" aria-hidden="true"></i> Last 30 days</h2>
                         <?php if (isset($history['period_start'], $history['period_end'])): ?>
-                            <span class="history-dates"><?= $escape($history['period_start']) ?> &ndash; <?= $escape($history['period_end']) ?></span>
+                            <span class="history-dates"><?= $escape($formatDate($history['period_start'], false)) ?> &ndash; <?= $escape($formatDate($history['period_end'], false)) ?></span>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -304,7 +304,7 @@ $extraAlerts = max(0, count($dashboard['exceptions'] ?? []) - $visibleExceptions
                     <?php endforeach; ?>
                 </div>
                 <div class="net-sales-chart-wrapper"><canvas id="financial-history-chart" role="img" aria-label="Daily Net Sales and Gross Profit over the last 30 days in Philippine pesos. Exact values in View 30-day breakdown."></canvas></div>
-                <details id="financial-history-breakdown" class="financial-breakdown"><summary><i class="bi bi-table" aria-hidden="true"></i> View 30-day breakdown</summary><div class="breakdown-meta"><p class="section-description"><?= $escape($history['period_start'] ?? 'Unavailable') ?> – <?= $escape($history['period_end'] ?? 'Unavailable') ?> · As of <?= $escape($formatDate($history['as_of'] ?? null)) ?> Philippine time</p><p class="section-description">Previous 30 days: <?= $escape($history['previous_start'] ?? 'Unavailable') ?> – <?= $escape($history['previous_end'] ?? 'Unavailable') ?></p></div><div class="table-wrap u-table-flat net-sales-table-wrap" role="region" aria-label="Last 30 days exact values" tabindex="0"><table class="net-sales-table" data-no-smart-table><caption>Daily amounts in Philippine pesos · Philippine time</caption><thead><tr><th scope="col">Date</th><th scope="col">Net Sales</th><th scope="col">Product Cost</th><th scope="col">Gross Profit</th><th scope="col">Cost status</th></tr></thead><tbody>
+                <details id="financial-history-breakdown" class="financial-breakdown"><summary><i class="bi bi-table" aria-hidden="true"></i> View 30-day breakdown</summary><div class="breakdown-meta"><p class="section-description"><?= $escape($formatDate($history['period_start'], false)) ?> – <?= $escape($formatDate($history['period_end'], false)) ?> · As of <?= $escape($formatDate($history['as_of'] ?? null)) ?> Philippine time</p><p class="section-description">Previous 30 days: <?= $escape($formatDate($history['previous_start'], false)) ?> – <?= $escape($formatDate($history['previous_end'], false)) ?></p></div><div class="table-wrap u-table-flat net-sales-table-wrap" role="region" aria-label="Last 30 days exact values" tabindex="0"><table class="net-sales-table" data-no-smart-table><caption>Daily amounts in Philippine pesos · Philippine time</caption><thead><tr><th scope="col">Date</th><th scope="col">Net Sales</th><th scope="col">Product Cost</th><th scope="col">Gross Profit</th><th scope="col">Cost status</th></tr></thead><tbody>
                     <?php foreach ($history['points'] ?? [] as $point): $pointStatus = $point['status'] ?? 'unavailable'; $pointSales = $point['net_sales'] ?? null; $pointCost = $point['net_cost'] ?? null; $pointProfit = $point['gross_profit'] ?? null; $pointMuted = in_array($pointStatus, ['incomplete', 'unavailable'], true); ?><tr><th scope="row"><?= $escape($point['date']) ?></th><td class="<?= $pointSales === null ? 'is-muted' : ($pointSales < 0 ? 'is-negative' : 'is-strong') ?>"><?= $escape($formatFinancial($pointSales)) ?></td><td class="<?= $pointMuted || $pointCost === null ? 'is-muted' : ($pointCost < 0 ? 'is-negative' : '') ?>"><?= $escape($formatProfit($pointCost, $pointStatus)) ?></td><td class="<?= $pointMuted || $pointProfit === null ? 'is-muted' : ($pointProfit < 0 ? 'is-negative' : ($pointProfit > 0 ? 'is-positive' : 'is-strong')) ?>"><?= $escape($formatProfit($pointProfit, $pointStatus)) ?></td><td><span class="profit-status-badge status-<?= $escape($pointStatus) ?>"><?= $escape(ucfirst($pointStatus)) ?></span></td></tr><?php endforeach; ?>
                     <?php if (empty($history['points'])): ?><tr><td colspan="5" class="u-empty-cell">No 30-day breakdown records available.</td></tr><?php endif; ?>
                 </tbody></table></div></details>
