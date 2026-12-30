@@ -21,6 +21,7 @@ register_shutdown_function(static function (): void {
 });
 
 require_once __DIR__ . '/../bootstrap/app.php';
+require_once __DIR__ . '/support/sale_item_batches_schema.php';
 require_once __DIR__ . '/../app/Services/GrossProfitService.php';
 require_once __DIR__ . '/../app/Services/PhilippineTime.php';
 require_once __DIR__ . '/../app/Services/SalesWorkflowService.php';
@@ -159,17 +160,7 @@ $pdo->exec("CREATE TABLE sale_items (
     subtotal REAL NOT NULL
 )");
 
-$pdo->exec("CREATE TABLE sale_item_batches (
-    sale_item_batch_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    sale_item_id INTEGER NOT NULL,
-    batch_id INTEGER NOT NULL,
-    quantity INTEGER NOT NULL,
-    unit_cost REAL NULL,
-    cost_price REAL NULL,
-    cost_status TEXT NOT NULL DEFAULT 'missing',
-    cost_source TEXT NULL,
-    cost_provenance TEXT NULL
-)");
+createSaleItemBatchesSchema($pdo);
 
 $pdo->exec("CREATE TABLE cash_refunds (
     refund_id INTEGER PRIMARY KEY AUTOINCREMENT,
