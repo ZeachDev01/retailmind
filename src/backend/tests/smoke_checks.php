@@ -318,9 +318,9 @@ $checks = [
         'needles' => ["require_role(['admin'])", 'updateStore', 'thresholdsFor', 'Platform-limited value'],
         'forbidden' => ["require_role(['super_admin'])"],
     ],
-    'Release cleanup covers runtime files' => [
+    'Release archives allowlisted paths from HEAD and creates empty storage folders' => [
         'file' => 'src/backend/scripts/build_release.sh',
-        'needles' => ['src/backend/storage/sessions/*', 'src/backend/storage/imports/*', 'src/backend/storage/backups/*'],
+        'needles' => ['archive --format=tar HEAD -- "${paths[@]}"', 'backups sessions imports', 'src/backend/storage/$directory/.gitkeep'],
     ],
     'Cashier navigation offers one direct Report Stock Issue destination' => [
         'file' => 'src/frontend/components/sidebar.php',
