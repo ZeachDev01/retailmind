@@ -57,7 +57,7 @@ At 2,000 Products, median SELECTs per Forecast Cold Start check fell from 2,002 
 ## Correctness checks
 
 - POS and transaction checks passed for a final Sales Pack (one sale, receipt and deduction), duplicate submission, changed quote and Register validation, rollback before commit and recovering a lost response after Shift closure. An unrelated Cashier cannot retrieve that sale.
-- POS, delivery scan, refund receipt and GCash browser checks exercised retained input, no automatic replay and deliberate retry. Batch receiving, concurrent refund limits and GCash custody checks passed. The handover browser test used ₱500. **Open discrepancy** for ₱100–499 transactions — the [browser](../../src/frontend/assets/js/gcash.js) previews a ₱5 fee while [PHP](../../src/backend/app/GCash/GCashPricing.php) calculates ₱10. The Cash-In reconciliation above tests the server amount.
+- POS, delivery scan, refund receipt and GCash browser checks exercised retained input, no automatic replay and deliberate retry. Batch receiving, concurrent refund limits and GCash custody checks passed. The handover browser test used a ₱100 Cash-In. Chromium showed a ₱10 fee and the retry saved exactly one exchange, adding ₱110 to service cash and deducting ₱100 from the wallet.
 - Backup capture produced a separate pause. The migrated 84-table backup check passed. Manual writes resumed after release. Restore protection remains in place.
 - Catalog UI, pricing, ETag and offline lookup checks passed, including the stale refresh warning and explicit refresh control.
 - Stock Overview and valuation checks passed for page selection, expiry and scoped cost totals. Forecast eligibility and dashboard checks passed. Checkout survived notification failure and routing and expiry checks passed.

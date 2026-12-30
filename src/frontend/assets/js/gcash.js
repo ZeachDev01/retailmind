@@ -283,7 +283,7 @@
     }
 
     function calculateFee(principal) {
-        if (principal < 500) return 5;
+        if (principal < 100) return 5;
         if (principal <= 1000) return 10;
         if (principal <= 10000) return Math.ceil(principal / 500) * 5;
         return Math.round(principal * 0.01 * 100) / 100;

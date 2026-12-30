@@ -100,13 +100,14 @@ const state = () => JSON.parse(sql(`echo json_encode([
             await outgoing.locator('#gcash-complete-dialog').getByRole('button', {name: 'Complete exchange'}).click();
         };
         const opening = await status(outgoing);
-        await outgoing.locator('#gcash-amount').fill('500');
+        await outgoing.locator('#gcash-amount').fill('100');
+        assert.equal(await outgoing.locator('#preview-fee').textContent(), '₱10.00');
         await outgoing.locator('#gcash-reference').fill('0000000000210');
         await outgoing.locator('#gcash-confirm-wallet').check();
         await outgoing.locator('#gcash-confirm-cash').check();
         await refused(complete);
         await refused(complete, 'capture');
-        assert.equal(await outgoing.locator('#gcash-amount').inputValue(), '500');
+        assert.equal(await outgoing.locator('#gcash-amount').inputValue(), '100');
         assert.equal(await outgoing.locator('#gcash-reference').inputValue(), '0000000000210');
         await outgoing.route('**/gcash_api.php', async route => {
             if (route.request().method() !== 'POST') return route.continue();
@@ -118,8 +119,8 @@ const state = () => JSON.parse(sql(`echo json_encode([
         await outgoing.locator('.rm-toast').filter({hasText: /could not confirm the save. Check History/}).waitFor();
         await outgoing.unroute('**/gcash_api.php');
         const updated = await status(outgoing);
-        assert.equal(updated.expected_service_cash, opening.expected_service_cash + 510);
-        assert.equal(updated.expected_wallet_balance, opening.expected_wallet_balance - 500);
+        assert.equal(updated.expected_service_cash, opening.expected_service_cash + 110);
+        assert.equal(updated.expected_wallet_balance, opening.expected_wallet_balance - 100);
         assert.deepEqual(state().exchanges.filter(tx => tx.reference_number === '0000000000210').map(tx => tx.responsible_user_id), [4]);
         const cashOut = await post(outgoing, {action: 'record_cash_out', principal: 100, fee_method: 'Fee via GCash',
             outcome: 'Needs checking', confirmed_wallet: true, confirmed_cash: false, reference: '0000000000201',
