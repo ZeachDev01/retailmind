@@ -93,7 +93,14 @@ const fixture = action => run('src/backend/tests/support/integration_326_fixture
         await page.goto(origin + '/components/administrator/gcash_overview.php?tab=money');
         assert.match(await page.locator('#tab-money').innerText(), /Cash-In/);
         assert.match(await page.locator('#tab-money').innerText(), /replenishment/);
-        await page.locator('details summary', {hasText: 'Emergency handover'}).click();
+        const emergency = page.getByRole('button', {name: 'Emergency actions'});
+        const tabs = page.locator('.gcash-section-nav');
+        const before = await tabs.boundingBox();
+        await emergency.click();
+        assert.deepEqual(await tabs.boundingBox(), before);
+        await page.keyboard.press('Escape');
+        assert.equal(await emergency.evaluate(button => button === document.activeElement), true);
+        await emergency.click();
         const stop = page.getByRole('radio', {name: 'Stop GCash service'});
         assert.equal(await stop.evaluate(input => input.validity.valueMissing), true);
         await stop.check();

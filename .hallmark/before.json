@@ -1,0 +1,120 @@
+{
+ "v": 1,
+ "at": "2026-12-29T11:37:01.006Z",
+ "scope": "page",
+ "summary": {
+  "fails": 214,
+  "reflex": 5,
+  "warns": 10
+ },
+ "files": {},
+ "wiring": {
+  "handlers": [],
+  "links": [],
+  "fields": [],
+  "hooks": [],
+  "ids": []
+ },
+ "scripts": {},
+ "pages": {
+  "http://localhost/retailmind/": {
+   "links": [
+    "#main-content",
+    "/retailmind/src/frontend/",
+    "#capabilities",
+    "#workflow",
+    "/retailmind/src/frontend/?login=1",
+    "/retailmind/src/frontend/components/auth/forgot_password.php"
+   ],
+   "fields": [
+    "csrf_token",
+    "username",
+    "password",
+    "action",
+    "identity"
+   ],
+   "actions": [
+    "post /retailmind/src/frontend/",
+    "post /retailmind/src/frontend/components/auth/forgot_password.php"
+   ],
+   "forms": [
+    {
+     "key": "post /retailmind/src/frontend/",
+     "attrs": [
+      "method=post",
+      "action=/retailmind/src/frontend/"
+     ],
+     "fields": [
+      "csrf_token",
+      "username",
+      "password"
+     ],
+     "hidden": [
+      "csrf_token=a1db74a60970435fce2f101fc238f9d1fa5f8d1bba6942dddb176a9811d2afcf"
+     ],
+     "submits": 1,
+     "controls": [
+      "input[type=hidden][name=csrf_token]",
+      "input[type=text][name=username]",
+      "input[type=password][name=password]",
+      "button[type=button]",
+      "button[type=submit]"
+     ]
+    },
+    {
+     "key": "post /retailmind/src/frontend/components/auth/forgot_password.php",
+     "attrs": [
+      "method=post",
+      "action=/retailmind/src/frontend/components/auth/forgot_password.php"
+     ],
+     "fields": [
+      "csrf_token",
+      "action",
+      "identity"
+     ],
+     "hidden": [
+      "csrf_token=a1db74a60970435fce2f101fc238f9d1fa5f8d1bba6942dddb176a9811d2afcf",
+      "action=request_code"
+     ],
+     "submits": 1,
+     "controls": [
+      "input[type=hidden][name=csrf_token]",
+      "input[type=hidden][name=action]",
+      "input[type=text][name=identity]",
+      "button[type=submit]"
+     ]
+    }
+   ],
+   "hooked": [],
+   "headings": [
+    "know what is on the shelf. reorder before it runs out.",
+    "the shelf, the till, and the order book agree.",
+    "inventory control",
+    "barcode checkout",
+    "demand forecasting",
+    "stock receiving",
+    "cashier shifts",
+    "reports & audit trails",
+    "each sale leaves the next decision better informed.",
+    "scan and checkout",
+    "update inventory",
+    "forecast demand",
+    "replenish and receive",
+    "your tools are ready at the counter.",
+    "welcome back",
+    "staff login",
+    "reset password"
+   ],
+   "figures": [
+    "28days"
+   ],
+   "images": [
+    "logo-header.png",
+    "icon-64.png",
+    "retailmind-landing-hero.jpg"
+   ],
+   "controls": 13,
+   "words": 297
+  }
+ }
+}

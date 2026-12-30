@@ -117,6 +117,11 @@ final class FiscalPeriodClosingReminder
                 'due' => $work['end_date'],
                 'severity' => $reminder->severity,
                 'reminder' => $reminder,
+                'popup_details' => [
+                    'period' => $work['period_name'] . ' · ' . (new \DateTimeImmutable($work['end_date']))->format('M j, Y'),
+                    'instruction' => $action,
+                    'note' => $transactionNote,
+                ],
                 'popup' => match (true) {
                     $lastOpenShiftDay && $now->format('H') === '23' => 'shift_cutoff',
                     $kind === 'shift' && !$ended => null,

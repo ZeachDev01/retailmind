@@ -6,6 +6,9 @@
     const emergencySelect = workspace.querySelector('#emergency-incoming-cashier');
     if (emergencySelect) {
         const form = emergencySelect.form;
+        const panel = form.closest('dialog');
+        workspace.querySelector('#emergency-open').addEventListener('click', () => panel.showModal());
+        if (form.querySelector('[role="alert"]')) panel.showModal();
         const dialog = form.querySelector('#gcash-emergency-dialog');
         const confirm = form.querySelector('#emergency-submit');
         const impact = form.querySelector('#emergency-impact');
@@ -486,6 +489,7 @@
     });
     workspace.querySelectorAll('dialog').forEach(dialog => {
         dialog.addEventListener('click', event => {
+            if (event.target.closest('dialog') !== dialog) return;
             if (event.target.closest('[data-close-dialog]')) dialog.close();
             if (event.target === dialog) {
                 const rect = dialog.getBoundingClientRect();

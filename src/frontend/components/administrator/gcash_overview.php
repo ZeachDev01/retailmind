@@ -122,12 +122,15 @@ $activeTab = match ($activeTab) {
                 <?php require __DIR__ . '/../../../backend/app/Views/gcash/session_status.php'; ?>
             </div>
         <?php if ($canMutate && !empty($live['session_id'])): ?>
-        <details class="gcash-emergency" <?= $interventionError !== '' ? 'open' : '' ?>>
-            <summary>
-                <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
-                Emergency handover or stop service
-                <i class="bi bi-chevron-down" aria-hidden="true"></i>
-            </summary>
+        <button type="button" class="btn btn-secondary" id="emergency-open" aria-haspopup="dialog" aria-controls="emergency-panel">
+            <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+            Emergency actions
+        </button>
+        <dialog class="gcash-emergency" id="emergency-panel" aria-labelledby="emergency-heading">
+            <div class="gcash-emergency-header">
+                <h2 id="emergency-heading">Emergency handover or stop service</h2>
+                <button type="button" class="btn btn-secondary" aria-label="Close emergency actions" data-close-dialog><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </div>
             <form method="post">
                 <input type="hidden" name="csrf_token" value="<?= gcash_admin_e(generate_csrf_token()) ?>">
                 <input type="hidden" name="action" value="emergency_handover">
@@ -150,7 +153,7 @@ $activeTab = match ($activeTab) {
                     <small>Handover unavailable. No other eligible staff member has an open shift.</small>
                 <?php endif; ?>
                 <label id="emergency-recipient" for="emergency-incoming-cashier" hidden>Staff member taking over
-                    <select id="emergency-incoming-cashier" class="pos-input" name="incoming_cashier_id" required disabled>
+                    <select id="emergency-incoming-cashier" class="form-control" name="incoming_cashier_id" required disabled>
                         <option value="">Choose staff on an open shift</option>
                         <?php foreach ($eligibleCashiers as $person): ?>
                             <option value="<?= (int)$person['user_id'] ?>" <?= $retryEmergency && $emergencySelection === (string)$person['user_id'] ? 'selected' : '' ?>><?= gcash_admin_e($person['display_name'] . ' (@' . $person['username'] . ')') ?></option>
@@ -160,14 +163,14 @@ $activeTab = match ($activeTab) {
                 <p class="gcash-emergency-impact" id="emergency-impact" role="status"></p>
                 <div class="gcash-emergency-row">
                     <label for="emergency-counted-cash">Cash counted for GCash (PHP)
-                        <input id="emergency-counted-cash" class="pos-input" name="counted_cash" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" autocomplete="off" value="<?= $retryEmergency ? gcash_admin_e((string)filter_input(INPUT_POST, 'counted_cash')) : '' ?>" required>
+                        <input id="emergency-counted-cash" class="form-control" name="counted_cash" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" autocomplete="off" value="<?= $retryEmergency ? gcash_admin_e((string)filter_input(INPUT_POST, 'counted_cash')) : '' ?>" required>
                     </label>
                     <label for="emergency-checked-wallet">Balance shown in GCash (PHP)
-                        <input id="emergency-checked-wallet" class="pos-input" name="checked_wallet" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" autocomplete="off" value="<?= $retryEmergency ? gcash_admin_e((string)filter_input(INPUT_POST, 'checked_wallet')) : '' ?>" required>
+                        <input id="emergency-checked-wallet" class="form-control" name="checked_wallet" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" autocomplete="off" value="<?= $retryEmergency ? gcash_admin_e((string)filter_input(INPUT_POST, 'checked_wallet')) : '' ?>" required>
                     </label>
                 </div>
                 <label for="emergency-reason">Reason (5&ndash;255 characters)
-                    <textarea id="emergency-reason" class="pos-input" name="reason" required minlength="5" maxlength="255" rows="2"><?= $retryEmergency ? gcash_admin_e((string)filter_input(INPUT_POST, 'reason')) : '' ?></textarea>
+                    <textarea id="emergency-reason" class="form-control" name="reason" required minlength="5" maxlength="255" rows="2"><?= $retryEmergency ? gcash_admin_e((string)filter_input(INPUT_POST, 'reason')) : '' ?></textarea>
                 </label>
                 <div class="gcash-emergency-footer">
                     <label class="gcash-confirmation" for="emergency-checked">
@@ -190,7 +193,7 @@ $activeTab = match ($activeTab) {
                     </div>
                 </dialog>
             </form>
-        </details>
+        </dialog>
         <?php elseif ($interventionError !== ''): ?>
             <p class="alert alert-danger" role="alert"><?= gcash_admin_e($interventionError) ?></p>
         <?php endif; ?>

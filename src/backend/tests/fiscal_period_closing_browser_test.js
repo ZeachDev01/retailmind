@@ -51,6 +51,8 @@ function fixture(action, helper = 'fiscal_closing_fixture.php') {
         assert.equal((await context.request.get(statusURL, {maxRedirects: 0})).status(), 401);
         await login('cashier');
         await expect(alert).toContainText('Fiscal period ends tomorrow');
+        await expect(alert.locator('.swal2-title small')).toHaveText(/^Closing reminder fixture · \w+ \d+, \d{4}$/);
+        await expect(alert).toContainText('New transactions need an open Fiscal Period.');
         await expect(alert).toContainText('GCash session');
         const own = await (await context.request.get(statusURL)).json();
         assert.equal(own.reminders.length, 1);

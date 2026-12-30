@@ -76,11 +76,21 @@
             const remaining = reminders.length - 1;
             const choice = await Swal.fire({
                 icon: 'warning',
-                iconHtml: '<i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>',
+                iconHtml: '<i class="bi bi-calendar-event" aria-hidden="true"></i>',
                 titleText: reminder.title,
-                text: reminder.explanation +
+                text: (reminder.instruction ?? reminder.explanation) +
                     (remaining ? '\n' + remaining + (remaining === 1 ? ' more closing task.' : ' more closing tasks.') : ''),
-                showCancelButton: true, confirmButtonText: 'Review closing tasks', cancelButtonText: 'Later',
+                willOpen(popup) {
+                    if (!reminder.period) return;
+                    const period = document.createElement('small');
+                    period.textContent = reminder.period;
+                    popup.querySelector('.swal2-title').append(period);
+                    const note = document.createElement('p');
+                    note.textContent = reminder.note;
+                    popup.querySelector('.swal2-html-container').append(note);
+                },
+                showCancelButton: true, reverseButtons: true,
+                confirmButtonText: 'Review closing tasks', cancelButtonText: 'Later',
                 allowOutsideClick: false, allowEscapeKey: false, buttonsStyling: false,
                 customClass: {
                     popup: 'rm-fiscal-closing',

@@ -1,0 +1,229 @@
+FAIL 2a src\frontend\assets\css\landing.css:293 purple-to-blue gradient on html[data-theme="dark"] .landing-hero::before | fix: One anchor hue; drop the gradient
+FAIL 10a src\frontend\assets\css\landing.css:1408 transition: all on .landing-login-form .cp-req-chip | fix: List the transitioned properties explicitly
+FAIL 10a src\frontend\assets\css\landing.css:1648 @keyframes landing-flow-fill animates width | fix: Animate transform or opacity instead
+FAIL 10a src\frontend\assets\css\landing.css:1649 @keyframes landing-flow-fill animates width | fix: Animate transform or opacity instead
+FAIL 10a src\frontend\assets\css\landing.css:1700 @keyframes landing-scan animates top | fix: Animate transform or opacity instead
+FAIL 10a src\frontend\assets\css\landing.css:1702 @keyframes landing-scan animates top | fix: Animate transform or opacity instead
+FAIL 48 src\frontend\assets\css\landing.css:7 colour literal #f8fafc outside tokens (--landing-canvas on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:8 colour literal #ffffff outside tokens (--landing-surface on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:9 colour literal #f1f5f9 outside tokens (--landing-surface-soft on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:10 colour literal #e2e8f0 outside tokens (--landing-surface-hover on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:11 colour literal #0f172a outside tokens (--landing-ink on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:12 colour literal #020617 outside tokens (--landing-ink-strong on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:13 colour literal #64748b outside tokens (--landing-muted on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:14 colour literal #e2e8f0 outside tokens (--landing-line on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:15 colour literal #cbd5e1 outside tokens (--landing-line-subtle on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:18 colour literal #2563eb outside tokens (--landing-blue on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:19 colour literal #1d4ed8 outside tokens (--landing-blue-deep on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:20 colour literal rgba(37, 99, 235, 0.25) outside tokens (--landing-blue-glow on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:21 colour literal #0284c7 outside tokens (--landing-azure on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:22 colour literal #06b6d4 outside tokens (--landing-cyan on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:23 colour literal #059669 outside tokens (--landing-emerald on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:24 colour literal #10b981 outside tokens (--landing-mint on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:25 colour literal #d97706 outside tokens (--landing-amber on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:26 colour literal #f59e0b outside tokens (--landing-gold on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:27 colour literal #4f46e5 outside tokens (--landing-indigo on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:28 colour literal #6366f1 outside tokens (--landing-purple on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:29 colour literal #e11d48 outside tokens (--landing-rose on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:30 colour literal #f43f5e outside tokens (--landing-coral on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:33 colour literal rgba(37, 99, 235, 0.25) outside tokens (--focus-ring on .landing-page) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:42 font-family literal "-apple-system, BlinkMacSystemFont, …" on .landing-page | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:52 colour literal #080d1a outside tokens (--landing-canvas on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:53 colour literal #0e1626 outside tokens (--landing-surface on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:54 colour literal #141f33 outside tokens (--landing-surface-soft on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:55 colour literal #1b2942 outside tokens (--landing-surface-hover on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:56 colour literal #f8fafc outside tokens (--landing-ink on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:57 colour literal #ffffff outside tokens (--landing-ink-strong on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:58 colour literal #94a3b8 outside tokens (--landing-muted on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:59 colour literal #1e293b outside tokens (--landing-line on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:60 colour literal #334155 outside tokens (--landing-line-subtle on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:61 colour literal rgba(59, 130, 246, 0.35) outside tokens (--landing-blue-glow on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:69 colour literal #bfdbfe outside tokens (background on .landing-page ::selection) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:70 colour literal #1e3a8a outside tokens (color on .landing-page ::selection) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:73 colour literal #1e40af outside tokens (background on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:74 colour literal #ffffff outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:80 colour literal #94a3b8 outside tokens (background on .landing-page::-webkit-scroll…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:84 colour literal #64748b outside tokens (background on .landing-page::-webkit-scroll…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:92 font-family literal "-apple-system, BlinkMacSystemFont, …" on .landing-page h1, .landing-page h2, .landing-page h3, .la… | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:106 colour literal #60a5fa outside tokens (outline on .landing-page :where(a, butto…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:119 colour literal #0f172a outside tokens (background on .landing-skip-link) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:120 colour literal #ffffff outside tokens (color on .landing-skip-link) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:124 colour literal rgba(0, 0, 0, 0.25) outside tokens (box-shadow on .landing-skip-link) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:136 colour literal rgba(255, 255, 255, 0.88) outside tokens (background on .landing-header) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:143 colour literal rgba(14, 22, 38, 0.88) outside tokens (background on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:195 colour literal #10b981 outside tokens (background on .landing-status-dot) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:196 colour literal rgba(16, 185, 129, 0.2) outside tokens (box-shadow on .landing-status-dot) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:231 colour literal #60a5fa outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:241 colour literal #ffffff outside tokens (color on .landing-nav__login) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:287 colour literal rgba(37, 99, 235, 0.12) outside tokens (background on .landing-hero::before) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:287 colour literal rgba(6, 182, 212, 0.06) outside tokens (background on .landing-hero::before) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:293 colour literal rgba(59, 130, 246, 0.18) outside tokens (background on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:293 colour literal rgba(99, 102, 241, 0.12) outside tokens (background on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:307 colour literal #475569 outside tokens (color on .landing-kicker) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:316 colour literal #94a3b8 outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:333 colour literal rgba(37, 99, 235, 0.08) outside tokens (background on .landing-badge) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:334 colour literal rgba(37, 99, 235, 0.2) outside tokens (border on .landing-badge) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:342 colour literal rgba(59, 130, 246, 0.12) outside tokens (background on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:343 colour literal rgba(96, 165, 250, 0.3) outside tokens (border-color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:344 colour literal #93c5fd outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:351 colour literal #3b82f6 outside tokens (background on .landing-badge__pulse) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:352 colour literal rgba(59, 130, 246, 0.25) outside tokens (box-shadow on .landing-badge__pulse) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:375 colour literal #60a5fa outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:415 colour literal #2563eb outside tokens (background on .landing-btn--primary) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:415 colour literal #1d4ed8 outside tokens (background on .landing-btn--primary) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:416 colour literal #1d4ed8 outside tokens (border-color on .landing-btn--primary) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:417 colour literal #ffffff outside tokens (color on .landing-btn--primary) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:422 colour literal #1d4ed8 outside tokens (background on .landing-btn--primary:hover) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:422 colour literal #1e40af outside tokens (background on .landing-btn--primary:hover) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:442 colour literal rgba(0, 0, 0, 0.04) outside tokens (box-shadow on .landing-btn--secondary) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:450 colour literal #60a5fa outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:509 colour literal rgba(15, 23, 42, 0.08) outside tokens (box-shadow on .landing-hero__visual) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:522 colour literal #dbe3ed outside tokens (background on .landing-hero__image) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:529 colour literal rgba(11, 20, 39, .72) outside tokens (background on .landing-hero__image::after) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:549 colour literal #ffffff outside tokens (color on .landing-hero__image figcapti…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:578 colour literal #047857 outside tokens (color on .landing-preview__header .lan…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:584 colour literal #6ee7b7 outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:655 colour literal rgba(255, 255, 255, 0.1) outside tokens (border-color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:656 colour literal rgba(2, 6, 23, 0.5) outside tokens (box-shadow on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:656 colour literal rgba(255, 255, 255, 0.05) outside tokens (box-shadow on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:682 colour literal #60a5fa outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:686 colour literal #38bdf8 outside tokens (color on .landing-section-tag--light) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:695 colour literal #06b6d4 outside tokens (background on .landing-tag-bullet--cyan) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:730 colour literal #0d172a outside tokens (background on .landing-capability--lead) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:730 colour literal #091224 outside tokens (background on .landing-capability--lead) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:731 colour literal rgba(255, 255, 255, 0.1) outside tokens (border on .landing-capability--lead) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:732 colour literal rgba(13, 23, 42, 0.35) outside tokens (box-shadow on .landing-capability--lead) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:733 colour literal #ffffff outside tokens (color on .landing-capability--lead) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:745 colour literal rgba(16, 185, 129, 0.15) outside tokens (background on .landing-capability--lead::af…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:753 colour literal rgba(16, 185, 129, 0.18) outside tokens (background on .capability-lead__pill) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:754 colour literal rgba(16, 185, 129, 0.4) outside tokens (border on .capability-lead__pill) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:755 colour literal #34d399 outside tokens (color on .capability-lead__pill) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:764 colour literal #ffffff outside tokens (color on .landing-capability--lead h3) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:772 colour literal #cbd5e1 outside tokens (color on .landing-capability--lead p) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:791 colour literal rgba(255, 255, 255, 0.06) outside tokens (background on .capability-feature-badge) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:792 colour literal rgba(255, 255, 255, 0.12) outside tokens (border on .capability-feature-badge) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:793 colour literal #f1f5f9 outside tokens (color on .capability-feature-badge) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:803 colour literal #34d399 outside tokens (background on .badge-dot--green) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:804 colour literal #fbbf24 outside tokens (background on .badge-dot--amber) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:805 colour literal #60a5fa outside tokens (background on .badge-dot--blue) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:806 colour literal #fb7185 outside tokens (background on .badge-dot--rose) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:820 colour literal rgba(0, 0, 0, 0.03) outside tokens (box-shadow on .landing-capability-card) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:828 colour literal rgba(0, 0, 0, 0.08) outside tokens (box-shadow on .landing-capability-card:hover) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:845 colour literal rgba(2, 132, 199, 0.4) outside tokens (border-color on .landing-capability-card--azu…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:847 colour literal rgba(2, 132, 199, 0.1) outside tokens (background on .landing-capability-card--azu…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:848 colour literal rgba(2, 132, 199, 0.25) outside tokens (border on .landing-capability-card--azu…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:849 colour literal #0284c7 outside tokens (color on .landing-capability-card--azu…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:852 colour literal rgba(99, 102, 241, 0.4) outside tokens (border-color on .landing-capability-card--ind…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:854 colour literal rgba(99, 102, 241, 0.1) outside tokens (background on .landing-capability-card--ind…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:855 colour literal rgba(99, 102, 241, 0.25) outside tokens (border on .landing-capability-card--ind…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:856 colour literal #6366f1 outside tokens (color on .landing-capability-card--ind…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:859 colour literal rgba(5, 150, 105, 0.4) outside tokens (border-color on .landing-capability-card--eme…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:861 colour literal rgba(5, 150, 105, 0.1) outside tokens (background on .landing-capability-card--eme…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:862 colour literal rgba(5, 150, 105, 0.25) outside tokens (border on .landing-capability-card--eme…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:863 colour literal #059669 outside tokens (color on .landing-capability-card--eme…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:866 colour literal rgba(225, 29, 72, 0.4) outside tokens (border-color on .landing-capability-card--ros…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:868 colour literal rgba(225, 29, 72, 0.1) outside tokens (background on .landing-capability-card--ros…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:869 colour literal rgba(225, 29, 72, 0.25) outside tokens (border on .landing-capability-card--ros…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:870 colour literal #e11d48 outside tokens (color on .landing-capability-card--ros…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:873 colour literal rgba(217, 119, 6, 0.4) outside tokens (border-color on .landing-capability-card--amb…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:875 colour literal rgba(217, 119, 6, 0.1) outside tokens (background on .landing-capability-card--amb…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:876 colour literal rgba(217, 119, 6, 0.25) outside tokens (border on .landing-capability-card--amb…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:877 colour literal #d97706 outside tokens (color on .landing-capability-card--amb…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:924 colour literal #080f1d outside tokens (background on .landing-workflow) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:925 colour literal #ffffff outside tokens (color on .landing-workflow) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:929 colour literal rgba(255, 255, 255, 0.08) outside tokens (border-top on .landing-workflow) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:930 colour literal rgba(255, 255, 255, 0.08) outside tokens (border-bottom on .landing-workflow) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:937 colour literal rgba(37, 99, 235, 0.12) outside tokens (background on .landing-workflow::before) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:942 colour literal #ffffff outside tokens (color on .landing-workflow h2) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:951 colour literal #94a3b8 outside tokens (color on .landing-workflow__content > p) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:972 colour literal rgba(255, 255, 255, 0.03) outside tokens (background on .landing-step-card) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:973 colour literal rgba(255, 255, 255, 0.08) outside tokens (border on .landing-step-card) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:978 colour literal rgba(255, 255, 255, 0.06) outside tokens (background on .landing-step-card:hover) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:979 colour literal rgba(59, 130, 246, 0.4) outside tokens (border-color on .landing-step-card:hover) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:987 colour literal #38bdf8 outside tokens (color on .landing-step-card__num) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1001 colour literal #60a5fa outside tokens (color on .landing-step-card__badge) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1007 colour literal #ffffff outside tokens (color on .landing-step-card h3) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1014 colour literal #94a3b8 outside tokens (color on .landing-step-card p) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1027 colour literal #0e1726 outside tokens (background on .landing-access) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1027 colour literal #172338 outside tokens (background on .landing-access) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1028 colour literal rgba(255, 255, 255, 0.12) outside tokens (border on .landing-access) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1029 colour literal rgba(11, 20, 39, 0.4) outside tokens (box-shadow on .landing-access) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1034 colour literal #ffffff outside tokens (color on .landing-access) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1038 colour literal #ffffff outside tokens (color on .landing-access h2) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1047 colour literal #cbd5e1 outside tokens (color on .landing-access p) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1063 colour literal rgba(255, 255, 255, 0.08) outside tokens (background on .landing-role-chip) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1064 colour literal rgba(255, 255, 255, 0.12) outside tokens (border on .landing-role-chip) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1066 colour literal #e2e8f0 outside tokens (color on .landing-role-chip) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1069 colour literal #60a5fa outside tokens (color on .landing-role-chip strong) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1085 colour literal #93c5fd outside tokens (color on .landing-link) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1093 colour literal #ffffff outside tokens (color on .landing-link:hover) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1142 colour literal #60a5fa outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1164 colour literal rgba(9, 14, 26, 0.65) outside tokens (background on .landing-login-modal__backdrop) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1178 colour literal rgba(0, 0, 0, 0.4) outside tokens (box-shadow on .landing-login-modal__panel) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1228 colour literal #0b1426 outside tokens (background on .landing-login-modal__aside) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1229 colour literal #ffffff outside tokens (color on .landing-login-modal__aside) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1230 colour literal rgba(255, 255, 255, 0.08) outside tokens (border-right on .landing-login-modal__aside) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1239 colour literal #ffffff outside tokens (background on .landing-login-modal__logo) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1240 colour literal rgba(0, 0, 0, 0.15) outside tokens (box-shadow on .landing-login-modal__logo) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1246 colour literal #ffffff outside tokens (color on .landing-login-modal__aside h2) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1253 colour literal #94a3b8 outside tokens (color on .landing-login-modal__aside p) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1385 colour literal #ef4444 outside tokens (background on .landing-login-form .cp-meter…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1386 colour literal #f59e0b outside tokens (background on .landing-login-form .cp-meter…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1387 colour literal #3b82f6 outside tokens (background on .landing-login-form .cp-meter…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1388 colour literal #10b981 outside tokens (background on .landing-login-form .cp-meter…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1417 colour literal #065f46 outside tokens (color on .landing-login-form .cp-req-c…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1418 colour literal #d1fae5 outside tokens (background on .landing-login-form .cp-req-c…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1419 colour literal #6ee7b7 outside tokens (border-color on .landing-login-form .cp-req-c…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1426 colour literal #059669 outside tokens (color on .landing-login-form .cp-req-c…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1430 colour literal rgba(255, 255, 255, 0.05) outside tokens (background on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1436 colour literal rgba(16, 185, 129, 0.22) outside tokens (background on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1437 colour literal #a7f3d0 outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1438 colour literal rgba(16, 185, 129, 0.5) outside tokens (border-color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1442 colour literal #6ee7b7 outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1461 colour literal #059669 outside tokens (color on .landing-login-form .cp-match…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1462 colour literal #dc2626 outside tokens (color on .landing-login-form .cp-match…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1464 colour literal #6ee7b7 outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1465 colour literal #fca5a5 outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1495 colour literal #60a5fa outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1502 colour literal #dc2626 outside tokens (border-color on .landing-login-form .form-gro…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1507 colour literal #dc2626 outside tokens (color on .landing-login-modal .error-m…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1513 colour literal #f87171 outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1520 colour literal #ecfdf5 outside tokens (background on .landing-login-modal .tag-suc…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1521 colour literal #a7f3d0 outside tokens (border on .landing-login-modal .tag-suc…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1522 colour literal #065f46 outside tokens (color on .landing-login-modal .tag-suc…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1529 colour literal #fffbeb outside tokens (background on .landing-login-modal .tag-war…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1530 colour literal #fde68a outside tokens (border on .landing-login-modal .tag-war…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1531 colour literal #92400e outside tokens (color on .landing-login-modal .tag-war…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1640 colour literal #38bdf8 outside tokens (background on .landing-preview__meter i) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1655 colour literal rgba(37, 99, 235, .16) outside tokens (box-shadow on .landing-preview li.is-active…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1663 colour literal #93c5fd outside tokens (color on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1687 colour literal rgba(125, 211, 252, .18) outside tokens (background on .landing-hero__scan::after) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1687 colour literal #7dd3fc outside tokens (background on .landing-hero__scan::after) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1688 colour literal rgba(37, 99, 235, .5) outside tokens (box-shadow on .landing-hero__scan::after) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1712 colour literal rgba(15, 23, 42, .1) outside tokens (background-image on .landing-hero::after) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1714 colour literal #000 outside tokens (-webkit-mask-image on .landing-hero::after) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1715 colour literal #000 outside tokens (mask-image on .landing-hero::after) | fix: Lift the value into the token block
+FAIL 48 src\frontend\assets\css\landing.css:1721 colour literal rgba(148, 163, 184, .24) outside tokens (background-image on html[data-theme="dark"] .land…) | fix: Lift the value into the token block
+FAIL 58 http://localhost/retailmind/:1 [1440px] 134 words on one screen (from y=1300) | fix: One idea per screen: cut to about 80 words, make the section an object
+FAIL 58 http://localhost/retailmind/:1 [1440px] hero carries 3 text blocks before its actions | fix: Headline, one sentence, actions; delete the rest
+FAIL 62 src\frontend\assets\css\landing.css:1451 .landing-login-form .cp-match-pill is hidden at rest (opacity: 0) and depends on a script to appear | fix: Visible by default: scope the hidden state under a .js class the script adds, or animate from visible with @starting-style
+FAIL 67 src\frontend\assets\css\landing.css:302 .landing-kicker: uppercase tracked 0.14em in a label role | fix: Labels, captions, table heads, nav links and meta are the body face (or the theme's label face), a step smaller, sentence case, untracked
+FAIL 67 src\frontend\assets\css\landing.css:635 .landing-preview li span: uppercase tracked 0.04em in a label role | fix: Labels, captions, table heads, nav links and meta are the body face (or the theme's label face), a step smaller, sentence case, untracked
+FAIL 67 src\frontend\assets\css\landing.css:671 .landing-section-tag: letter-spaced tracked 0.08em in a label role | fix: Labels, captions, table heads, nav links and meta are the body face (or the theme's label face), a step smaller, sentence case, untracked
+FAIL 67 src\frontend\assets\css\landing.css:749 .capability-lead__pill: letter-spaced tracked 0.08em in a label role | fix: Labels, captions, table heads, nav links and meta are the body face (or the theme's label face), a step smaller, sentence case, untracked
+FAIL 67 src\frontend\assets\css\landing.css:997 .landing-step-card__badge: letter-spaced tracked 0.08em in a label role | fix: Labels, captions, table heads, nav links and meta are the body face (or the theme's label face), a step smaller, sentence case, untracked
+REFLEX 1 src\frontend\assets\css\landing.css:92 display font "-apple-system" (.landing-page h1, .landing-page h2, .landing-page h3, .landing-page h4) | fix: Pick a display face from the typography catalog
+REFLEX 24b src\frontend\assets\css\landing.css:1373 gap: 6px (off the 4px scale) on .landing-login-form .cp-meter-bars | fix: Use the 4px spacing scale
+REFLEX 39b http://localhost/retailmind/:1 [1440px] control height outside 44 to 52px: a.btn 61px | fix: Marketing controls stand 44 to 52px; app UI 32 to 40px with a 44px hit target
+REFLEX 44c http://localhost/retailmind/:1 [1440px] hero runs past the 1440x900 fold (hero ends at 941px) | fix: Size the display and the visual so the hero is one screen
+REFLEX 75 http://localhost/retailmind/:1 [1440px] text that strains the eye: span at 10.9px, span at 10.9px, span at 10.9px, span at 10.9px | fix: Running text 12px or more (16px for body), functional text 11px or more, multi-line prose leaded 1.3 or more
+WARN 11 src\frontend\assets\css\landing.css:827 the hover lift (translateY plus shadow) on 3 selectors (.landing-nav__login, .landing-btn--primary,…) | fix: One signal per element; the same lift on every card is the template
+WARN 29 src\frontend\assets\css\landing.css:137 glass panel: backdrop-filter blur over a translucent white on .landing-header | fix: Solid or grained surface; elevation by lightness
+WARN 29 src\frontend\assets\css\landing.css:288 blurred orb: filter blur(60px) on the positioned .landing-hero::before | fix: Delete the wash; a surface is paper or ground, not a light show
+WARN 29 src\frontend\assets\css\landing.css:1165 glass panel: backdrop-filter blur over a translucent black on .landing-login-modal__backdrop | fix: Solid or grained surface; elevation by lightness
+WARN F8 src\frontend\assets\css\landing.css:1741 2 scroll-choreography patterns on one page (landing-hero, landing-section-heading) | fix: Budget is one scroll pattern per page (scroll-choreography.md); cut the rest
+WARN F15 src\frontend\assets\css\landing.css:1 3 different column gaps across multi-column sections (5.5rem), 6rem), 2.5rem) | fix: One column gap for every multi-column section
+WARN F17 http://localhost/retailmind/:1 [1440px] "The shelf, the till, and the" squeezed to 408px wide over 4 lines (h2) | fix: A grid placement or a span ran wide; give the text its column back
+WARN F19 http://localhost/retailmind/:1 [1440px] 4 font weights in running use (400, 600, 700, 800) | fix: Three weights at most, display and body together, picked as extremes
+WARN F20 http://localhost/retailmind/:1 [1440px] div.landing-roles-list leaves one item alone on its last row (2 + 1) | fix: Change the count or the columns so the last row is not an orphan
+WARN F24 src\frontend\assets\css\landing.css:509 a hairline border under a wide soft shadow on .landing-hero__visual | fix: Commit to one: a defined edge, or elevation by shadow
