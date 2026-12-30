@@ -156,10 +156,13 @@ async function checkQueueAccessibility(page) {
         const started = performance.now();
         await page.goto(queueRoute, {waitUntil: 'domcontentloaded'});
         const rows = page.locator('.queue-item');
-        assert.equal(await rows.count(), 1002);
-        assert.equal(await page.locator('.queue-item:visible').count(), 10);
+        assert.equal(await rows.count(), 15);
+        const results = page.locator('#queue-results');
+        assert.equal(await results.innerText(), 'Showing 1–15 of 1002 products');
         const loadMs = Math.round(performance.now() - started);
         assert.match(await rows.first().innerText(), /Out of stock/);
+        await page.getByRole('button', {name: 'Next page', exact: true}).click();
+        assert.equal(await results.innerText(), 'Showing 16–30 of 1002 products');
         await page.locator('#queue-search').fill('QUEUE-0999');
         assert.equal(await page.locator('.queue-item:visible').count(), 1);
         assert.match(await page.locator('.queue-item:visible').innerText(), /Queue product 999/);
@@ -169,7 +172,8 @@ async function checkQueueAccessibility(page) {
         assert.equal(await page.locator('#queue-no-results').isVisible(), true);
         assert.equal(await page.locator('#queue-results').innerText(), 'Showing 0–0 of 0 products');
         await page.locator('#queue-search').fill('');
-        assert.equal(await page.locator('.queue-item:visible').count(), 10);
+        assert.equal(await page.locator('.queue-item:visible').count(), 15);
+        assert.equal(await results.innerText(), 'Showing 1–15 of 1002 products');
         const artifacts = 'output/playwright/replenishment';
         fs.mkdirSync(artifacts, {recursive: true});
         for (const colorScheme of ['light', 'dark']) {
@@ -215,21 +219,23 @@ async function checkQueueAccessibility(page) {
         assert.doesNotMatch(await page.locator('main').textContent(), /Non-binding buying guidance|Stock rules suggest how much to buy\. Expected sales estimate customer purchases\. The Inventory Manager decides how much to buy\./);
         await page.locator('#queue-stock').selectOption('Out of stock');
         const filteredVisible = await page.locator('.queue-item:visible').count();
-        assert.ok(filteredVisible < 1002);
+        assert.equal(filteredVisible, 1);
+        await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
         await page.emulateMedia({media: 'print'});
         await page.setViewportSize({width: 794, height: 1123});
         assert.equal(await page.locator('.queue-item:visible').count(), 1002, 'Print includes every row beyond active filter');
-        assert.equal(await page.getByRole('button', {name: 'Print all recommendations'}).isVisible(), false);
+        assert.equal(await page.locator('#queue-actions-trigger').isVisible(), false);
         await page.evaluate(() => { document.activeElement.blur(); window.scrollTo(0, 0); });
         await page.screenshot({path: `${artifacts}/print.png`});
         await page.emulateMedia({media: 'screen'});
+        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
         assert.equal(await page.locator('.queue-item:visible').count(), filteredVisible, 'Printing preserves screen filter state');
         await page.locator('#queue-stock').selectOption('');
         console.log('Queue 1002-product load: ' + loadMs + 'ms; search, filter, light/dark, 320–1280px, keyboard, and print passed.');
         fixture('queue_empty');
         await page.goto(queueRoute, {waitUntil: 'domcontentloaded'});
         assert.match(await page.locator('main').innerText(), /No active products available/);
-        assert.equal(await page.getByRole('button', {name: 'Print all recommendations'}).count(), 0);
+        assert.equal(await page.locator('#queue-download-pdf').count(), 0);
 
         // Assert retired procurement routes return 404 and cannot execute
         for (const retiredRoute of [
