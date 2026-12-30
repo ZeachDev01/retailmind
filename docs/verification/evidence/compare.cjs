@@ -15,7 +15,7 @@ function add(stage, key, outcome, samples){
     if(rows.get(id)[stage]) throw Error('Mixed or duplicate outcome: '+id);
     rows.get(id)[stage]=[outcome,...stats(samples)];
 }
-for(const [stage,num] of [['before',519],['after',532]]){
+for(const [stage,num] of [['before',519],['after','integrated']]){
   for(const name of ['http','http-retest','http-post','mixed']){
     for(const line of file(name+'-'+stage+'.jsonl').split(/\r?\n/)){
       const r = JSON.parse(line);
@@ -42,11 +42,11 @@ for(const [stage,num] of [['before',519],['after',532]]){
         add(stage,['profile',size,1,'isolated',name,unit],'success',a);
   }
   const loaded = JSON.parse(file('page-load-'+num+'.json'));
-  if(loaded.failures || loaded.results.length!==loaded.rounds*12) throw Error('Inspect browser failures');
+  if(loaded.rounds!==20 || loaded.failures || loaded.results.length!==loaded.rounds*12) throw Error('Inspect browser failures');
   const groups = Object.groupBy(loaded.results,r=>r.device+'/'+r.page+'/'+r.visit);
   for(const [key,visits] of Object.entries(groups)){
     const [device,page,visit]=key.split('/');
-    for(const metric of ['requestMs','usableMs','transferBytes','requests','sharedCssBytes','iconBytes','chartBytes'])
+    for(const metric of ['requestMs','domReadyMs','usableMs','transferBytes','requests','sharedCssBytes','iconBytes','chartBytes'])
       add(stage,[device,1,1,visit,page,metric],'success',visits.map(v=>v[metric]));
   }
 }

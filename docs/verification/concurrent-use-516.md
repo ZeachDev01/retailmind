@@ -48,11 +48,15 @@ Successful retries took 17–26% longer at the median, despite lower p95s. A bac
 
 | Screen | Before usable median / p95 | After usable median / p95 | Median bytes before → after |
 |---|---:|---:|---:|
-| Login | 4400.5 / 4929 | 2497 / 3055 | 657087 → 370911 |
-| POS | 6832 / 9862 | 6826 / 11035 | 1069328 → 947090 |
-| Stock Overview | 6663.5 / 9367 | 6249.5 / 7402 | 1185338 → 1064073 |
+| Login | 4400.5 / 4929 | 4464.5 / 5798 | 657087 → 370911 |
+| POS | 6832 / 9862 | 11510 / 16523 | 1069328 → 948036 |
+| Stock Overview | 6663.5 / 9367 | 9543.5 / 13014 | 1185338 → 1064073 |
 
-All 240 visits per revision passed. Login accepted input about 1.9 seconds sooner. POS made 56 requests either way. Slow DOM readiness in rounds 4 and 7 delayed input despite fewer bytes. No POS speed gain established. Warm mobile Stock Overview regressed from 1216.5 to 1411.5 ms median despite lower p95 and zero repeat transfer for shared CSS, icons and charts. Warm mobile Stock Overview document time was stable (41.5 to 41 ms median), but DOM readiness slipped from 566.5 to 689 ms. Desktop first Stock Overview p95 also rose (574 to 634), with DOM readiness p95 rising from 208 to 299 ms. The timings do not isolate a cause. See the CSV for separate document requests, input, transfer and counts on both visits.
+All 240 visits per revision passed. The integrated build transferred fewer bytes on first visits. The loopback server sent no compressed responses. Mobile request counts stayed at 13, 56 and 52 respectively. **The controls took longer to accept input.** First POS document time fell from 2990 to 2710 ms, but DOM readiness rose from 5603 to 8768 ms. Stock Overview showed the same pattern, with document time falling from 1647 to 1304.5 ms and DOM readiness rising from 5690 to 7272.5 ms.
+
+Warm mobile input medians also rose, from 495.5 to 1343 ms for login, 1813.5 to 4257.5 ms for POS and 1216.5 to 3133 ms for Stock Overview. Desktop medians rose across all six conditions. The [earlier browser-only change](evidence/page-load-532.json) at `16ddb4e6` reached 2497 ms for first mobile login and 6826 ms for POS. Those results predate the integrated changes. The runs shared a machine with other work, including concurrent database benchmarks during early integrated rounds. The results establish transfer savings but do not establish a speed gain.
+
+A [three-round baseline rerun](evidence/page-load-control.json) immediately after the integrated run passed all 36 visits. First mobile input medians on the unchanged baseline rose to 5879 ms for login, 8636 ms for POS and 9525 ms for Stock Overview. This suggests conditions changed between runs. The integrated POS median was still 2874 ms slower than this small control. Repeat under controlled load before attributing the difference. Three samples per condition are insufficient for p95.
 
 ## Database work
 
@@ -68,7 +72,7 @@ At 2,000 Products, median SELECTs per Forecast Cold Start check fell from 2,002 
 
 ## Reproduce
 
-Use the [HTTP and mixed procedure](../research/concurrent-use-http-baseline.md), [save procedure](../research/concurrent-save-baseline.md) and [browser profiles](../research/browser-performance-baseline.md). The application baseline was `9a8f55c1`. The before database profile used `33db0204`. The 2026-12-30 HTTP run used `4b1a2ae9` (application at `4eca94be`) with other tests on the same MariaDB server in separate disposable databases. Mixed, service and database profiles after used `39a36e2f` before the final POS catalog change. The 20-round Chromium 156 runs compared `0eb49eeb` and `16ddb4e6` with background tests running.
+Use the [HTTP and mixed procedure](../research/concurrent-use-http-baseline.md), [save procedure](../research/concurrent-save-baseline.md) and [browser profiles](../research/browser-performance-baseline.md). The application baseline was `9a8f55c1`. The before database profile used `33db0204`. The 2026-12-30 HTTP run used `4b1a2ae9` (application at `4eca94be`) with other tests on the same MariaDB server in separate disposable databases. Mixed, service and database profiles after used `39a36e2f` before the final POS catalog change. The 20-round Chromium 156 runs compared `0eb49eeb` and `4de05c36` with background tests running.
 
 Use `33db0204` for the baseline HTTP and save runners, which contain the fixtures and unchanged application from `9a8f55c1`. Copy [the profile script](../../src/backend/tests/concurrent_read_profile.php) and [its cache helper](../../src/backend/tests/support/isolated_dashboard_cache.php) to the same paths in each older revision before profiling. Each profile creates a private cache directory. Use a disposable local database server. The comparison command reads the retained [evidence](evidence/) with Node 26.
 
