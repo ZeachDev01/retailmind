@@ -158,11 +158,10 @@ async function main() {
     let server;
     let secondServer;
     let browser;
-    let fixture;
 
     try {
         databaseFixture('create');
-        fixture = runFixture('--create', '--token', token);
+        const fixture = runFixture('--create', '--token', token);
         runFixture('--seed-batches', '--token', token);
         const port = await freePort();
         const baseURL = 'http://127.0.0.1:' + port;
@@ -1137,7 +1136,6 @@ async function main() {
         if (browser) await browser.close().catch(() => {});
         if (server) server.kill();
         if (secondServer) secondServer.kill();
-        if (fixture) runFixture('--cleanup', '--token', token);
         databaseFixture('cleanup');
     }
 }
