@@ -693,8 +693,7 @@ class SalesWorkflowService
             // Older isolated schemas predate promotions. A query/connection
             // failure must never silently remove a discount from a reviewed sale.
             if ((int)($e->errorInfo[1] ?? 0) !== 1146 && !str_contains($e->getMessage(), 'no such table: promotions')) throw $e;
-            if ($selected) throw new CheckoutReviewRequired('The selected promotion is no longer eligible. Select another promotion or No promotion and review the updated total.');
-            return $default;
+            $promotions = [];
         }
         $selection = $default;
         $eligiblePromotions = [];

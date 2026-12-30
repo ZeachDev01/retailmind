@@ -6,8 +6,6 @@ use PDO;
 use PDOException;
 use Throwable;
 
-require_once __DIR__ . '/StoreBusyException.php';
-
 /**
  * Database-backed write coordination for Database Backup capture (#69).
  *
