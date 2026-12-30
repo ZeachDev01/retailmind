@@ -1,8 +1,8 @@
 <?php
-// Run from the worktree root with a unique PHP sys_temp_dir for dashboard caches.
 if (PHP_SAPI !== 'cli' || getenv('RUN_DB_TESTS') !== '1') exit(1);
 use App\Dashboard\StoreOperationsDashboardWorkspace;
 use App\Forecasting\ForecastSetupStatus;
+require __DIR__ . '/support/isolated_dashboard_cache.php';
 require 'src/backend/bootstrap/app.php';
 require 'src/backend/app/Services/NotificationService.php';
 set_exception_handler(static function (Throwable $e) {fwrite(STDERR, (string)$e); exit(1);});
