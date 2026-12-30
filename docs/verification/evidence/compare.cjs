@@ -16,7 +16,7 @@ function add(stage, key, outcome, samples){
     rows.get(id)[stage]=[outcome,...stats(samples)];
 }
 for(const [stage,num] of [['before',519],['after',532]]){
-  for(const name of ['http','mixed']){
+  for(const name of ['http','http-retest','mixed']){
     for(const line of file(name+'-'+stage+'.jsonl').split(/\r?\n/)){
       const r = JSON.parse(line);
       if(!r.workload) continue;
