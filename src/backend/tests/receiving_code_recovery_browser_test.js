@@ -375,7 +375,7 @@ function fixture(action) {
         // The product commits even while an existing delivery product is unavailable.
         fixture('receiving_unavailable');
         await saveProduct.click();
-        await page.waitForURL('**/stock_receiving.php?*').catch(async error => {
+        await page.waitForURL('**/stock_receiving.php?*', {timeout:15000}).catch(async error => {
             const invalid = await page.locator('#add-product-form [aria-invalid=true]').evaluateAll(fields => fields.map(field => [field.name, field.validationMessage]));
             const message = await page.locator('#product-create-error').textContent();
             throw new Error(JSON.stringify({invalid,message,errors}), {cause:error});
@@ -443,8 +443,13 @@ function fixture(action) {
             lostResponse = await response.text();
             await route.abort();
         });
-        await page.locator('#receiving_form .btn-submit').click();
-        await page.locator('[data-navigation-status][role="alert"]').waitFor();
+        const saveDelivery = page.locator('#receiving_form .btn-submit');
+        await saveDelivery.click();
+        await page.locator('#entry_status:focus').filter({
+            hasText: 'We could not confirm whether this delivery was saved. Check Receiving History before trying again.'
+        }).waitFor({timeout:15000});
+        assert.equal(await saveDelivery.innerText(), 'Save unconfirmed');
+        assert.equal(await saveDelivery.isDisabled(), true);
         assert.match(lostResponse, /Receiving entry saved/);
         assert.equal(Object.keys(await handoffKeys()).length, 1, 'uncertain receipt retains the encrypted handoff draft');
         assert.equal(JSON.parse(fixture('inventory_state')).stock_receiving.length, 2, 'exactly the original two allocations were saved');
